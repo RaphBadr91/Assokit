@@ -155,7 +155,7 @@ tr:hover td { background: rgba(127, 119, 221, 0.04); }
   <header class="page">
     <div>
       <h1>Supervision CRON</h1>
-      <p>État des automatisations : relances impayés, fin d'essai, renouvellements.</p>
+      <p>État des automatisations : relances impayés, fin d'essai, renouvellements, option Site internet.</p>
     </div>
     <a href="/super-admin" class="back">← Retour au tableau de bord</a>
   </header>
@@ -212,6 +212,11 @@ tr:hover td { background: rgba(127, 119, 221, 0.04); }
         <input type="hidden" name="csrf_token" value="<?= ak_cron_h($csrf) ?>">
         <input type="hidden" name="job" value="renouvellements">
         <button type="submit" class="btn">▶ Renouvellements</button>
+      </form>
+      <form method="POST" action="/admin-cron-run-manual" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="<?= ak_cron_h($csrf) ?>">
+        <input type="hidden" name="job" value="sites">
+        <button type="submit" class="btn">▶ Option Site internet</button>
       </form>
       <form method="POST" action="/admin-cron-run-manual" style="display:inline;">
         <input type="hidden" name="csrf_token" value="<?= ak_cron_h($csrf) ?>">

@@ -125,6 +125,18 @@ if (PHP_SAPI !== 'cli') {
             // Nom de la formule inconnu : « Votre offre inclut… » (pas « Votre offre votre offre »)
             $pn = trim(!empty($__g['plan']) && function_exists('ak_plan_display_name') ? ak_plan_display_name($__g['plan']) : (string)($__g['plan']['name'] ?? ''));
             $pn = in_array($pn, ['', '—'], true) ? '' : ' <strong>' . htmlspecialchars($pn, ENT_QUOTES, 'UTF-8') . '</strong>';
+            // Grille en service et formule requise vendable : « Passer à <Formule> » (présélection sur
+            // Mon abonnement) au lieu de « Voir les formules » ; le contrôle d'export ne change pas
+            $__up_href = '/mon-asso-plan';
+            $__up_label = 'Voir les formules';
+            if (!ak_billing_hidden() && function_exists('ak_plan_required_row') && is_file(__DIR__ . '/plan-controls.php')) {
+                require_once __DIR__ . '/plan-controls.php';
+                $__req = function_exists('akc_grille_live') && akc_grille_live($pdo) ? ak_plan_required_row($pdo, 'advanced_stats') : null;
+                if ($__req && !empty($__req['sellable'])) {
+                    $__up_href = '/mon-asso-plan?plan=' . rawurlencode((string)$__req['slug']) . '#formules';
+                    $__up_label = 'Passer à ' . (string)$__req['label'];
+                }
+            }
             echo '<!doctype html><meta charset="utf-8"><title>Export limité</title>'
                . '<div style="max-width:540px;margin:80px auto;font-family:system-ui,Segoe UI,Arial,sans-serif;text-align:center;color:#1e293b;">'
                . '<div style="font-size:42px;">🔒</div>'
@@ -132,7 +144,7 @@ if (PHP_SAPI !== 'cli') {
                . '<p style="font-size:14px;color:#475569;line-height:1.55;">Votre offre' . $pn . ' inclut 1 export de compta analytique.' . (ak_billing_hidden() ? '' : ' Les exports sont illimités à partir de la formule ' . htmlspecialchars(function_exists('ak_plan_required_label') ? ak_plan_required_label($pdo, 'advanced_stats') : 'Pro', ENT_QUOTES, 'UTF-8') . '.') . '</p>'
                . (ak_billing_hidden() ? ''
                   : ((current_user()['role'] ?? '') === 'admin'
-                     ? '<a href="/mon-asso-plan" style="display:inline-block;margin-top:18px;background:#1D4ED8;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:14px;">Voir les formules</a>'
+                     ? '<a href="' . htmlspecialchars($__up_href, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;margin-top:18px;background:#1D4ED8;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:14px;">' . htmlspecialchars($__up_label, ENT_QUOTES, 'UTF-8') . '</a>'
                      : '<p style="font-size:13px;color:#64748B;margin:14px 0 0;">Un administrateur de votre structure peut changer de formule.</p>'))
                . '</div>';
             exit;

@@ -17,7 +17,8 @@ $ICON = ['message' => 'chatbubble', 'mention' => 'at', 'team_added' => 'people',
          'paiement' => 'card'];
 // Notifications de la plateforme (cloche du cockpit fondateur)
 $PICON = ['new_org_pending' => 'business', 'new_ticket' => 'help-buoy', 'new_ticket_message' => 'help-buoy',
-          'payment_received' => 'cash', 'invoice_overdue' => 'warning', 'super_admin_action' => 'shield-checkmark'];
+          'payment_received' => 'cash', 'invoice_overdue' => 'warning', 'super_admin_action' => 'shield-checkmark',
+          'site_internet' => 'globe-outline'];   // option « Site internet » : commande, paiement, site à préparer (site-billing-helpers.php)
 
 function nago($v) {
     $ts = strtotime((string) $v);

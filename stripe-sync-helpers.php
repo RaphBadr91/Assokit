@@ -26,6 +26,12 @@
 require_once __DIR__ . '/trial-helpers.php';
 
 if (!defined('AK_STRIPE_ADDON_PRODUCT_ID')) define('AK_STRIPE_ADDON_PRODUCT_ID', 'ak_option_domaine');
+// Option « Site internet Assokit » : produit Stripe à identifiant fixe et lookup_keys de ses deux prix (mensuel et
+// création), créés par « Configurer Stripe automatiquement ». Abonnement Stripe DISTINCT de celui de la formule, sur
+// le même client (metadata ak_kind=site) : aiguillé vers ak_site_apply_stripe_subscription avant toute logique de formule.
+if (!defined('AK_STRIPE_SITE_PRODUCT_ID')) define('AK_STRIPE_SITE_PRODUCT_ID', 'ak_option_site_internet');
+if (!defined('AK_STRIPE_SITE_LOOKUP_MONTHLY')) define('AK_STRIPE_SITE_LOOKUP_MONTHLY', 'ak_option_site_internet_mensuel');
+if (!defined('AK_STRIPE_SITE_LOOKUP_SETUP')) define('AK_STRIPE_SITE_LOOKUP_SETUP', 'ak_option_site_internet_creation');
 if (!defined('AK_STRIPE_GRACE_DAYS')) define('AK_STRIPE_GRACE_DAYS', 15);
 // Souscription pendant l'essai : la fin d'essai doit être au moins à 48 h pour que Stripe prélève le premier mois
 // à cette date (trial_end dans le futur) ; plus près de la fin, le premier mois est prélevé tout de suite
@@ -500,6 +506,20 @@ if (!function_exists('ak_handle_subscription_event')) {
         $by_customer = ak_stripe_org_by_customer($pdo, $customer_id);
         // metadata[org_id] vient d'Assokit, mais seul le client Stripe enregistré fait foi quand il existe
         if ($by_customer > 0) $org_id = $by_customer;
+
+        // Abonnement de l'option Site internet (webhook ET toutes les relectures internes, K16) : traité à part,
+        // sous son propre verrou ; jamais de ligne asso_subscriptions, de fin d'essai, d'e-mail « abonnement actif »
+        // ni de passage au plan Démarrage à cause du site.
+        if (function_exists('ak_stripe_is_site_sub') && ak_stripe_is_site_sub($pdo, $sub)) {
+            if ($org_id <= 0) $org_id = ak_site_stripe_row_org($pdo, $stripe_sub_id);
+            if ($org_id <= 0) return null;
+            if (!ak_stripe_lock($pdo, 'site_' . $org_id)) throw new RuntimeException('verrou du site de l\'association #' . $org_id . ' indisponible');
+            try {
+                return ak_site_apply_stripe_subscription($pdo, $org_id, $sub, $event_type);
+            } finally {
+                ak_stripe_unlock($pdo, 'site_' . $org_id);
+            }
+        }
         if ($org_id <= 0) return null;
 
         if (!ak_stripe_lock($pdo, 'org_' . $org_id)) throw new RuntimeException('verrou association #' . $org_id . ' indisponible');
@@ -1414,6 +1434,11 @@ if (!function_exists('ak_handle_invoice_paid')) {
         ak_handle_invoice_upsert($pdo, $invoice);
         $sub_id = ak_stripe_invoice_sub_id($invoice);
         if (!$sub_id) return;
+        // Facture de l'option Site internet : jamais de fin d'essai ni de conversion de la formule
+        if (function_exists('ak_stripe_is_site_invoice') && ak_stripe_is_site_invoice($pdo, $invoice)) {
+            ak_site_handle_stripe_invoice($pdo, $invoice, 'paid');
+            return;
+        }
 
         $o = $pdo->prepare("SELECT id, org_id, status FROM asso_subscriptions WHERE stripe_subscription_id = ? ORDER BY id DESC LIMIT 1");
         $o->execute([$sub_id]);
@@ -1534,6 +1559,11 @@ if (!function_exists('ak_handle_invoice_failed')) {
         ak_handle_invoice_upsert($pdo, $invoice);
         $sub_id = ak_stripe_invoice_sub_id($invoice);
         if (!$sub_id) return;
+        // Facture de l'option Site internet : retard du site (mise hors ligne après la tolérance), jamais de la formule
+        if (function_exists('ak_stripe_is_site_invoice') && ak_stripe_is_site_invoice($pdo, $invoice)) {
+            ak_site_handle_stripe_invoice($pdo, $invoice, 'failed', $action_required);
+            return;
+        }
         $org_id = ak_stripe_org_by_customer($pdo, $invoice['customer'] ?? '');
 
         if (($invoice['billing_reason'] ?? '') === 'subscription_create') {
@@ -1736,6 +1766,8 @@ if (!function_exists('ak_handle_customer_updated')) {
                 error_log('[stripe-sync] nouvelle tentative ' . $inv . ' : ' . ($pay['error'] ?? 'non payée'));
             }
         }
+        // Abonnement de l'option Site internet (distinct, même client) : même carte, échéance impayée relancée
+        if (function_exists('ak_site_stripe_customer_pm')) ak_site_stripe_customer_pm($pdo, $org_id, $pm);
     }
 }
 
@@ -1941,6 +1973,395 @@ if (!function_exists('ak_stripe_notify_founder')) {
             }
         } catch (Throwable $e) {
             error_log('[stripe-sync] alerte fondateur : ' . get_class($e) . ' ' . $e->getMessage());
+        }
+    }
+}
+
+/* =============================================================================================
+ * Option « Site internet Assokit » : abonnement Stripe distinct (même client que la formule)
+ * Aiguillage au début d'ak_handle_subscription_event (webhook et relectures), puis dans
+ * ak_handle_invoice_paid / ak_handle_invoice_failed après l'enregistrement de la facture.
+ * Pour un abonnement de site, JAMAIS : ak_end_trial_after_payment, ak_stripe_on_first_payment,
+ * ak_sub_expire_cancelled, ak_org_sync_plan_label, ak_stripe_sub_items, ni écriture dans asso_subscriptions.
+ * ============================================================================================= */
+
+if (!function_exists('ak_site_sync_load')) {
+    /** Fonctions de facturation du site (site-billing-helpers.php), chargées à la demande. */
+    function ak_site_sync_load(): bool {
+        if (!function_exists('aksb_row') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+        return function_exists('aksb_row') && function_exists('ak_site_billing_ready');
+    }
+}
+
+if (!function_exists('ak_site_stripe_price_ids')) {
+    /**
+     * Prix Stripe de l'option (créés par « Configurer Stripe automatiquement », relevés au passage en mode réel) :
+     * ['monthly' => price_…, 'setup' => price_…], ou null si l'un des deux manque (K6 : commande par virement).
+     */
+    function ak_site_stripe_price_ids(PDO $pdo): ?array {
+        try {
+            $m = trim((string)ak_stripe_config_get($pdo, 'site_monthly_price_id', ''));
+            $s = trim((string)ak_stripe_config_get($pdo, 'site_setup_price_id', ''));
+        } catch (Throwable $e) {
+            return null;
+        }
+        if (!preg_match('/^price_[A-Za-z0-9_]+$/', $m) || !preg_match('/^price_[A-Za-z0-9_]+$/', $s)) return null;
+        return ['monthly' => $m, 'setup' => $s];
+    }
+}
+
+if (!function_exists('ak_site_stripe_row')) {
+    /** Ligne asso_site_subscriptions d'un abonnement Stripe (sub_…), ou null. */
+    function ak_site_stripe_row(PDO $pdo, string $stripe_sub_id): ?array {
+        if ($stripe_sub_id === '' || !ak_site_sync_load() || !ak_site_billing_ready($pdo)) return null;
+        try {
+            $q = $pdo->prepare("SELECT * FROM asso_site_subscriptions WHERE stripe_subscription_id = ? ORDER BY id DESC LIMIT 1");
+            $q->execute([$stripe_sub_id]);
+            return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists('ak_site_stripe_row_org')) {
+    function ak_site_stripe_row_org(PDO $pdo, string $stripe_sub_id): int {
+        $row = ak_site_stripe_row($pdo, $stripe_sub_id);
+        return $row ? (int)$row['org_id'] : 0;
+    }
+}
+
+if (!function_exists('ak_stripe_is_site_sub')) {
+    /**
+     * Cet abonnement Stripe est-il celui de l'option Site internet ? metadata ak_kind=site, OU un élément au
+     * produit / prix du site, OU identifiant connu dans asso_site_subscriptions.
+     */
+    function ak_stripe_is_site_sub(PDO $pdo, array $sub): bool {
+        if (($sub['metadata']['ak_kind'] ?? '') === 'site') return true;
+        $ids = ak_site_stripe_price_ids($pdo);
+        foreach (($sub['items']['data'] ?? []) as $item) {
+            $price = $item['price'] ?? ($item['plan'] ?? []);
+            $pid = is_array($price) ? (string)($price['id'] ?? '') : (string)$price;
+            $prod = is_array($price) ? ak_stripe_obj_id($price['product'] ?? '') : '';
+            if ($prod === AK_STRIPE_SITE_PRODUCT_ID) return true;
+            if ($ids && $pid !== '' && in_array($pid, $ids, true)) return true;
+        }
+        return ak_site_stripe_row($pdo, (string)($sub['id'] ?? '')) !== null;
+    }
+}
+
+if (!function_exists('ak_stripe_is_site_invoice')) {
+    /** Cette facture Stripe est-elle une facture de l'abonnement du site ? */
+    function ak_stripe_is_site_invoice(PDO $pdo, array $invoice): bool {
+        $meta = $invoice['subscription_details']['metadata'] ?? ($invoice['parent']['subscription_details']['metadata'] ?? []);
+        if (is_array($meta) && ($meta['ak_kind'] ?? '') === 'site') return true;
+        $sid = ak_stripe_invoice_sub_id($invoice);
+        if ($sid !== null && ak_site_stripe_row($pdo, $sid) !== null) return true;
+        $ids = ak_site_stripe_price_ids($pdo);
+        foreach (($invoice['lines']['data'] ?? []) as $line) {
+            $price = $line['price'] ?? ($line['plan'] ?? ($line['pricing']['price_details']['price'] ?? null));
+            $pid = is_array($price) ? (string)($price['id'] ?? '') : (string)$price;
+            $prod = is_array($price) ? ak_stripe_obj_id($price['product'] ?? '') : (string)($line['pricing']['price_details']['product'] ?? '');
+            if ($prod === AK_STRIPE_SITE_PRODUCT_ID) return true;
+            if ($ids && $pid !== '' && in_array($pid, $ids, true)) return true;
+        }
+        return false;
+    }
+}
+
+if (!function_exists('ak_site_apply_stripe_subscription')) {
+    /**
+     * État d'un abonnement Stripe du site appliqué à sa ligne asso_site_subscriptions (sous le verrou site_<org>) :
+     *   - incomplete : rien (paiement pas encore abouti) ;
+     *   - incomplete_expired, ou arrêt avant tout paiement : commande « abandoned » ;
+     *   - active au premier paiement : ligne « active », started_at, commitment_end_at = date(billing_cycle_anchor)
+     *     + 12 mois (K5), current_period_end, setup_paid_at ; metadata commitment_end posée chez Stripe si absente ;
+     *     e-mails une seule fois ;
+     *   - past_due / unpaid : « overdue », tolérance AK_SITE_GRACE_DAYS jours ; retour à active : site remis en ligne
+     *     s'il avait été retiré pour impayé ;
+     *   - canceled : « ended », site mis hors ligne (« ended ») ;
+     *   - association fermée ou supprimée : abonnement arrêté chez Stripe (DELETE).
+     * cancel_at / cancel_at_period_end font foi pour cancel_effective_on. Garde-fou du portail : une résiliation en
+     * fin de période demandée pendant l'engagement est reportée à la fin de l'engagement (cancel_at).
+     * @return string|null état local appliqué
+     */
+    function ak_site_apply_stripe_subscription(PDO $pdo, int $org_id, array $sub, string $event_type): ?string {
+        if (!ak_site_sync_load()) return null;
+        $sid = (string)($sub['id'] ?? '');
+        $st = (string)($sub['status'] ?? '');
+        if ($event_type === 'customer.subscription.deleted' && $st !== 'incomplete_expired') $st = 'canceled';
+        $row = ak_site_stripe_row($pdo, $sid);
+        // Création enregistrée chez Stripe mais pas encore ici (réponse perdue) : rattachée par metadata[site_sub_id]
+        if (!$row && ($hint = (int)($sub['metadata']['site_sub_id'] ?? 0)) > 0) {
+            $c = aksb_row($pdo, $hint);
+            if ($c && (int)$c['org_id'] === $org_id && $c['payment_mode'] === 'stripe' && (string)($c['stripe_subscription_id'] ?? '') === '') {
+                aksb_update($pdo, $hint, ['stripe_subscription_id' => $sid]);
+                $row = aksb_row($pdo, $hint);
+            }
+        }
+        if (!$row) {
+            if (in_array($st, ['active', 'past_due', 'unpaid'], true)) {
+                aksb_once($pdo, $org_id, 'site_inconnu:' . $sid, function () use ($pdo, $org_id, $sid) {
+                    aksb_notify_founder($pdo, $org_id, '⚠️ Abonnement Site internet inconnu',
+                        '<p>Stripe signale un abonnement de l’option Site internet (' . aksb_h($sid) . ') pour « ' . aksb_h(aksb_org_name($pdo, $org_id)) . ' », sans commande correspondante dans Assokit.</p>'
+                        . '<p>Vérifiez-le dans le tableau de bord Stripe (annulez-le et remboursez s’il s’agit d’un doublon).</p>');
+                    return true;
+                });
+            }
+            return null;
+        }
+        if ((int)$row['org_id'] !== $org_id) {
+            error_log('[stripe-sync] site : abonnement ' . $sid . ' rattaché à l’association #' . $row['org_id'] . ', client de #' . $org_id . ' : ignoré');
+            return null;
+        }
+        $rid = (int)$row['id'];
+        $before = (string)$row['status'];
+        $site_id = (int)($row['site_id'] ?? 0);
+        $livemode = array_key_exists('livemode', $sub) ? (!empty($sub['livemode']) ? 1 : 0) : null;
+        $cpe_ts = ak_stripe_sub_period_end($sub);
+        $cpe = $cpe_ts ? date('Y-m-d', $cpe_ts) : null;
+
+        // Association fermée ou supprimée : aucun site facturé sur un espace fermé
+        $oc = ak_db_columns($pdo, 'organizations');
+        $oq = $pdo->prepare("SELECT status" . (isset($oc['deleted_at']) ? ", deleted_at" : ", NULL AS deleted_at") . " FROM organizations WHERE id = ?");
+        $oq->execute([$org_id]);
+        $org = $oq->fetch(PDO::FETCH_ASSOC) ?: [];
+        if (($org['status'] ?? '') === 'cancelled' || !empty($org['deleted_at'])) {
+            if (!in_array($st, ['canceled', 'incomplete_expired'], true)) {
+                $del = ak_stripe_api_call($pdo, 'DELETE', '/subscriptions/' . rawurlencode($sid));
+                if (empty($del['ok']) && (int)($del['http_code'] ?? 0) !== 404) error_log('[stripe-sync] site ' . $sid . ' (association fermée) NON arrêté : ' . ($del['error'] ?? '?'));
+            }
+            if (in_array($before, ['pending_payment', 'active', 'overdue'], true)) {
+                $new = $before === 'pending_payment' ? 'abandoned' : 'ended';
+                aksb_update($pdo, $rid, ['status' => $new, 'end_reason' => $new === 'abandoned' ? 'abandoned' : 'org_closed', 'ended_at' => date('Y-m-d H:i:s')]);
+                aksb_log($pdo, $site_id, $org_id, null, $new, ['sub_id' => $rid, 'reason' => 'org_closed']);
+                aksb_site_offline($pdo, $org_id, 'org_closed');
+                return $new;
+            }
+            return $before;
+        }
+
+        if ($st === 'incomplete' || $st === 'paused') return $before;
+
+        if ($st === 'incomplete_expired' || ($st === 'canceled' && $before === 'pending_payment')) {
+            if ($before === 'pending_payment') {
+                aksb_update($pdo, $rid, ['status' => 'abandoned', 'end_reason' => 'abandoned', 'ended_at' => date('Y-m-d H:i:s')]);
+                aksb_log($pdo, $site_id, $org_id, null, 'abandoned', ['sub_id' => $rid, 'stripe' => $st]);
+                return 'abandoned';
+            }
+            return $before;
+        }
+
+        if ($st === 'canceled') {
+            if (!in_array($before, ['active', 'overdue'], true)) return $before;
+            $requested = !empty($row['cancel_effective_on']);
+            $reason = $before === 'overdue' && !$requested ? 'unpaid' : ($requested ? 'cancelled' : 'founder');
+            aksb_update($pdo, $rid, ['status' => 'ended', 'end_reason' => $reason, 'ended_at' => date('Y-m-d H:i:s'), 'current_period_end' => $cpe ?? $row['current_period_end']]);
+            aksb_log($pdo, $site_id, $org_id, null, 'ended', ['sub_id' => $rid, 'reason' => $reason, 'stripe' => $sid]);
+            aksb_site_offline($pdo, $org_id, 'ended');
+            if (!$requested) {
+                aksb_once($pdo, $org_id, 'site_arret:' . $sid, function () use ($pdo, $org_id, $reason) {
+                    $sent = aksb_notify_org($pdo, $org_id, 'Votre option Site internet est arrêtée',
+                        '<p>Bonjour,</p><p>L’option Site internet de « ' . aksb_h(aksb_org_name($pdo, $org_id)) . ' » est arrêtée'
+                        . ($reason === 'unpaid' ? ' : les paiements de la dernière échéance n’ont pas pu être prélevés' : '') . '. Aucun nouveau prélèvement n’aura lieu.</p>'
+                        . '<p>Votre site a été mis hors ligne ; son contenu reste conservé. Votre formule Assokit n’est pas concernée.</p>'
+                        . '<p>Pour remettre votre site en ligne, commandez de nouveau l’option depuis « Mon abonnement ».</p>',
+                        'Mon abonnement', 'https://assokit.fr/mon-asso-plan');
+                    aksb_notify_founder($pdo, $org_id, '🛑 Site internet arrêté par Stripe',
+                        '<p>L’abonnement Stripe du site de « ' . aksb_h(aksb_org_name($pdo, $org_id)) . ' » est arrêté' . ($reason === 'unpaid' ? ' après des paiements refusés' : '') . ' : site mis hors ligne.</p>');
+                    return $sent;
+                });
+            }
+            return 'ended';
+        }
+
+        if (!in_array($st, ['active', 'trialing', 'past_due', 'unpaid'], true)) return $before;
+        if (in_array($before, ['ended', 'abandoned'], true)) {
+            // Arrêtée ici (fondateur) mais encore vivante chez Stripe : l'arrêt n'a pas abouti
+            error_log('[stripe-sync] site : abonnement ' . $sid . ' encore ' . $st . ' chez Stripe alors que la ligne #' . $rid . ' est ' . $before);
+            return $before;
+        }
+
+        // Premier paiement
+        if ($before === 'pending_payment') {
+            $anchor = (int)($sub['billing_cycle_anchor'] ?? 0) ?: ((int)($sub['start_date'] ?? 0) ?: time());
+            $months = max(1, (int)$row['commitment_months']);
+            $commit = date('Y-m-d', aksb_add_months_ts($anchor, $months));
+            $paid_ts = (int)($sub['latest_invoice']['status_transitions']['paid_at'] ?? 0) ?: time();
+            $data = ['status' => 'active', 'started_at' => date('Y-m-d H:i:s', $paid_ts), 'setup_paid_at' => date('Y-m-d H:i:s', $paid_ts),
+                     'commitment_end_at' => $commit, 'current_period_end' => $cpe, 'grace_period_end' => null];
+            if ($livemode !== null) $data['stripe_livemode'] = $livemode;
+            aksb_update($pdo, $rid, $data);
+            // Fin d'engagement notée chez Stripe une seule fois (pas de boucle d'événements)
+            if (empty($sub['metadata']['commitment_end'])) {
+                $r = ak_stripe_api_call($pdo, 'POST', '/subscriptions/' . rawurlencode($sid), ['metadata[commitment_end]' => $commit], 'ak-site-commit-' . $sid . '-' . $commit);
+                if (empty($r['ok'])) error_log('[stripe-sync] site ' . $sid . ' metadata commitment_end : ' . ($r['error'] ?? '?'));
+            }
+            aksb_after_first_payment($pdo, $rid, null);
+            $row = aksb_row($pdo, $rid) ?: $row;
+            $before = 'active';
+        }
+
+        $data = [];
+        if ($cpe !== null && $cpe !== (string)$row['current_period_end']) $data['current_period_end'] = $cpe;
+        if ($livemode !== null && (string)$row['stripe_livemode'] !== (string)$livemode) $data['stripe_livemode'] = $livemode;
+
+        // Garde-fou du portail Stripe (résiliation « en fin de période » pendant l'engagement) : reportée à la fin
+        // de l'engagement, une seule fois (seulement si la valeur diffère)
+        $commit = !empty($row['commitment_end_at']) ? substr((string)$row['commitment_end_at'], 0, 10) : '';
+        if (!empty($sub['cancel_at_period_end']) && $commit !== '' && $cpe !== null && $cpe < $commit) {
+            $ts = aksb_stripe_cancel_at_ts($sub, $row);
+            if ((string)($row['cancel_effective_on'] ?? '') === date('Y-m-d', $ts)) {
+                // Déjà reportée (événement plus ancien reçu après le report) : la fin d'engagement reste la date d'effet
+                $sub['cancel_at'] = $ts;
+                $sub['cancel_at_period_end'] = false;
+            } elseif ((int)($sub['cancel_at'] ?? 0) !== $ts) {
+                $r = ak_stripe_api_call($pdo, 'POST', '/subscriptions/' . rawurlencode($sid), ['cancel_at' => (string)$ts, 'proration_behavior' => 'none']);
+                if (!empty($r['ok'])) {
+                    $sub['cancel_at'] = $ts;
+                    $sub['cancel_at_period_end'] = false;
+                    aksb_once($pdo, $org_id, 'site_garde:' . $rid . ':' . date('Ymd', $ts), function () use ($pdo, $org_id, $row, $ts) {
+                        return aksb_notify_org($pdo, $org_id, 'Votre option Site internet reste active jusqu’à la fin de l’engagement',
+                            '<p>Bonjour,</p><p>Vous avez demandé la résiliation de l’option Site internet depuis l’espace de paiement. Elle est enregistrée, '
+                            . 'mais l’option comporte un engagement de ' . (int)$row['commitment_months'] . ' mois : la résiliation prendra effet le <strong>'
+                            . aksb_h(date('d/m/Y', $ts)) . '</strong>, à la fin de votre engagement.</p>'
+                            . '<p>Votre site reste en ligne et facturé jusqu’à cette date, puis il sera mis hors ligne ; son contenu restera conservé. Votre formule Assokit n’est pas concernée.</p>',
+                            'Voir mon option', 'https://assokit.fr/mon-asso-plan-site#resiliation');
+                    });
+                } else {
+                    error_log('[stripe-sync] site ' . $sid . ' garde-fou de l’engagement : ' . ($r['error'] ?? '?'));
+                    aksb_notify_founder($pdo, $org_id, '⚠️ Site internet résilié avant la fin de l’engagement',
+                        '<p>« ' . aksb_h(aksb_org_name($pdo, $org_id)) . ' » a résilié l’option Site internet dans le portail Stripe pendant son engagement, et la date n’a pas pu être reportée au '
+                        . aksb_h(aksb_fr($commit)) . ' : corrigez la date de résiliation dans Stripe (abonnement ' . aksb_h($sid) . ').</p>');
+                }
+            }
+        }
+
+        // Résiliation programmée : Stripe fait foi (posée sur la page, dans le portail, ou annulée dans le portail)
+        $cancel_ts = !empty($sub['cancel_at']) ? (int)$sub['cancel_at'] : (!empty($sub['cancel_at_period_end']) && $cpe_ts ? $cpe_ts : 0);
+        $eff = $cancel_ts ? date('Y-m-d', $cancel_ts) : null;
+        $had = !empty($row['cancel_effective_on']) ? substr((string)$row['cancel_effective_on'], 0, 10) : null;
+        if ($eff !== $had) {
+            $data['cancel_effective_on'] = $eff;
+            if ($eff === null) {
+                $data['cancel_requested_at'] = null;
+                $data['cancel_requested_by'] = null;
+            } elseif (empty($row['cancel_requested_at'])) {
+                $data['cancel_requested_at'] = date('Y-m-d H:i:s');
+            }
+        }
+
+        // Retard de paiement / retour à la normale
+        if (in_array($st, ['past_due', 'unpaid'], true) && $before === 'active') {
+            $data['status'] = 'overdue';
+            $data['grace_period_end'] = date('Y-m-d', strtotime('+' . AK_SITE_GRACE_DAYS . ' days'));
+        } elseif (in_array($st, ['active', 'trialing'], true) && $before === 'overdue') {
+            $data['status'] = 'active';
+            $data['grace_period_end'] = null;
+        }
+        if ($data) aksb_update($pdo, $rid, $data);
+
+        if (array_key_exists('cancel_effective_on', $data)) {
+            if ($eff !== null) {
+                aksb_log($pdo, $site_id, $org_id, null, 'cancel_requested', ['sub_id' => $rid, 'effective_on' => $eff, 'source' => 'stripe']);
+                aksb_notify_cancel($pdo, $rid, $eff);
+            } else {
+                aksb_log($pdo, $site_id, $org_id, null, 'cancel_undone', ['sub_id' => $rid, 'source' => 'stripe']);
+            }
+        }
+        if (($data['status'] ?? '') === 'overdue' && is_array($sub['latest_invoice'] ?? null)) {
+            ak_site_notify_stripe_overdue($pdo, $rid, $sub['latest_invoice'], false);
+        }
+        if (($data['status'] ?? '') === 'active') {
+            aksb_log($pdo, $site_id, $org_id, null, 'online', ['sub_id' => $rid, 'reason' => 'retard réglé']);
+            aksb_site_resume($pdo, $org_id, ['unpaid']);
+        }
+        return $data['status'] ?? $before;
+    }
+}
+
+if (!function_exists('ak_site_notify_stripe_overdue')) {
+    /** Échéance du site refusée : e-mail « à régulariser » (mise hors ligne après la tolérance) et alerte, une fois par facture. */
+    function ak_site_notify_stripe_overdue(PDO $pdo, int $rid, array $invoice, bool $action_required): void {
+        $row = aksb_row($pdo, $rid);
+        $inv_id = (string)($invoice['id'] ?? '');
+        if (!$row || $inv_id === '') return;
+        $org_id = (int)$row['org_id'];
+        aksb_once($pdo, $org_id, 'site_echec:' . $inv_id, function () use ($pdo, $org_id, $row, $invoice, $action_required) {
+            $until = aksb_fr($row['grace_period_end'] ?? null);
+            $amount = aksb_eur((int)($invoice['amount_due'] ?? 0));
+            $sent = aksb_notify_org($pdo, $org_id, '⚠️ Paiement de votre option Site internet à régulariser',
+                '<p>Bonjour,</p><p>' . ($action_required
+                    ? 'Votre banque demande de confirmer le paiement (3-D Secure) de l’option Site internet (' . aksb_h($amount) . ').'
+                    : 'Le prélèvement de l’option Site internet (' . aksb_h($amount) . ') a été refusé par votre banque.') . '</p>'
+                . '<p>Votre site reste en ligne' . ($until !== '' ? ' jusqu’au <strong>' . aksb_h($until) . '</strong>' : '') . ' : réglez la facture ou changez de carte depuis la page de votre option.</p>'
+                . '<p>Sans régularisation, votre site sera mis hors ligne ; son contenu restera conservé. Votre formule Assokit n’est pas concernée.</p>',
+                'Régulariser', 'https://assokit.fr/mon-asso-plan-site');
+            aksb_notify_founder($pdo, $org_id, '💳 Site internet : paiement refusé',
+                '<p>L’échéance de l’option Site internet de « ' . aksb_h(aksb_org_name($pdo, $org_id)) . ' » (' . aksb_h($amount) . ') a été refusée. Tolérance jusqu’au ' . aksb_h($until) . ' ; Stripe retente le prélèvement.</p>');
+            return $sent;
+        });
+    }
+}
+
+if (!function_exists('ak_site_handle_stripe_invoice')) {
+    /**
+     * Facture Stripe du site (déjà enregistrée dans asso_invoices_stripe) : payée → abonnement relu et appliqué
+     * (premier paiement, retard réglé) ; refusée → « overdue » avec tolérance (jamais pour le premier paiement à
+     * la commande, qui n'est qu'une tentative). L'erreur « Stripe injoignable » remonte (le webhook réessaie).
+     */
+    function ak_site_handle_stripe_invoice(PDO $pdo, array $invoice, string $kind, bool $action_required = false): void {
+        $sid = ak_stripe_invoice_sub_id($invoice);
+        if (!$sid || !ak_site_sync_load()) return;
+        $row = ak_site_stripe_row($pdo, $sid);
+        if ($kind === 'paid') {
+            if (!$row || in_array($row['status'], ['pending_payment', 'overdue'], true)) ak_stripe_sync_subscription($pdo, $sid);
+            return;
+        }
+        if (($invoice['billing_reason'] ?? '') === 'subscription_create') return;
+        if (!$row) { ak_stripe_sync_subscription($pdo, $sid); return; }
+        $org_id = (int)$row['org_id'];
+        if (!ak_stripe_lock($pdo, 'site_' . $org_id)) throw new RuntimeException('verrou du site de l\'association #' . $org_id . ' indisponible');
+        try {
+            $row = aksb_row($pdo, (int)$row['id']) ?: $row;
+            if ($row['status'] === 'active') {
+                aksb_update($pdo, (int)$row['id'], ['status' => 'overdue', 'grace_period_end' => date('Y-m-d', strtotime('+' . AK_SITE_GRACE_DAYS . ' days'))]);
+                aksb_log($pdo, (int)$row['site_id'], $org_id, null, 'overdue', ['sub_id' => (int)$row['id'], 'invoice' => (string)($invoice['id'] ?? '')]);
+            }
+            if (in_array($row['status'], ['active', 'overdue'], true)) ak_site_notify_stripe_overdue($pdo, (int)$row['id'], $invoice, $action_required);
+        } finally {
+            ak_stripe_unlock($pdo, 'site_' . $org_id);
+        }
+    }
+}
+
+if (!function_exists('ak_site_stripe_customer_pm')) {
+    /**
+     * Nouvelle carte par défaut du client (portail) : reportée sur l'abonnement du site (qui garde sinon sa propre
+     * carte, save_default_payment_method=on_subscription) ; échéance du site impayée relancée tout de suite.
+     */
+    function ak_site_stripe_customer_pm(PDO $pdo, int $org_id, string $pm): void {
+        if ($org_id <= 0 || $pm === '' || !ak_site_sync_load() || !ak_site_billing_ready($pdo)) return;
+        try {
+            $q = $pdo->prepare("SELECT id, status, stripe_subscription_id FROM asso_site_subscriptions
+                                WHERE org_id = ? AND payment_mode = 'stripe' AND COALESCE(stripe_subscription_id, '') <> '' AND status IN ('active', 'overdue')");
+            $q->execute([$org_id]);
+            $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return;
+        }
+        foreach ($rows as $row) {
+            $sid = (string)$row['stripe_subscription_id'];
+            $r = ak_stripe_api_call($pdo, 'POST', '/subscriptions/' . rawurlencode($sid), ['default_payment_method' => $pm], 'ak-pm-' . $sid . '-' . $pm);
+            if (empty($r['ok'])) { error_log('[stripe-sync] carte du site ' . $sid . ' : ' . ($r['error'] ?? '?')); continue; }
+            if ($row['status'] !== 'overdue') continue;
+            $q = $pdo->prepare("SELECT stripe_invoice_id FROM asso_invoices_stripe WHERE org_id = ? AND stripe_subscription_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1");
+            $q->execute([$org_id, $sid]);
+            $inv = (string)$q->fetchColumn();
+            if ($inv === '') continue;
+            $pay = ak_stripe_api_call($pdo, 'POST', '/invoices/' . rawurlencode($inv) . '/pay', [], 'ak-pay-' . $inv . '-' . $pm);
+            if (!empty($pay['ok']) && ($pay['data']['status'] ?? '') === 'paid') ak_handle_invoice_paid($pdo, $pay['data']);
+            else error_log('[stripe-sync] nouvelle tentative du site ' . $inv . ' : ' . ($pay['error'] ?? 'non payée'));
         }
     }
 }

@@ -53,6 +53,14 @@ $acc = $ready ? mail_get_account($pdo, $org) : null;
 // Boîte partagée (formule Équipe) : attribution des conversations, filtre « Mes conversations »
 $shared = $ready && is_file(__DIR__ . '/boite-mail-attribuer.php') && mail_plan_shared_ok($pdo, $org);
 $assign = ['on' => $shared, 'me' => (int)$user['id'], 'users' => $shared ? mail_assignable_users($pdo, $org) : [], 'names' => []];
+// Formule sans boîte partagée (Pro) : « Mes conversations » et l'attribution restent visibles, grisés
+// (fenêtre « Débloquez… », formule Équipe) ; boite-mail-attribuer.php refuse toujours (403)
+$shared_lock = (!$shared && $ready && is_file(__DIR__ . '/boite-mail-attribuer.php') && mail_assign_ready($pdo) && function_exists('akc_lock_attrs'))
+             ? akc_lock_attrs($pdo, $org, 'shared_inbox') : '';
+if ($shared_lock !== '') {
+    $assign['lock_attrs'] = $shared_lock;
+    $assign['lock_pill'] = function_exists('akc_lock_pill') ? akc_lock_pill($pdo, $org, 'shared_inbox') : '';
+}
 $manage = mail_can_manage($user);
 $can_connect = mail_can_connect($user);
 $demo = ak_demo_session();
@@ -260,7 +268,12 @@ function bm_reader_html(array $d, array $cats, array $cat_by_id, array $acc, boo
         <button type="button" class="bm-ic" data-act="<?= (int)$t['is_archived'] ? 'unarchive' : 'archive' ?>" title="<?= (int)$t['is_archived'] ? 'Désarchiver' : 'Archiver (touche E)' ?>"><?= ak_icon('download', 15) ?></button>
         <?php if ($acc['provider'] === 'gmail'): ?><a class="bm-ic" target="_blank" rel="noopener" title="Ouvrir dans Gmail" href="https://mail.google.com/mail/?authuser=<?= urlencode($acc['email']) ?>#all/<?= h(urlencode($t['gmail_thread_id'])) ?>"><?= ak_icon('external', 15) ?></a><?php endif; ?>
       </div>
-      <?php if ($a_on): ?>
+      <?php if (!$a_on && !empty($assign['lock_attrs'])): ?>
+        <div class="bm-assign"<?= $assign['lock_attrs'] ?>>
+          <span class="bm-assign-who"><?= ak_icon('users', 14) ?> Attribuer la conversation à un membre</span>
+          <?= $assign['lock_pill'] ?? '' ?>
+        </div>
+      <?php endif; if ($a_on): ?>
         <div class="bm-assign" data-assign-box>
           <span class="bm-assign-who"><?= ak_icon('users', 14) ?> <?= $a_id ? ($a_id === $a_me ? 'Attribuée à vous' : 'Attribuée à ' . h($a_name)) : 'Non attribuée' ?></span>
           <?php if ($a_id !== $a_me && isset($a_users[$a_me])): ?><button type="button" class="bm-btn ghost sm" data-assign="me">M’attribuer</button><?php endif; ?>
@@ -478,6 +491,8 @@ render_sidebar('boite-mail');
       <a class="bm-cat<?= !$o['cat'] && in_array($o['f'], ['', 'unread'], true) ? ' on' : '' ?>" href="?" data-nav=""><?= ak_icon('inbox', 15) ?><span>Boîte principale</span><b data-count="main"<?= $counts['main_u'] ? '' : ' hidden' ?>><?= $counts['main_u'] ?></b></a>
       <?php if ($shared): ?>
       <a class="bm-cat<?= $o['f'] === 'mine' ? ' on' : '' ?>" href="?f=mine" data-nav="f=mine"><?= ak_icon('users', 15) ?><span>Mes conversations</span></a>
+      <?php elseif ($shared_lock !== ''): ?>
+      <a class="bm-cat" href="?f=mine"<?= $shared_lock ?>><?= ak_icon('users', 15) ?><span>Mes conversations</span><?= $assign['lock_pill'] ?? '' ?></a>
       <?php endif; ?>
       <div class="bm-cats-sep"></div>
       <?php foreach ($cats as $c): $n = $counts['by'][(int)$c['id']] ?? ['n' => 0, 'u' => 0]; ?>

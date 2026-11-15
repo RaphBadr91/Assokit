@@ -124,6 +124,12 @@ render_sidebar('devis');
                         <?= empty($quote['sent_at']) ? '📤 Envoyer le devis par email' : '🔁 Renvoyer' ?>
                     </button>
                 </form>
+<?php
+                // Formule sans signature en ligne : mention grisée (fenêtre « Débloquez… ») ; l'envoi
+                // du devis sans signature reste possible
+                $dv_sign_lock = function_exists('akc_lock_attrs') ? akc_lock_attrs($pdo, $org_id, 'signature_quotes') : '';
+                if ($dv_sign_lock !== ''): ?>
+                <button type="button" class="btn btn-ghost" style="background:white;"<?= $dv_sign_lock ?>>✍️ Signature en ligne du devis<?= function_exists('akc_lock_pill') ? ' ' . akc_lock_pill($pdo, $org_id, 'signature_quotes') : '' ?></button><?php endif; ?>
             </div>
         </div>
         <div style="margin-top:14px; padding:10px 12px; background:white; border-radius:8px; display:flex; align-items:center; gap:10px; font-size:12px;">

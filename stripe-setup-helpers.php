@@ -15,6 +15,9 @@
  *      prélevée au prix Stripe de Pro : aucun produit à part, jamais vendue ; Sur-mesure : aucun prix ;
  *   5. option « Domaine personnel » : produit et prix créés seulement une fois la fonction livrée
  *      (AK_CUSTOM_DOMAIN_LIVE) ; retirée de la vente d'ici là ;
+ *   5 bis. option « Site internet » : produit ak_option_site_internet, prix mensuel HT et prix unique HT de
+ *      création (montants d'asso_options), gardés dans site_monthly_price_id / site_setup_price_id ; jamais
+ *      bloquant (sans eux, les commandes du site passent par virement) ;
  *   6. taux de TVA Stripe si la TVA est activée (ak_stripe_vat_tax_rate) ;
  *   7. point de terminaison webhook https://<site>/stripe-webhook, abonné exactement aux
  *      événements traités (AK_STRIPE_WEBHOOK_EVENTS), secret de signature gardé ;
@@ -22,7 +25,8 @@
  *      plateforme (vérifié), point de terminaison https://<site>/stripe-connect-webhook créé avec
  *      connect=true (AK_STRIPE_CONNECT_WEBHOOK_EVENTS), son secret gardé à part. Jamais bloquant :
  *      les abonnements fonctionnent sans (étape ⚠ tant que Connect n'est pas activé) ;
- *   8. configuration du portail client (changer de carte, voir ses factures, résilier en fin de période) ;
+ *   8. configuration du portail client (changer de carte, voir ses factures, résilier en fin de période),
+ *      et une 2e configuration sans résiliation (site internet sous engagement) ;
  *   9. domaine des moyens de paiement (Apple Pay / Google Pay) ;
  *  10. en mode réel : données laissées par les essais en mode test effacées.
  *
@@ -130,9 +134,20 @@ if (!function_exists('ak_stripe_setup_product')) {
 }
 
 if (!function_exists('ak_stripe_price_matches')) {
-    /** Le prix Stripe est-il bien : actif, en euros, mensuel, HT (TVA ajoutée), au montant voulu, du bon produit ? */
-    function ak_stripe_price_matches(?array $p, string $product, int $amount): bool {
+    /**
+     * Le prix Stripe est-il bien : actif, en euros, mensuel, HT (TVA ajoutée), au montant voulu, du bon produit ?
+     * $recurring = false : prix UNIQUE (type one_time, sans périodicité), pour les frais de création de l'option
+     * Site internet ; avec true (défaut), comportement inchangé.
+     */
+    function ak_stripe_price_matches(?array $p, string $product, int $amount, bool $recurring = true): bool {
         if (!$p) return false;
+        if (!$recurring) {
+            return !empty($p['active']) && (int)($p['unit_amount'] ?? -1) === $amount
+                && strtolower((string)($p['currency'] ?? '')) === 'eur'
+                && ($p['type'] ?? '') === 'one_time' && empty($p['recurring'])
+                && ($p['tax_behavior'] ?? '') === 'exclusive'
+                && ak_stripe_obj_id($p['product'] ?? '') === $product;
+        }
         return !empty($p['active']) && (int)($p['unit_amount'] ?? -1) === $amount
             && strtolower((string)($p['currency'] ?? '')) === 'eur'
             && ($p['type'] ?? 'recurring') === 'recurring'
@@ -148,15 +163,17 @@ if (!function_exists('ak_stripe_setup_price')) {
      * prix inutilisable : autre devise, autre périodicité, TTC) : un nouveau prix reprend la lookup_key
      * et sert aux NOUVEAUX abonnements ; l'ancien est archivé, et Stripe continue de le prélever sur les
      * abonnements déjà en place (ils gardent leur montant).
+     * $recurring = false : prix UNIQUE (frais de création de l'option Site internet, ajouté à la première facture
+     * de l'abonnement du site) ; avec true (défaut), comportement inchangé.
      * @return array{ok: bool, id: ?string, created: bool, archived: string[], error: ?string}
      */
-    function ak_stripe_setup_price(PDO $pdo, string $product, string $lookup_key, int $amount, string $nickname, ?string $current_id): array {
+    function ak_stripe_setup_price(PDO $pdo, string $product, string $lookup_key, int $amount, string $nickname, ?string $current_id, bool $recurring = true): array {
         $out = ['ok' => false, 'id' => null, 'created' => false, 'archived' => [], 'error' => null];
         $old = [];
         $l = ak_stripe_api_call($pdo, 'GET', '/prices', ['lookup_keys' => [$lookup_key], 'limit' => 10]);
         if (empty($l['ok'])) { $out['error'] = (string)($l['error'] ?? '?'); return $out; }
         foreach (($l['data']['data'] ?? []) as $p) {
-            if (ak_stripe_price_matches($p, $product, $amount)) {
+            if (ak_stripe_price_matches($p, $product, $amount, $recurring)) {
                 return ['ok' => true, 'id' => (string)$p['id'], 'created' => false, 'archived' => [], 'error' => null];
             }
             if (!empty($p['active'])) $old[] = (string)$p['id'];
@@ -164,17 +181,20 @@ if (!function_exists('ak_stripe_setup_price')) {
         // Prix enregistré dans Assokit (saisi à la main) encore valable : gardé, il reçoit la lookup_key
         if ($current_id && preg_match('/^price_[A-Za-z0-9]+$/', $current_id)) {
             $g = ak_stripe_api_call($pdo, 'GET', '/prices/' . rawurlencode($current_id));
-            if (!empty($g['ok']) && ak_stripe_price_matches($g['data'], $product, $amount)) {
+            if (!empty($g['ok']) && ak_stripe_price_matches($g['data'], $product, $amount, $recurring)) {
                 ak_stripe_api_call($pdo, 'POST', '/prices/' . rawurlencode($current_id), ['lookup_key' => $lookup_key, 'transfer_lookup_key' => 'true']);
                 return ['ok' => true, 'id' => $current_id, 'created' => false, 'archived' => [], 'error' => null];
             }
         }
-        $c = ak_stripe_api_call($pdo, 'POST', '/prices', [
+        $create = [
             'product' => $product, 'unit_amount' => (string)$amount, 'currency' => 'eur',
             'recurring[interval]' => 'month', 'recurring[interval_count]' => '1',
             'tax_behavior' => 'exclusive', 'lookup_key' => $lookup_key, 'transfer_lookup_key' => 'true',
             'nickname' => $nickname, 'metadata[ak]' => 'assokit',
-        ], 'ak-setup-price-' . ak_stripe_get_mode($pdo) . '-' . $lookup_key . '-' . $amount . '-' . ($old[0] ?? 'aucun'));
+        ];
+        if (!$recurring) unset($create['recurring[interval]'], $create['recurring[interval_count]']);
+        $c = ak_stripe_api_call($pdo, 'POST', '/prices', $create,
+            'ak-setup-price-' . ak_stripe_get_mode($pdo) . '-' . $lookup_key . '-' . $amount . '-' . ($old[0] ?? 'aucun'));
         if (empty($c['ok']) || empty($c['data']['id'])) { $out['error'] = (string)($c['error'] ?? 'réponse sans identifiant'); return $out; }
         $new = (string)$c['data']['id'];
         // Ancien prix archivé : plus proposé aux nouveaux abonnements, toujours prélevé sur les anciens
@@ -231,6 +251,36 @@ if (!function_exists('ak_stripe_purge_test_data')) {
                 ak_sub_expire_cancelled($pdo, (int)$r['org_id']);
                 $n['subs']++;
             }
+        }
+        // Option Site internet payée par carte en mode test : commandes closes (jamais payées : abandonnées ;
+        // payées en test : arrêtées, site mis hors ligne). Prix du site enregistrés en mode test (inconnus des clés
+        // réelles) : remis à zéro, l'étape « Option Site internet » crée les prix réels.
+        $n['site'] = 0;
+        if (ak_db_columns($pdo, 'asso_site_subscriptions')) {
+            try {
+                if (!function_exists('aksb_update') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+                $sq = $pdo->query("SELECT id, org_id, site_id, status FROM asso_site_subscriptions
+                                   WHERE payment_mode = 'stripe' AND COALESCE(stripe_subscription_id, '') <> ''
+                                     AND status IN ('pending_payment', 'active', 'overdue')
+                                     AND (stripe_livemode = 0 OR (stripe_livemode IS NULL AND status = 'pending_payment'))");
+                foreach ($sq->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $new = $r['status'] === 'pending_payment' ? 'abandoned' : 'ended';
+                    $pdo->prepare("UPDATE asso_site_subscriptions SET status = ?, end_reason = ?, ended_at = NOW(), updated_at = NOW(),
+                                   notes = CONCAT(COALESCE(notes, ''), '|test_stripe_efface|') WHERE id = ?")
+                        ->execute([$new, $new === 'abandoned' ? 'abandoned' : 'cancelled', (int)$r['id']]);
+                    if ($new === 'ended' && function_exists('aksb_site_offline')) aksb_site_offline($pdo, (int)$r['org_id'], 'ended');
+                    if (function_exists('aksb_log')) aksb_log($pdo, (int)$r['site_id'], (int)$r['org_id'], null, $new, ['sub_id' => (int)$r['id'], 'reason' => 'données de test Stripe effacées']);
+                    $n['site']++;
+                }
+            } catch (Throwable $e) {
+                error_log('[stripe-setup] option Site internet de test : ' . get_class($e) . ' ' . $e->getMessage());
+            }
+        }
+        foreach (['site_monthly_price_id', 'site_setup_price_id'] as $k) {
+            $pid = (string)ak_stripe_config_get($pdo, $k, '');
+            if ($pid === '') continue;
+            $g = ak_stripe_api_call($pdo, 'GET', '/prices/' . rawurlencode($pid));
+            if (empty($g['ok']) && (int)($g['http_code'] ?? 0) === 404) ak_stripe_config_set($pdo, $k, '');
         }
         $icols = ak_db_columns($pdo, 'asso_invoices_stripe');
         // Avant d'effacer les factures de test : elles disent quel « SEPA en cours » était un essai
@@ -419,6 +469,11 @@ if (!function_exists('ak_stripe_auto_setup')) {
                 $add('Option Domaine personnel', 'info', 'Retirée de la vente tant que la fonction n’est pas livrée : aucun prix créé, rien n’est proposé aux associations.');
             }
 
+            // 5 bis. Option Site internet : produit + prix mensuel HT + prix unique de création HT (montants lus en
+            // base, asso_options). Jamais bloquant : sans elle, les commandes du site passent par virement.
+            $si = ak_stripe_setup_site_option($pdo);
+            $add('Option Site internet', $si['state'], $si['detail'], $si['fix']);
+
             // 6. TVA
             $vat = ak_vat_applicable_rate($pdo);
             if ($vat > 0) {
@@ -458,6 +513,9 @@ if (!function_exists('ak_stripe_auto_setup')) {
             $po = ak_stripe_setup_portal($pdo, rtrim($base, '/'), $mode);
             $add('Portail client (changer de carte)', $po['state'], $po['detail'], $po['fix']);
             if ($po['state'] === 'ko') $all_ok = false;
+            // 8 bis. Portail sans résiliation : ouvert quand un site internet est sous engagement (jamais bloquant)
+            $pn = ak_stripe_setup_portal($pdo, rtrim($base, '/'), $mode, true);
+            $add('Portail client sans résiliation (site sous engagement)', $pn['state'] === 'ko' ? 'warn' : $pn['state'], $pn['detail'], $pn['fix']);
 
             // 9. Apple Pay / Google Pay
             $dm = ak_stripe_setup_domain($pdo, rtrim($base, '/'));
@@ -466,9 +524,15 @@ if (!function_exists('ak_stripe_auto_setup')) {
             // 10. Mode réel : données des essais en mode test
             if ($mode === 'live') {
                 $purge = ak_stripe_purge_test_data($pdo);
-                $add('Données des essais en mode test', 'ok', ($purge['subs'] || $purge['invoices'])
+                $add('Données des essais en mode test', 'ok', ($purge['subs'] || $purge['invoices'] || !empty($purge['site']))
                     ? $purge['subs'] . ' abonnement(s) et ' . $purge['invoices'] . ' facture(s) de test retirés (associations de test repassées au plan Démarrage).'
+                      . (!empty($purge['site']) ? ' ' . $purge['site'] . ' commande(s) de l’option Site internet de test closes.' : '')
                     : 'Aucune donnée de test à retirer.');
+                // Prix du site remis à zéro par la purge (prix de test) : recréés tout de suite en mode réel
+                if (!ak_stripe_config_get($pdo, 'site_monthly_price_id', '') || !ak_stripe_config_get($pdo, 'site_setup_price_id', '')) {
+                    $si2 = ak_stripe_setup_site_option($pdo);
+                    if ($si2['state'] !== $si['state'] || $si2['detail'] !== $si['detail']) $add('Option Site internet (mode réel)', $si2['state'], $si2['detail'], $si2['fix']);
+                }
             }
 
             if ($all_ok) {
@@ -479,6 +543,52 @@ if (!function_exists('ak_stripe_auto_setup')) {
         } finally {
             ak_stripe_unlock($pdo, 'setup');
         }
+    }
+}
+
+if (!function_exists('ak_stripe_setup_site_option')) {
+    /**
+     * Étape « Option Site internet » de « Configurer Stripe automatiquement » : produit AK_STRIPE_SITE_PRODUCT_ID
+     * (« Assokit — Site internet »), prix mensuel HT (lookup AK_STRIPE_SITE_LOOKUP_MONTHLY) et prix unique HT de
+     * création (lookup AK_STRIPE_SITE_LOOKUP_SETUP), montants lus en base (ak_site_option_price, asso_options),
+     * tax_behavior=exclusive ; identifiants gardés dans site_monthly_price_id et site_setup_price_id. Idempotent
+     * (lookup_key) ; montant changé : nouveau prix pour les nouvelles commandes, l'ancien est archivé (les
+     * abonnements en place gardent leur montant figé). Jamais bloquant : ok / warn / info.
+     * @return array{state: string, detail: string, fix: string}
+     */
+    function ak_stripe_setup_site_option(PDO $pdo): array {
+        if (!function_exists('ak_site_option_price') && is_file(__DIR__ . '/includes-pricing.php')) require_once __DIR__ . '/includes-pricing.php';
+        if (!ak_db_columns($pdo, 'asso_options') || !function_exists('ak_site_option_price')) {
+            return ['state' => 'warn', 'detail' => 'Option non configurée : la base de l’option Site internet n’est pas encore en place.',
+                    'fix' => 'Sur le serveur : /usr/local/bin/php migrations/run.php 2026-11-12-site-internet.sql, puis recommencez. D’ici là, les commandes du site passent par virement.'];
+        }
+        try { $op = ak_site_option_price($pdo); } catch (Throwable $e) { $op = []; }
+        $setup = (int)($op['setup_cents'] ?? 0);
+        $monthly = (int)($op['monthly_cents'] ?? 0);
+        if (($op['source'] ?? '') !== 'db' || $setup <= 0 || $monthly <= 0) {
+            return ['state' => 'warn', 'detail' => 'Prix de l’option Site internet introuvables en base (asso_options, ligne « site-internet »).',
+                    'fix' => 'Renseignez-les dans Pilotage › Tarifs & TVA (carte « Option Site internet »), puis recommencez.'];
+        }
+        $prod = AK_STRIPE_SITE_PRODUCT_ID;
+        $pr = ak_stripe_setup_product($pdo, $prod, 'Assokit — Site internet', 'Option Site internet Assokit : création du site, puis hébergement et gestion mensuels');
+        if (!$pr['ok']) return ['state' => 'warn', 'detail' => 'Produit Stripe non créé : ' . $pr['error'] . '.', 'fix' => 'Réessayez ; d’ici là, les commandes du site passent par virement.'];
+        $m = ak_stripe_setup_price($pdo, $prod, AK_STRIPE_SITE_LOOKUP_MONTHLY, $monthly, 'Site internet — ' . ak_format_price_cents($monthly) . ' HT / mois',
+            (string)ak_stripe_config_get($pdo, 'site_monthly_price_id', '') ?: null, true);
+        $s = ak_stripe_setup_price($pdo, $prod, AK_STRIPE_SITE_LOOKUP_SETUP, $setup, 'Création du site internet — ' . ak_format_price_cents($setup) . ' HT',
+            (string)ak_stripe_config_get($pdo, 'site_setup_price_id', '') ?: null, false);
+        if (!$m['ok'] || !$s['ok']) {
+            return ['state' => 'warn', 'detail' => 'Prix de l’option non créés : ' . (!$m['ok'] ? 'mensuel (' . $m['error'] . ')' : '') . (!$s['ok'] ? ' création (' . $s['error'] . ')' : '') . '.',
+                    'fix' => 'Réessayez dans quelques minutes ; d’ici là, les commandes du site passent par virement.'];
+        }
+        ak_stripe_config_set($pdo, 'site_monthly_price_id', (string)$m['id']);
+        ak_stripe_config_set($pdo, 'site_setup_price_id', (string)$s['id']);
+        $arch = array_merge($m['archived'], $s['archived']);
+        return ['state' => 'ok',
+                'detail' => ak_format_price_cents($setup) . ' HT de création (prix ' . $s['id'] . ($s['created'] ? ', créé' : ', déjà en place') . '), puis '
+                    . ak_format_price_cents($monthly) . ' HT par mois (prix ' . $m['id'] . ($m['created'] ? ', créé' : ', déjà en place') . ') : les commandes de l’option se paient par carte.'
+                    . (empty($op['sellable']) ? ' L’option n’est pas encore ouverte à la vente (Pilotage › Tarifs & TVA).' : '')
+                    . ($arch ? ' Ancien(s) prix ' . implode(', ', $arch) . ' archivé(s) : les commandes en cours gardent leur montant.' : ''),
+                'fix' => ''];
     }
 }
 
@@ -595,7 +705,7 @@ if (!function_exists('ak_stripe_setup_portal')) {
      * identifiant (bpc_…) est gardé par mode et passé à chaque ouverture du portail.
      * @return array{state: string, detail: string, fix: string}
      */
-    function ak_stripe_setup_portal(PDO $pdo, string $base, string $mode): array {
+    function ak_stripe_setup_portal(PDO $pdo, string $base, string $mode, bool $nocancel = false): array {
         $params = [
             'business_profile[headline]' => 'Assokit — gérer mon abonnement',
             'business_profile[privacy_policy_url]' => $base . '/confidentialite',
@@ -610,6 +720,30 @@ if (!function_exists('ak_stripe_setup_portal')) {
             'features[subscription_update][enabled]' => 'false',
             'metadata[ak]' => 'assokit',
         ];
+        // 2e configuration (option Site internet sous engagement de 12 mois) : changer de carte et voir ses
+        // factures seulement ; la formule se résilie depuis Assokit (mon-asso-annuler-abonnement), le site depuis
+        // la page de l'option (date d'effet = fin de l'engagement)
+        if ($nocancel) {
+            $params['features[subscription_cancel][enabled]'] = 'false';
+            unset($params['features[subscription_cancel][mode]'], $params['features[subscription_cancel][cancellation_reason][enabled]']);
+            $params['metadata[ak_variant]'] = 'nocancel';
+            $key = 'billing_portal_configuration_nocancel_id_' . $mode;
+            $id = (string)ak_stripe_config_get($pdo, $key, '');
+            if ($id !== '') {
+                $g = ak_stripe_api_call($pdo, 'GET', '/billing_portal/configurations/' . rawurlencode($id));
+                if (!empty($g['ok']) && !empty($g['data']['active'])) {
+                    $u = ak_stripe_api_call($pdo, 'POST', '/billing_portal/configurations/' . rawurlencode($id), $params);
+                    if (!empty($u['ok'])) return ['state' => 'ok', 'detail' => 'Changer de carte et voir ses factures, sans résiliation (' . $id . ').', 'fix' => ''];
+                    return ['state' => 'ko', 'detail' => 'Portail sans résiliation non mis à jour : ' . ($u['error'] ?? '?') . '.', 'fix' => 'Réessayez.'];
+                }
+            }
+            $c = ak_stripe_api_call($pdo, 'POST', '/billing_portal/configurations', $params);
+            if (empty($c['ok']) || empty($c['data']['id'])) {
+                return ['state' => 'ko', 'detail' => 'Portail sans résiliation non configuré : ' . ($c['error'] ?? '?') . '. Le portail habituel est ouvert à la place ; une résiliation du site pendant l’engagement y est reportée automatiquement à la fin de l’engagement.', 'fix' => 'Réessayez plus tard.'];
+            }
+            ak_stripe_config_set($pdo, $key, (string)$c['data']['id']);
+            return ['state' => 'ok', 'detail' => 'Changer de carte et voir ses factures, sans résiliation (' . $c['data']['id'] . ', créé).', 'fix' => ''];
+        }
         $key = 'billing_portal_configuration_id_' . $mode;
         $id = (string)ak_stripe_config_get($pdo, $key, '');
         if ($id !== '') {

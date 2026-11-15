@@ -71,7 +71,9 @@ render_sidebar('boite-mail');
         <?php if (!$ai_sort_ok): ?>
         <p class="bp-muted" style="margin:0;"><?= ak_icon('lock', 13) ?> Tri par l’IA : <?= h($ai_sort_msg) ?> Les e-mails sont rangés par vos règles (objet, expéditeur), avec une priorité calculée sans IA.</p>
         <?php endif; ?>
-        <label class="bp-check"<?= $ai_sort_ok ? '' : ' style="opacity:.55;"' ?>><input type="checkbox" name="ai_sort" value="1"<?= ((int)$acc['ai_sort'] && $ai_sort_ok) ? ' checked' : '' ?><?= $ai_sort_ok ? '' : ' disabled' ?>> Ranger par l’IA les e-mails qu’aucune règle ne reconnaît (objet, expéditeur et début du message envoyés à Anthropic, États-Unis, notre sous-traitant d’IA, uniquement pour ce tri ; ils ne servent pas à entraîner ses modèles)</label>
+<?php // Tri par l'IA non inclus : case grisée qui ouvre la fenêtre « Débloquez… » (formule Équipe)
+        $bp_ai_lock = !$ai_sort_ok && function_exists('akc_lock_attrs') ? akc_lock_attrs($pdo, $org, 'mail_ai_sort') : ''; ?>
+        <label class="bp-check"<?= $ai_sort_ok ? '' : ($bp_ai_lock !== '' ? $bp_ai_lock : ' style="opacity:.55;"') ?>><input type="checkbox" name="ai_sort" value="1"<?= ((int)$acc['ai_sort'] && $ai_sort_ok) ? ' checked' : '' ?><?= $ai_sort_ok ? '' : ' disabled' ?>> Ranger par l’IA les e-mails qu’aucune règle ne reconnaît (objet, expéditeur et début du message envoyés à Anthropic, États-Unis, notre sous-traitant d’IA, uniquement pour ce tri ; ils ne servent pas à entraîner ses modèles)<?= $bp_ai_lock !== '' && function_exists('akc_lock_pill') ? ' ' . akc_lock_pill($pdo, $org, 'mail_ai_sort') : '' ?></label>
         <p class="bp-muted">La copie locale des conversations plus anciennes que la durée de conservation est effacée chaque nuit ; les e-mails restent dans Gmail.</p>
         <div><button class="bp-btn primary" type="submit">Enregistrer</button></div>
       </form>

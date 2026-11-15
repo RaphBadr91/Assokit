@@ -92,7 +92,40 @@ try {
         }
     }
 
-    echo json_encode([
+    // Site internet de la structure (option du site web, lots C et D, appels protégés) : gestionnaires seulement,
+    // et seulement si une commande existe. Information NEUTRE, la même sur iPhone et Android : un état (en ligne,
+    // en préparation, hors ligne) et l'adresse publique quand le site est en ligne ; jamais de prix, d'achat,
+    // d'engagement, de résiliation, de date de fin, d'essai ni d'invitation (règle Apple 3.1.1). Champ ajouté :
+    // les versions publiées de l'appli l'ignorent.
+    $site_info = null;
+    if ($org_id > 0 && in_array((string) ($u['role'] ?? ''), ['admin', 'coordinator', 'referent'], true)) {
+        try {
+            if (!function_exists('ak_site_billing_get') && is_file(__DIR__ . '/../site-billing-helpers.php')) require_once __DIR__ . '/../site-billing-helpers.php';
+            if (!function_exists('ak_site_get') && is_file(__DIR__ . '/../site-helpers.php')) require_once __DIR__ . '/../site-helpers.php';
+            $sb = function_exists('ak_site_billing_get') ? ak_site_billing_get($pdo, $org_id) : null;
+            $ss = $sb && function_exists('ak_site_tables_ready') && ak_site_tables_ready($pdo) && function_exists('ak_site_get') ? ak_site_get($pdo, $org_id) : null;
+            if ($sb && $ss) {
+                $s_status = in_array((string) ($ss['status'] ?? ''), ['online', 'offline'], true) ? (string) $ss['status'] : 'draft';
+                // Option arrêtée sur un site jamais mis en ligne : rien à montrer
+                $closed = in_array((string) ($sb['status'] ?? ''), ['ended', 'abandoned'], true);
+                if (!($closed && $s_status === 'draft')) {
+                    $s_url = $s_status === 'online' && function_exists('ak_site_public_url') ? ak_site_public_url($ss) : '';
+                    $s_label = ['online' => 'En ligne', 'offline' => 'Hors ligne', 'draft' => 'En préparation'][$s_status];
+                    $site_info = ['status' => $s_status, 'status_label' => $s_label, 'url' => $s_url !== '' ? $s_url : null];
+                    if (is_array($plan_card)) {
+                        $s_short = $s_url !== '' ? ' (' . preg_replace('#^https?://(www\.)?#', '', rtrim($s_url, '/')) . ')' : '';
+                        $plan_card['states'] = array_values((array) ($plan_card['states'] ?? []));
+                        $plan_card['states'][] = ['tone' => 'info', 'text' => 'Site internet de votre structure : ' . mb_strtolower($s_label) . $s_short . '.'];
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[api/app-account] site : ' . get_class($e));
+            $site_info = null;
+        }
+    }
+
+    $out = [
         'ok' => true,
         'plan' => $plan_card,
         'account' => [
@@ -113,7 +146,9 @@ try {
         'org' => ['name' => $org_name, 'logo' => $org_logo,
                   'is_admin' => $org_id > 0 && (($u['role'] ?? '') === 'admin') && !$org_suspended,
                   'suspended' => $org_suspended],
-    ], JSON_UNESCAPED_UNICODE);
+    ];
+    if ($site_info !== null) $out['site'] = $site_info;   // clé absente sans commande (appli publiée inchangée)
+    echo json_encode($out, JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     error_log('[api/app-account] ' . $e->getMessage());
     http_response_code(500);

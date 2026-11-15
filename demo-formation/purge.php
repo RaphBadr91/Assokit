@@ -192,6 +192,13 @@ function df_purge_plan(): array
         ['org_espace_tokens',           'org_id',          'org'],
         ['public_signups',              'org_id',          'org'],
 
+        // Option « Site internet » (migrations/2026-11-12-site-internet.sql ; tables
+        // optionnelles : ignorées si la migration n'est pas passée)
+        ['org_site_images',             'org_id',          'org'],
+        ['org_site_log',                'org_id',          'org'],
+        ['asso_site_subscriptions',     'org_id',          'org'],
+        ['org_sites',                   'org_id',          'org'],
+
         // Abonnement Assokit de l'org
         ['asso_subscription_addons',    'org_id',          'org'],
         ['asso_subscriptions',          'org_id',          'org'],

@@ -160,6 +160,71 @@ $next_charge_fr = ($live_stripe && $live_stripe['status'] === 'active' && empty(
     && !empty($live_stripe['current_period_end']) && strtotime((string)$live_stripe['current_period_end']) > time())
     ? date('d/m/Y', strtotime((string)$live_stripe['current_period_end'])) : '';
 
+// Formule proposée (?plan=<slug>, liens « Passer à Pro » du site) : seulement une formule vendue en ligne
+// (ak_pc_plan_is_sellable : ni offre fondateur, ni essai, ni Démarrage, ni Sur-mesure). Toute autre
+// valeur est ignorée ; la valeur reçue n'est jamais recopiée telle quelle dans la page.
+$target_slug = '';
+$q_plan = isset($_GET['plan']) && is_string($_GET['plan']) ? strtolower(trim($_GET['plan'])) : '';
+if ($q_plan !== '' && preg_match('/^[a-z0-9-]{1,60}$/', $q_plan) && !in_array($q_plan, ['fondateur', 'pro-essai', 'demarrage'], true)) {
+    $q_row = ak_pc_plan_by_slug($pdo, $q_plan);
+    if ($q_row && ak_pc_plan_is_sellable($q_row)) $target_slug = (string)$q_row['slug'];
+}
+// ?site=1 (carte du tableau de bord) : défilement vers la carte de l'option
+$scroll_site = isset($_GET['site']) && is_string($_GET['site']) && $_GET['site'] === '1';
+
+// ======= OPTION « SITE INTERNET » (abonnement séparé, engagement de 12 mois) =======
+// Fonctions des fichiers de l'option (site-helpers.php, site-billing-helpers.php, ak_site_option_price
+// d'includes-pricing.php) appelées seulement si elles existent : sinon, aucune carte. Tables absentes ou
+// option non vendable sans commande : aucune carte.
+if (!function_exists('ak_site_get') && is_file(__DIR__ . '/site-helpers.php')) require_once __DIR__ . '/site-helpers.php';
+if (!function_exists('ak_site_billing_get') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+$site_opt = null;   // données de la carte #site-internet, ou null (pas de carte)
+try {
+    $site_tables = function_exists('ak_site_billing_get') && function_exists('ak_site_billing_status')
+        && (!function_exists('ak_site_tables_ready') || ak_site_tables_ready($pdo))
+        && (function_exists('ak_site_billing_ready') ? ak_site_billing_ready($pdo) : function_exists('ak_site_tables_ready'));
+    if ($site_tables) {
+        $s_row = ak_site_billing_get($pdo, $org_id);
+        $s_status = ak_site_billing_status($s_row);
+        $s_elig = function_exists('ak_site_order_eligibility') ? ak_site_order_eligibility($pdo, $org_id) : null;
+        $s_price = function_exists('ak_site_option_price') ? ak_site_option_price($pdo) : null;
+        $s_site = function_exists('ak_site_get') ? ak_site_get($pdo, $org_id) : null;
+        $s_fr = function ($d): string { $t = $d ? strtotime((string)$d) : false; return $t ? date('d/m/Y', $t) : ''; };
+        $s_code = (string)($s_elig['code'] ?? '');
+        $s_sellable = $s_price && !empty($s_price['sellable']) && (string)($s_price['label'] ?? '') !== '';
+        $s_show = $s_row && $s_status !== 'none'
+            ? true
+            : ($s_elig !== null && $s_sellable && !in_array($s_code, ['no_tables', 'not_sellable', 'billing_hidden'], true));
+        if ($s_show) {
+            $s_commit = $s_row ? (string)($s_row['commitment_end_at'] ?? '') : '';
+            $s_online = $s_site && (string)($s_site['status'] ?? '') === 'online' && function_exists('ak_site_public_url')
+                && (!function_exists('ak_site_is_public') || ak_site_is_public($pdo, $s_site));
+            $s_url = $s_online ? (string)ak_site_public_url($s_site) : '';
+            if ($s_url !== '' && !preg_match('#^(https?://|/)#i', $s_url)) $s_url = '';
+            $site_opt = [
+                'status'        => $s_status,
+                'code'          => $s_code,
+                'eligible'      => $s_code === 'ok',
+                'message'       => (string)($s_elig['message'] ?? ''),
+                'price'         => $s_sellable ? $s_price : null,
+                'monthly_cents' => $s_row ? (int)($s_row['monthly_cents'] ?? 0) : 0,
+                'ordered_fr'    => $s_row ? $s_fr($s_row['ordered_at'] ?? null) : '',
+                'commit_fr'     => $s_fr($s_commit),
+                'commit_future' => $s_commit !== '' && strtotime($s_commit) > time(),
+                'cancel_fr'     => $s_row ? $s_fr($s_row['cancel_effective_on'] ?? null) : '',
+                'ended_fr'      => $s_row ? $s_fr($s_row['ended_at'] ?? null) : '',
+                'site'          => $s_site,
+                'site_label'    => ($s_site && function_exists('ak_site_status_label')) ? (string)ak_site_status_label($s_site) : '',
+                'url'           => $s_url,
+                'in_progress'   => in_array($s_status, ['active', 'cancel_scheduled', 'overdue'], true),
+            ];
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[mon-asso-plan] option site : ' . get_class($e));
+    $site_opt = null;
+}
+
 render_head('Mon abonnement');
 render_sidebar('mon-asso-plan');
 ?>
@@ -359,7 +424,7 @@ render_sidebar('mon-asso-plan');
 // Ordre : ordinateur Essentiel · Pro · Équipe ; téléphone Pro · Équipe · Essentiel (propriété CSS order).
 $offers = ak_pc_offer_plans($pdo);
 $choose_first = in_array($pc['mode'], ['subscribe'], true) && !$sepa_pending_until;
-$render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_vat, $trial_card, $is_trial, $trial_over, $trial_paused, $after_paid, $sepa_pending_until, $is_quote_client): string {
+$render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_vat, $trial_card, $is_trial, $trial_over, $trial_paused, $after_paid, $sepa_pending_until, $is_quote_client, $target_slug): string {
     if (!$offers['paid'] && !$offers['quote'] && empty($offers['pending_pro'])) return '';
     $h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     $csrf = function_exists('csrf_token') ? csrf_token() : ($_SESSION['csrf_token'] ?? '');
@@ -392,9 +457,12 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
             $blockers = (($kind === 'downgrade' && !$subscribe) || $subscribe) && !$is_current ? ak_pc_usage_blockers($pdo, $org_id, $p) : [];
             $summary = function_exists('ak_plan_public_summary') ? ak_plan_public_summary($p) : [];
             $css_order = $order[$slug] ?? (int)($p['display_order'] ?? 5) + 3;
+            // Formule proposée par un lien « Passer à … » (?plan=, validé plus haut) ; jamais la formule actuelle
+            $is_target = $target_slug !== '' && $slug === $target_slug && !$is_current;
         ?>
-          <div class="akp-card akp-s-<?= $h(preg_replace('/[^a-z0-9-]/', '', $slug)) ?><?= $featured ? ' is-featured' : '' ?><?= $is_current ? ' is-current' : '' ?>" style="order:<?= (int)$css_order ?>;">
+          <div class="akp-card akp-s-<?= $h(preg_replace('/[^a-z0-9-]/', '', $slug)) ?><?= $featured ? ' is-featured' : '' ?><?= $is_current ? ' is-current' : '' ?><?= $is_target ? ' is-target' : '' ?>" style="order:<?= (int)$css_order ?>;">
             <?php if ($badge): ?><div class="akp-badge"><?= $h($badge) ?></div><?php endif; ?>
+            <?php if ($is_target): ?><div class="akp-target">➜ Formule proposée</div><?php endif; ?>
             <?php if ($slug === 'ak-equipe'): ?><div class="akp-tag">Le plus complet à prix affiché</div><?php endif; ?>
             <div class="akp-name"><?= $h($p['label']) ?></div>
             <?php if (!empty($p['tagline'])): ?><div class="akp-tagline"><?= $h($p['tagline']) ?></div><?php endif; ?>
@@ -464,7 +532,20 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
 ?>
 <style>
 .akp-offers { background:white; border:1px solid #E2E8F0; border-radius:14px; padding:22px 24px; }
-#formules { scroll-margin-top: 80px; }
+#formules, #site-internet { scroll-margin-top: 80px; }
+.akp-card.is-target { border:2px solid #1E40AF; box-shadow:0 8px 22px rgba(30,64,175,0.16); }
+.akp-target { font-size:11px; font-weight:700; color:#1E40AF; text-transform:uppercase; letter-spacing:.03em; margin-bottom:4px; }
+.aks-card { background:linear-gradient(135deg,#EFF6FF 0%,white 70%); border:1px solid #BFDBFE; border-radius:14px; padding:22px 24px; }
+.aks-card h3 { margin:0 0 10px; font-size:16px; color:#1E3A8A; }
+.aks-txt { font-size:13px; color:#475569; line-height:1.55; margin:0 0 10px; }
+.aks-price { font-size:15px; font-weight:800; color:#1E40AF; margin:0 0 4px; }
+.aks-list { list-style:none; padding:0; margin:0 0 12px; font-size:12.5px; color:#334155; line-height:1.6; }
+.aks-list li::before { content:"✓ "; color:#1E40AF; font-weight:700; }
+.aks-state { font-size:13px; font-weight:700; color:#0F172A; margin:0 0 6px; line-height:1.45; }
+.aks-btn { display:block; text-align:center; background:#1E40AF; color:white; padding:10px; border-radius:8px; font-size:13px; font-weight:700; text-decoration:none; margin-top:6px; }
+.aks-btn-soft { background:white; color:#1E40AF; border:1px solid #BFDBFE; }
+.aks-btn-warn { background:#EA580C; }
+.aks-link { display:inline-block; font-size:12.5px; color:#1E40AF; font-weight:600; text-decoration:none; margin-top:8px; word-break:break-all; }
 .akp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:14px; align-items:stretch; }
 .akp-card { position:relative; background:#FAF8F5; border:1px solid #E2E8F0; border-radius:12px; padding:18px 16px 16px; display:flex; flex-direction:column; min-width:0; }
 .akp-card.is-featured { background:#F0FDF4; border:2px solid #059669; box-shadow:0 8px 22px rgba(5,150,105,0.14); }
@@ -541,9 +622,16 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
         <?php if (!$has_detail_vat && $vat_rate <= 0): ?>
         <div style="font-size:11.5px;color:#64748B;margin-top:4px;"><?= htmlspecialchars(ak_pc_vat_note(0.0)) ?></div>
         <?php endif; ?>
+        <?php if ($site_opt && $site_opt['in_progress'] && $site_opt['monthly_cents'] > 0): ?>
+        <?php // Option Site internet : abonnement séparé, montant figé à la commande (hors total de la formule) ?>
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0 0;margin-top:10px;border-top:1px dashed #CBD5E1;font-size:14px;">
+          <div style="color:#1E40AF;">🌐 Option Site internet <span style="font-size:12px;color:#64748B;">(abonnement séparé)</span></div>
+          <div style="font-weight:600;color:#1E40AF;white-space:nowrap;">+<?= htmlspecialchars(ak_price_eur((int)$site_opt['monthly_cents']) . $ht_suffix) ?>/mois</div>
+        </div>
+        <?php endif; ?>
         <div style="font-size:12px;color:#64748B;margin-top:12px;line-height:1.55;">
           <?php if ($next_charge_fr !== ''): ?>Prochain prélèvement le <?= htmlspecialchars($next_charge_fr) ?>, puis chaque mois à la même date. <?php endif; ?>
-          Sans engagement : résiliation à tout moment, effet à la fin du mois payé. <a href="/cgu#paiement" style="color:#059669;">Conditions générales</a>
+          Sans engagement : résiliation à tout moment, effet à la fin du mois payé.<?php if ($site_opt && $site_opt['in_progress'] && $site_opt['commit_future'] && $site_opt['commit_fr'] !== ''): ?> · Option Site internet : engagement jusqu’au <?= htmlspecialchars($site_opt['commit_fr']) ?>.<?php endif; ?> <a href="/cgu#paiement" style="color:#059669;">Conditions générales</a>
         </div>
       </div>
       <?php endif; ?>
@@ -714,6 +802,71 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
         </div>
       </div>
 
+      <?php if ($site_opt): $so = $site_opt; $so_st = $so['status']; ?>
+      <!-- Option Site internet : abonnement séparé de la formule (site-billing-helpers.php) -->
+      <div id="site-internet" class="aks-card">
+        <h3>🌐 Site internet</h3>
+        <?php if ($so_st === 'none' || $so_st === 'ended'): ?>
+          <?php if ($so_st === 'ended'): ?>
+            <p class="aks-state">Option terminée<?= $so['ended_fr'] !== '' ? ' le ' . htmlspecialchars($so['ended_fr']) : '' ?> · contenu conservé</p>
+          <?php else: ?>
+            <p class="aks-txt">Un site internet à votre nom, préparé avec vous par l’équipe Assokit, puis modifiable depuis votre espace.</p>
+          <?php endif; ?>
+          <?php if ($so['price']): ?>
+            <p class="aks-price"><?= htmlspecialchars((string)$so['price']['label']) ?></p>
+            <?php if ((int)($so['price']['min_months'] ?? 0) > 0): ?>
+            <p class="aks-txt">Engagement de <?= (int)$so['price']['min_months'] ?> mois minimum à compter de la première mensualité, puis mensuel, résiliable.</p>
+            <?php endif; ?>
+          <?php endif; ?>
+          <?php if ($so_st === 'none'): ?>
+          <ul class="aks-list">
+            <li>Vos événements, adhésions et dons repris depuis Assokit</li>
+            <li>Hébergement et maintenance compris</li>
+            <li>Nom de domaine personnel non inclus</li>
+          </ul>
+          <?php endif; ?>
+          <?php if ($so['eligible']): ?>
+            <a href="/mon-asso-plan-site" class="aks-btn"><?= $so_st === 'ended' ? 'Reprendre l’option' : 'Commander mon site' ?></a>
+            <a href="/cgu#option-site-internet" class="aks-link">Conditions de l’option →</a>
+          <?php elseif ($so['code'] === 'trial'): ?>
+            <p class="aks-txt" style="margin-top:4px;">Disponible dès que vous choisissez une formule payante.</p>
+            <a href="#formules" class="aks-btn aks-btn-soft">Choisir une formule</a>
+          <?php elseif ($so['message'] !== ''): ?>
+            <p class="aks-txt" style="margin-top:4px;"><?= htmlspecialchars($so['message']) ?></p>
+          <?php endif; ?>
+        <?php elseif ($so_st === 'pending_payment'): ?>
+          <p class="aks-state">Commande enregistrée<?= $so['ordered_fr'] !== '' ? ' le ' . htmlspecialchars($so['ordered_fr']) : '' ?> · en attente du règlement</p>
+          <a href="/mon-asso-plan-site" class="aks-btn">Suivre ma commande</a>
+        <?php else: ?>
+          <?php if ($so['site_label'] !== ''): ?><p class="aks-state"><?= htmlspecialchars($so['site_label']) ?></p><?php endif; ?>
+          <?php if ($so['url'] !== ''): ?>
+            <a href="<?= htmlspecialchars($so['url']) ?>" target="_blank" rel="noopener" class="aks-link" style="margin:0 0 8px;"><?= htmlspecialchars(preg_replace('#^https?://#i', '', $so['url'])) ?> ↗</a>
+          <?php endif; ?>
+          <?php if ($so_st === 'overdue'): ?>
+            <p class="aks-txt" style="color:#9A3412;font-weight:600;">⚠️ Paiement de l’option en attente</p>
+            <a href="/mon-asso-plan-site" class="aks-btn aks-btn-warn">Régulariser</a>
+          <?php elseif ($so_st === 'cancel_scheduled'): ?>
+            <p class="aks-txt">🛑 Résiliation programmée : prend effet le <?= htmlspecialchars($so['cancel_fr'] !== '' ? $so['cancel_fr'] : '—') ?>. Votre site reste en ligne jusqu’à cette date ; son contenu sera conservé.</p>
+          <?php else: ?>
+            <p class="aks-txt">
+              <?php if ($so['monthly_cents'] > 0): ?><?= htmlspecialchars(ak_price_eur((int)$so['monthly_cents'])) ?>&nbsp;HT/mois (abonnement séparé)<br><?php endif; ?>
+              <?= $so['commit_future'] && $so['commit_fr'] !== ''
+                  ? 'Engagement jusqu’au ' . htmlspecialchars($so['commit_fr'])
+                  : 'Engagement terminé : résiliable, effet à la fin du mois payé' ?>
+            </p>
+          <?php endif; ?>
+          <?php if (!empty($so['site'])): ?>
+            <a href="/mon-asso-site" class="aks-btn<?= $so_st === 'overdue' ? ' aks-btn-soft' : '' ?>">Gérer mon site →</a>
+          <?php endif; ?>
+          <?php if ($so_st === 'active'): ?>
+            <a href="/mon-asso-plan-site#resiliation" class="aks-link" style="color:#991B1B;">Résilier l’option</a>
+          <?php elseif ($so_st === 'cancel_scheduled'): ?>
+            <a href="/mon-asso-plan-site#resiliation" class="aks-link">Annuler la résiliation</a>
+          <?php endif; ?>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
       <!-- Option domaine personnel : proposée seulement une fois la fonction livrée (ak_addon_domain_offer :
            jamais sur Essentiel, comprise dans les formules qui l'incluent). Aujourd'hui : jamais affichée. -->
       <?php
@@ -740,6 +893,21 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
     }
   }
   </style>
+
+  <?php
+  // Lien « Passer à … » (?plan=, formule validée) ou carte de l'option (?site=1) : défilement vers la carte
+  $scroll_to = $target_slug !== '' ? 'formules' : (($scroll_site && $site_opt) ? 'site-internet' : '');
+  if ($scroll_to !== ''): ?>
+  <script>
+  (function () {
+    var go = function () {
+      var el = document.getElementById(<?= json_encode($scroll_to) ?>);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  })();
+  </script>
+  <?php endif; ?>
 
 </main>
 

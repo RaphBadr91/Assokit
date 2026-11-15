@@ -12,6 +12,13 @@ require_once __DIR__ . '/includes-public.php';
 // (includes-pricing.php : dernier relevé des prix en base, la page n'ouvre pas la base)
 require_once __DIR__ . '/includes-pricing.php';
 $offer_from = ak_offer_from_price();
+// Option « Site internet Assokit » : prix du dernier relevé (clé « site » d'uploads/offer-price.json) ;
+// rien n'est affiché tant qu'elle n'est pas proposée à la vente (Pilotage › Plans tarifaires)
+$site_opt = ak_site_option_price(null);
+$site_opt_line = $site_opt['sellable']
+    ? 'En option, avec toute formule payante, nous préparons et mettons en ligne le site internet de votre structure : '
+      . $site_opt['setup_label'] . ' de création, puis ' . $site_opt['monthly_label'] . ', engagement minimum de ' . $site_opt['min_months'] . ' mois.'
+    : '';
 
 // === FAQ (source unique : alimente le schema FAQPage ET la section visible) ===
 $home_faqs = [
@@ -29,7 +36,8 @@ $home_faqs = [
     ],
     [
         'q' => "Combien coûte Assokit ?",
-        'a' => "Assokit se teste gratuitement pendant 14 jours, sans carte bancaire et sans engagement, avec toutes les fonctions de la formule Pro. Ensuite, vous choisissez votre formule, " . $offer_from . " : Essentiel (" . ak_plan_price('ak-essentiel')['per_month'] . "), Pro (" . ak_plan_price('assokit')['per_month'] . ") ou Équipe (" . ak_plan_price('ak-equipe')['per_month'] . "), résiliable à tout moment. Équipe convient aussi aux petites fédérations qui réunissent leurs membres dans un seul espace ; les grandes fédérations, les ligues, les têtes de réseau et les collectivités territoriales qui suivent plusieurs structures peuvent demander une offre Sur-mesure, sur devis.",
+        'a' => "Assokit se teste gratuitement pendant 14 jours, sans carte bancaire et sans engagement, avec toutes les fonctions de la formule Pro. Ensuite, vous choisissez votre formule, " . $offer_from . " : Essentiel (" . ak_plan_price('ak-essentiel')['per_month'] . "), Pro (" . ak_plan_price('assokit')['per_month'] . ") ou Équipe (" . ak_plan_price('ak-equipe')['per_month'] . "), résiliable à tout moment. Équipe convient aussi aux petites fédérations qui réunissent leurs membres dans un seul espace ; les grandes fédérations, les ligues, les têtes de réseau et les collectivités territoriales qui suivent plusieurs structures peuvent demander une offre Sur-mesure, sur devis."
+            . ($site_opt_line !== '' ? ' ' . $site_opt_line : ''),
     ],
     [
         'q' => "La comptabilité analytique est-elle incluse ?",
@@ -1253,9 +1261,12 @@ render_public_nav('');
       <div class="pub-promise">
         <span class="pub-promise-num">07</span>
         <div class="pub-promise-ico">💶</div>
-        <h3>Des prix clairs, sans engagement</h3>
+        <h3>Des prix clairs, <?= $site_opt_line !== '' ? 'des formules sans engagement' : 'sans engagement' ?></h3>
         <p class="pub-promise-tagline">Trois formules <?= pub_h($offer_from) ?> · essai gratuit de 14 jours · Sur-mesure sur devis.</p>
         <p>Essentiel (<?= pub_h(ak_plan_price('ak-essentiel')['per_month']) ?>), Pro (<?= pub_h(ak_plan_price('assokit')['per_month']) ?>) ou Équipe (<?= pub_h(ak_plan_price('ak-equipe')['per_month']) ?>) : vous choisissez jusqu’où Assokit travaille à votre place, et vous changez de formule quand vous voulez. <?= pub_h(ak_vat_note()) ?> <a href="/tarifs" style="color:var(--c-emeraude-dark);font-weight:600;">Comparer les formules</a></p>
+        <?php if ($site_opt_line !== ''): ?>
+        <p class="ak-upsell"><?= pub_h($site_opt_line) ?> <a href="/tarifs#option-site-internet" style="color:var(--c-emeraude-dark);font-weight:600;">Découvrir l’option Site internet</a></p>
+        <?php endif; ?>
       </div>
 
     </div>

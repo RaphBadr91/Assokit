@@ -1140,3 +1140,41 @@ body { font-family: var(--font-sans); color: var(--ink); font-size: 14px; line-h
   .main :not(td):not(th)[style*="white-space:nowrap"],
   .main :not(td):not(th)[style*="white-space: nowrap"] { white-space: normal !important; }
 }
+
+/* ================================================================
+   Fonctions grisées de la grille tarifaire (plan-upsell.php, ak-upsell.js)
+   Élément verrouillé : visible, grisé, sans effet de survol ; un clic
+   ouvre la fenêtre #akUpsellDialog (sans JavaScript : page verrou).
+   ================================================================ */
+[data-ak-lock] { opacity: .55; cursor: not-allowed; filter: grayscale(1); }
+[data-ak-lock]:hover, [data-ak-lock]:active { transform: none !important; box-shadow: none !important; }
+.sb-link[data-ak-lock]:hover { background: transparent; color: var(--ink-2); }
+/* Bouton « Débloquer » : ouvre la fenêtre, n'est donc pas grisé */
+[data-ak-lock].ak-lock-open { opacity: 1; cursor: pointer; filter: none; }
+
+.ak-plan-pill { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.6; letter-spacing: 0; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; }
+.ak-plan-pill--lock { background: #F1F5F9; color: #334155; border-color: #E2E8F0; }
+.ak-plan-pill--info { background: transparent; color: #047857; border-color: #A7F3D0; font-weight: 500; }
+.ak-plan-pill--neutral { background: #F1F5F9; color: #64748B; border-color: #E2E8F0; }
+.sb-link .ak-plan-pill { margin-left: auto; }
+.sb-link .ak-plan-pill + .sb-badge { margin-left: 6px; }
+
+/* Fenêtre « Débloquez… » : au-dessus des modales des pages (1000), sous les toasts et
+   l'écran d'impayé (9999). Repli sans <dialog> natif : attribut open + classe is-open. */
+.ak-lock-dialog { z-index: 1100; width: calc(100% - 32px); max-width: 440px; padding: 0; border: 0; border-radius: 16px; background: #fff; color: #0F172A; box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
+.ak-lock-dialog:not([open]) { display: none; }
+.ak-lock-dialog.is-open { display: block; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; }
+.ak-lock-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+.ak-lock-dialog__box { padding: 26px 24px 22px; text-align: center; }
+.ak-lock-dialog__icon { font-size: 34px; line-height: 1; margin-bottom: 10px; }
+.ak-lock-dialog__title { margin: 0 0 8px; font-size: 18px; line-height: 1.35; color: #0F172A; }
+.ak-lock-dialog__text { margin: 0; font-size: 14.5px; line-height: 1.6; color: #475569; }
+.ak-lock-dialog__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+.ak-lock-dialog__actions .btn { justify-content: center; }
+@media (max-width: 400px) {
+  .ak-lock-dialog__box { padding: 22px 16px 18px; }
+  .ak-lock-dialog__actions .btn { flex: 1 1 100%; }
+}
+
+/* Copilote IA non inclus : bulle grisée, sans panneau */
+#akCopFab .ak-plan-pill { position: absolute; top: -6px; right: -10px; }

@@ -96,6 +96,12 @@ if (!function_exists('render_facturation_hub')) {
 
         $actions_html = (string)($opts['actions'] ?? '');
 
+        // Pastille de formule sur les onglets (« 🔒 Pro ») quand la fonction n'est pas incluse
+        $tab_pills = [];
+        if (function_exists('akc_lock_pill')) {
+            $tab_pills['recurrences'] = akc_lock_pill($pdo, (int)$org_id, 'recurring_invoices');
+        }
+
         // -- CSS (une seule fois) ---------------------------------------
         static $css_done = false;
         if (!$css_done):
@@ -229,7 +235,7 @@ if (!function_exists('render_facturation_hub')) {
             ?>
               <a href="<?= h($href) ?>" class="fh-tab <?= $on ? 'on' : '' ?>">
                 <svg viewBox="0 0 24 24"><?= $icon ?></svg>
-                <?= h($label) ?>
+                <?= h($label) ?><?= !empty($tab_pills[$key]) ? ' ' . $tab_pills[$key] : '' ?>
                 <?php if ($count !== null): ?><span class="fh-b"><?= (int)$count ?></span><?php endif; ?>
               </a>
             <?php endforeach; ?>

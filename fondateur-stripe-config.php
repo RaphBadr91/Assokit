@@ -13,7 +13,9 @@
  *   - Activer/Désactiver la TVA (pour quand RBPS sera assujettie) ; le pied de facture de chaque client
  *     Stripe existant est remis à jour (mention 293 B retirée ou remise)
  *   - Mode test : choisir les associations de test qui peuvent payer (les autres voient « bientôt »)
- *   - Réglages avancés : prix saisis à la main (vérifiés chez Stripe), secret de webhook
+ *   - Réglages avancés : prix saisis à la main (vérifiés chez Stripe), y compris les deux prix de l'option
+ *     Site internet (mensuel et unique de création, normalement créés par la configuration automatique),
+ *     secret de webhook
  *   - Paiements reçus par les associations (Stripe Connect) : ouverture / pause, associations reliées
  *     et montants encaissés (l'argent ne transite jamais par RBPS : stripe-connect-helpers.php)
  *
@@ -211,6 +213,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $flash_msg = 'Prix de l’option domaine enregistré.';
                 break;
 
+            case 'save_site_prices':
+                // Option Site internet : prix mensuel (récurrent) et prix unique de création, saisis à la main.
+                // Normalement créés par « Configurer Stripe automatiquement » (stripe-setup-helpers.php) ; montants
+                // attendus = ceux d'asso_options (Pilotage › Tarifs & TVA, fondateur-pricing.php). Rien n'est enregistré si un des deux
+                // prix est refusé.
+                $site_op = ak_site_option_price($pdo);
+                if (($site_op['source'] ?? '') !== 'db') throw new Exception('La table de l’option Site internet n’existe pas encore : passez la migration 2026-11-12-site-internet.sql, puis recommencez.');
+                $site_m = trim((string)($_POST['site_monthly_price_id'] ?? ''));
+                $site_s = trim((string)($_POST['site_setup_price_id'] ?? ''));
+                foreach ([$site_m, $site_s] as $site_pid) {
+                    if ($site_pid !== '' && !preg_match('/^price_[A-Za-z0-9]+$/', $site_pid)) throw new Exception('Format price_id invalide (doit commencer par price_).');
+                }
+                if ($site_m !== '' && ($why = sc_check_manual_price($pdo, $site_m, (int)$site_op['monthly_cents']))) throw new Exception('Prix mensuel du site : ' . $why);
+                if ($site_s !== '') {
+                    if (!function_exists('ak_stripe_price_problem_one_time')) {
+                        throw new Exception('Prix de création non enregistré : la vérification d’un prix unique n’est pas encore disponible sur ce serveur. Utilisez « Configurer Stripe automatiquement », qui crée les deux prix de l’option.');
+                    }
+                    if ($why = ak_stripe_price_problem_one_time($pdo, $site_s, (int)$site_op['setup_cents'])) throw new Exception('Prix de création du site : ' . $why);
+                }
+                $saved = ak_stripe_config_set($pdo, 'site_monthly_price_id', $site_m !== '' ? $site_m : null);
+                $saved = ak_stripe_config_set($pdo, 'site_setup_price_id', $site_s !== '' ? $site_s : null) && $saved;
+                if (!$saved) throw new Exception($db_hint);
+                $flash_msg = ($site_m !== '' && $site_s !== '')
+                    ? 'Prix de l’option Site internet enregistrés : les nouvelles commandes de l’option se paieront par carte une fois les paiements activés.'
+                    : 'Prix de l’option Site internet enregistrés. Il manque ' . ($site_m === '' && $site_s === '' ? 'les deux prix' : ($site_m === '' ? 'le prix mensuel' : 'le prix de création')) . ' : les commandes de l’option passent par virement.';
+                break;
+
             case 'save_plan_price':
                 $plan_id = (int)($_POST['plan_id'] ?? 0);
                 $price_id = trim((string)($_POST['stripe_price_id'] ?? ''));
@@ -266,6 +295,11 @@ $vat_enabled = ak_vat_is_enabled($pdo);
 $vat_rate = ak_vat_get_rate($pdo);
 $vat_lbl = rtrim(rtrim(number_format($vat_rate, 2, ',', ''), '0'), ',') . ' %';
 $addon_price_id = ak_stripe_config_get($pdo, 'addon_domain_price_id', null);
+// Option Site internet : prix Stripe enregistrés (mensuel, unique de création) et montants attendus (asso_options)
+$site_opt = ak_site_option_price($pdo);
+$site_opt_ready = ($site_opt['source'] ?? '') === 'db';
+$site_monthly_price_id = (string)ak_stripe_config_get($pdo, 'site_monthly_price_id', '');
+$site_setup_price_id = (string)ak_stripe_config_get($pdo, 'site_setup_price_id', '');
 $setup_mode = (string)ak_stripe_config_get($pdo, 'stripe_setup_mode', '');
 // Mode test : associations qui peuvent payer (les autres voient « Le paiement en ligne ouvre très bientôt »)
 $test_org_ids_raw = (string)ak_stripe_config_get($pdo, 'stripe_test_org_ids', '');
@@ -417,12 +451,13 @@ render_sidebar('fondateur-stripe-config');
     <p style="color:#475569;font-size:13.5px;margin:0 0 14px;line-height:1.6;">
       Crée ou retrouve chez Stripe, en mode <strong><?= $mode_fr ?></strong> : le produit et le prix mensuel HT de chaque formule vendue (<?= h(implode(', ', array_map(fn($p) => ak_plan_label($p['slug'], $p['name'] ?? null), $plans)) ?: 'Essentiel, Pro, Équipe') ?> ; l’offre fondateur est prélevée au prix de Pro, le Sur-mesure n’a pas de prix),
       la TVA si elle est activée, le webhook <code style="background:#F1F5F9;padding:2px 6px;border-radius:4px;"><?= h($webhook_url) ?></code> et son secret,
-      le portail client (changer de carte, voir ses factures, résilier en fin de période), le domaine pour Apple Pay / Google Pay
+      <?php if ($site_opt_ready): ?>le produit de l’option Site internet avec son prix mensuel (<?= h($site_opt['monthly_label']) ?>) et son prix unique de création (<?= h($site_opt['setup_label']) ?>), montants de Pilotage › Tarifs &amp; TVA<?= $site_monthly_price_id !== '' && $site_setup_price_id !== '' ? ' (prix en place)' : ' (pas encore créés : relancez la configuration)' ?>,
+      <?php endif; ?>le portail client (changer de carte, voir ses factures, résilier en fin de période<?= $site_opt_ready ? ', plus une 2e configuration sans résiliation pour un site sous engagement' : '' ?>), le domaine pour Apple Pay / Google Pay
       et, quand Stripe Connect est activé sur votre compte, le webhook des paiements reçus par les associations (<code style="background:#F1F5F9;padding:2px 6px;border-radius:4px;"><?= h(ak_stripe_site_base() . '/stripe-connect-webhook') ?></code>).
       Vous pouvez relancer autant de fois que nécessaire : rien n’est créé en double.
     </p>
     <p style="color:#64748B;font-size:12.5px;margin:0 0 16px;line-height:1.55;">
-      💡 <strong>Prix modifié dans Pilotage › Plans tarifaires ?</strong> Relancez la configuration : un nouveau prix Stripe est créé pour les <em>nouveaux</em> abonnements
+      💡 <strong>Prix modifié dans Pilotage › Plans tarifaires (ou celui de l’option Site internet, dans Tarifs &amp; TVA) ?</strong> Relancez la configuration : un nouveau prix Stripe est créé pour les <em>nouveaux</em> abonnements
       et l’ancien est archivé. Les associations déjà abonnées gardent leur montant actuel (Stripe ne change jamais le prix d’un abonnement en cours).
     </p>
     <form method="post" action="" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Configuration en cours…';">
@@ -668,6 +703,23 @@ render_sidebar('fondateur-stripe-config');
         <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
         <input type="text" name="addon_domain_price_id" value="<?= h($addon_price_id ?? '') ?>" placeholder="price_…" style="flex:1;min-width:200px;padding:8px 12px;border:1px solid #BFDBFE;border-radius:8px;font-family:monospace;font-size:13px;background:white;">
         <button type="submit" style="background:#1E40AF;color:white;padding:8px 16px;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600;">Enregistrer</button>
+      </form>
+    </div>
+    <?php endif; ?>
+    <?php if ($site_opt_ready || $site_monthly_price_id !== '' || $site_setup_price_id !== ''): ?>
+    <div style="margin-top:18px;padding:14px;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;">
+      <div style="font-weight:700;font-size:14px;color:#065F46;">🌐 Option Site internet (<?= h($site_opt['setup_label']) ?> de création, puis <?= h($site_opt['monthly_label']) ?>)<?= $site_opt['sellable'] ? '' : ' — pas proposée à la vente (Pilotage › Tarifs &amp; TVA)' ?></div>
+      <p style="margin:6px 0 0;font-size:12.5px;color:#475569;line-height:1.5;">Normalement créés par « Configurer Stripe automatiquement ». Saisie manuelle : un prix mensuel HT et un prix unique HT (paiement unique) du produit <code>ak_option_site_internet</code>, aux montants ci-dessus. Sans les deux, les commandes de l’option passent par virement.</p>
+      <form method="post" action="" style="display:grid;gap:8px;margin-top:10px;">
+        <input type="hidden" name="action" value="save_site_prices">
+        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+        <label style="font-size:12.5px;font-weight:600;color:#475569;">Prix mensuel (<?= h($site_opt['monthly_label']) ?>)
+          <input type="text" name="site_monthly_price_id" value="<?= h($site_monthly_price_id) ?>" placeholder="price_…" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px 12px;border:1px solid #A7F3D0;border-radius:8px;font-family:monospace;font-size:13px;background:white;">
+        </label>
+        <label style="font-size:12.5px;font-weight:600;color:#475569;">Prix unique de création (<?= h($site_opt['setup_label']) ?>)
+          <input type="text" name="site_setup_price_id" value="<?= h($site_setup_price_id) ?>" placeholder="price_…" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px 12px;border:1px solid #A7F3D0;border-radius:8px;font-family:monospace;font-size:13px;background:white;">
+        </label>
+        <div><button type="submit" style="background:#065F46;color:white;padding:8px 16px;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600;">Enregistrer</button></div>
       </form>
     </div>
     <?php endif; ?>

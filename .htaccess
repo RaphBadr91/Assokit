@@ -46,6 +46,47 @@ RewriteRule ^ https://assokit.fr%{REQUEST_URI} [L,R=301]
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+# ============================================================
+# 1 bis. SITES DES ASSOCIATIONS SUR UN SOUS-DOMAINE OU UN DOMAINE PERSONNEL
+#        (option « Site internet Assokit », site.php) — DÉSACTIVÉ
+# ============================================================
+# Aujourd'hui, les sites sont servis uniquement à l'adresse https://assokit.fr/site/<adresse>
+# (règles « site/… » plus bas). Les blocs ci-dessous restent commentés tant que :
+#   - SOUS-DOMAINES <adresse>.assokit.fr : un certificat JOKER *.assokit.fr doit être installé
+#     AVANT de créer l'enregistrement DNS joker. L'en-tête Strict-Transport-Security
+#     « includeSubDomains » (section des en-têtes de sécurité, plus bas) oblige les navigateurs à
+#     n'ouvrir tout sous-domaine qu'en HTTPS valide : sans certificat joker, ces adresses seraient
+#     inaccessibles. Ensuite seulement : define('AK_SITE_SUBDOMAINS_LIVE', true); dans config.php,
+#     puis décommenter le bloc A ;
+#   - DOMAINE PERSONNEL : alias de domaine créé dans cPanel, certificat SSL émis pour ce domaine,
+#     domaine saisi et activé par le fondateur (/fondateur-sites), puis ajout du domaine à la liste
+#     de la condition du bloc B et décommentage du bloc B (site.php reconnaît le nom d'hôte exact).
+# Sur ces hôtes, toute autre adresse est renvoyée (301) vers https://assokit.fr/.
+#
+# --- Bloc A : sous-domaine <adresse>.assokit.fr (hôtes techniques exclus) ---
+# RewriteCond %{HTTP_HOST} !^(www|mail|webmail|cpanel|whm|webdisk|autodiscover|autoconfig|ftp|cpcalendars|cpcontacts|ns1|ns2|mx|smtp|imap|pop|send|api|app|admin)\.assokit\.fr$ [NC]
+# RewriteCond %{HTTP_HOST} ^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.assokit\.fr$ [NC]
+# RewriteRule ^(site\.php|assets/site\.css|uploads/sites/[0-9]+/[a-f0-9]{32}\.(jpg|png|webp))$ - [L]
+# RewriteCond %{HTTP_HOST} !^(www|mail|webmail|cpanel|whm|webdisk|autodiscover|autoconfig|ftp|cpcalendars|cpcontacts|ns1|ns2|mx|smtp|imap|pop|send|api|app|admin)\.assokit\.fr$ [NC]
+# RewriteCond %{HTTP_HOST} ^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.assokit\.fr$ [NC]
+# RewriteRule ^$ site.php?host_slug=%1 [L,QSA]
+# RewriteCond %{HTTP_HOST} !^(www|mail|webmail|cpanel|whm|webdisk|autodiscover|autoconfig|ftp|cpcalendars|cpcontacts|ns1|ns2|mx|smtp|imap|pop|send|api|app|admin)\.assokit\.fr$ [NC]
+# RewriteCond %{HTTP_HOST} ^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.assokit\.fr$ [NC]
+# RewriteRule ^mentions-legales/?$ site.php?host_slug=%1&page=mentions [L,QSA]
+# RewriteCond %{HTTP_HOST} !^(www|mail|webmail|cpanel|whm|webdisk|autodiscover|autoconfig|ftp|cpcalendars|cpcontacts|ns1|ns2|mx|smtp|imap|pop|send|api|app|admin)\.assokit\.fr$ [NC]
+# RewriteCond %{HTTP_HOST} ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]\.assokit\.fr$ [NC]
+# RewriteRule ^ https://assokit.fr/ [L,R=301]
+#
+# --- Bloc B : domaines personnels ACTIVÉS (liste exacte, jamais un motif générique) ---
+# RewriteCond %{HTTP_HOST} ^(www\.)?(exemple-association\.fr)$ [NC]
+# RewriteRule ^(site\.php|assets/site\.css|uploads/sites/[0-9]+/[a-f0-9]{32}\.(jpg|png|webp))$ - [L]
+# RewriteCond %{HTTP_HOST} ^(www\.)?(exemple-association\.fr)$ [NC]
+# RewriteRule ^$ site.php [L,QSA]
+# RewriteCond %{HTTP_HOST} ^(www\.)?(exemple-association\.fr)$ [NC]
+# RewriteRule ^mentions-legales/?$ site.php?page=mentions [L,QSA]
+# RewriteCond %{HTTP_HOST} ^(www\.)?(exemple-association\.fr)$ [NC]
+# RewriteRule ^ https://assokit.fr/ [L,R=301]
+
 # /index et /index.php -> accueil, en un seul saut (sinon /index.php -> /index, doublon de l'accueil)
 RewriteCond %{THE_REQUEST} \s/+index(\.php)?[\s?/] [NC]
 RewriteRule ^index(\.php)?/?$ https://assokit.fr/ [L,R=301]
@@ -112,6 +153,10 @@ RewriteRule ^projet-public/([a-f0-9]{32,64})/?$  projet-public.php?t=$1 [L,QSA]
 RewriteRule ^espace-public/([a-f0-9]{32,64})/?$  espace-public.php?t=$1 [L,QSA]
 # /evenement-public/<slug> → /evenement-public.php?slug=<slug> (page publique + RSVP)
 RewriteRule ^evenement-public/([A-Za-z0-9_-]+)/?$  evenement-public.php?slug=$1 [L,QSA]
+# Option « Site internet » : /site/<adresse> → site.php?slug=<adresse> (page publique du site d'une
+# association, ?apercu=1 pour le brouillon) et /site/<adresse>/mentions-legales
+RewriteRule ^site/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])/?$                   site.php?slug=$1 [L,QSA]
+RewriteRule ^site/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])/mentions-legales/?$  site.php?slug=$1&page=mentions [L,QSA]
 # Pack #6 Subventions
 RewriteRule ^fondateur-pricing/?$  fondateur-pricing.php [L,QSA]
 RewriteRule ^subvention/(\d+)/?$             subvention-detail.php?id=$1 [L,QSA]
@@ -227,6 +272,7 @@ RewriteRule ^sitemap\.xml$ sitemap.xml.php [L]
 RewriteRule ^sitemap\.xml$        sitemap.xml.php       [L]
 RewriteRule ^sitemap-pages\.xml$  sitemap-pages.xml.php [L]
 RewriteRule ^sitemap-blog\.xml$   sitemap-blog.xml.php  [L]
+RewriteRule ^sitemap-sites\.xml$  sitemap-sites.xml.php [L]
 
 # /blog/{slug}  → blog-article.php?slug={slug}
 RewriteRule ^blog/([a-z0-9-]+)/?$ blog-article.php?slug=$1 [L,QSA]

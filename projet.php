@@ -327,6 +327,18 @@ $ref_color = in_array($project['ref_color'], ['blue','purple','amber','pink','te
     ? 'av-' . $project['ref_color'] : 'av-blue';
 $status = status_info_p($project['status']);
 $ai_ready = is_ai_enabled();
+// Formule sans assistant IA (grille en service) : onglet, bilan et lecture des factures grisés
+// (fenêtre « Débloquez… ») ; le refus serveur d'action-ia.php / action-scan-facture.php reste.
+$ia_lock_org = (int)($current['org_id'] ?? 0);
+$ia_locked = function_exists('akc_upsell') && !empty(akc_upsell($pdo, $ia_lock_org, 'ai_assistant')['locked']);
+$ia_lock_attrs = $ia_locked ? akc_lock_attrs($pdo, $ia_lock_org, 'ai_assistant') : '';
+$ia_lock_pill = $ia_locked && function_exists('akc_lock_pill') ? akc_lock_pill($pdo, $ia_lock_org, 'ai_assistant') : '';
+// Export analytique gratuit déjà utilisé, sans prévisions (Essentiel…) : pastille sur les exports
+$bilan_pill = '';
+if (function_exists('akc_upsell') && !empty(akc_upsell($pdo, $ia_lock_org, 'advanced_stats')['locked'])
+    && function_exists('ak_feature_usage_count') && ak_feature_usage_count($pdo, $ia_lock_org, 'bilan_analytique') >= 1) {
+    $bilan_pill = akc_lock_pill($pdo, $ia_lock_org, 'advanced_stats');
+}
 
 // ============================================================
 // 🤖 PACK GO — Cockpit IA pour la page projet
@@ -783,12 +795,12 @@ render_sidebar('projets');
       <!-- Bouton Générer le bilan -->
       <?php if ($can_edit_project): ?>
       <div class="ck-bilan">
-        <button type="button" class="ck-bilan-btn" id="ck-bilan-toggle">
+        <button type="button" class="ck-bilan-btn" id="ck-bilan-toggle"<?= $ia_lock_attrs ?>>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span>Générer le bilan</span>
-          <span class="ck-bilan-date"><?= h($today_fr) ?></span>
+          <span class="ck-bilan-date"><?= h($today_fr) ?></span><?= $ia_lock_pill . "\n" ?>
         </button>
-        <form id="ck-bilan-pop" class="ck-bilan-pop" method="POST" action="/action-ia" data-ia-stream hidden>
+        <form id="ck-bilan-pop" class="ck-bilan-pop" method="POST" action="/action-ia" data-ia-stream hidden<?= $ia_lock_attrs ?>>
           <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token'] ?? '') ?>">
           <input type="hidden" name="project_id" value="<?= (int)$project['id'] ?>">
           <input type="hidden" name="mode" value="generate">
@@ -828,9 +840,9 @@ render_sidebar('projets');
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:2px;opacity:.7"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="ck-exports-menu" hidden>
-          <a href="/download-bilan-analytique?project=<?= (int)$project['id'] ?>" target="_blank" rel="noopener"><span class="mi">📊</span> Bilan analytique</a>
+          <a href="/download-bilan-analytique?project=<?= (int)$project['id'] ?>" target="_blank" rel="noopener"><span class="mi">📊</span> Bilan analytique<?= $bilan_pill !== '' ? ' ' . $bilan_pill : '' ?></a>
           <a href="/download-justificatifs?project=<?= (int)$project['id'] ?>" target="_blank" rel="noopener"><span class="mi">📎</span> Justificatifs</a>
-          <a href="/download-bilan-analytique-xlsx?project=<?= (int)$project['id'] ?>" target="_blank" rel="noopener"><span class="mi">📗</span> Export Excel</a>
+          <a href="/download-bilan-analytique-xlsx?project=<?= (int)$project['id'] ?>" target="_blank" rel="noopener"><span class="mi">📗</span> Export Excel<?= $bilan_pill !== '' ? ' ' . $bilan_pill : '' ?></a>
         </div>
       </div>
       <?php endif; ?>
@@ -1381,9 +1393,9 @@ render_sidebar('projets');
     </a>
     <?php endif; ?>
     <?php if (in_array('ia', $valid_tabs, true)): ?>
-    <a href="/projet/<?= $project_id ?>/ia" class="tab tab-ai <?= $active_tab === 'ia' ? 'active' : '' ?>">
+    <a href="/projet/<?= $project_id ?>/ia" class="tab tab-ai <?= $active_tab === 'ia' ? 'active' : '' ?>"<?= $ia_lock_attrs ?>>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-      Assistant IA
+      Assistant IA<?= ($ia_lock_pill !== '' ? ' ' . $ia_lock_pill : '') . "\n" ?>
     </a>
     <?php endif; ?>
     <?php if ($is_admin): ?>
@@ -2297,13 +2309,13 @@ render_sidebar('projets');
 
       <!-- Zone scan IA (visible si l'IA est configurée) -->
       <?php if ($ai_ready): ?>
-      <div id="scanZone" style="background: linear-gradient(135deg, var(--ai-light) 0%, var(--bg) 100%); border: 1px dashed var(--ai); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px;">
+      <div id="scanZone"<?= $ia_lock_attrs ?> style="background: linear-gradient(135deg, var(--ai-light) 0%, var(--bg) 100%); border: 1px dashed var(--ai); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px;">
         <div style="display: flex; gap: 14px; align-items: flex-start;">
           <div style="width: 38px; height: 38px; border-radius: 10px; background: var(--ai); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           </div>
           <div style="flex: 1;">
-            <div style="font-size: 14.5px; font-weight: 500; margin-bottom: 3px;">Laissez l'IA lire votre facture</div>
+            <div style="font-size: 14.5px; font-weight: 500; margin-bottom: 3px;">Laissez l'IA lire votre facture<?= $ia_lock_pill !== '' ? ' ' . $ia_lock_pill : '' ?></div>
             <div style="font-size: 12.5px; color: var(--ink-2); line-height: 1.5; margin-bottom: 10px;">Glissez votre PDF ou photo de facture, l'IA extrait automatiquement le fournisseur, les montants HT/TVA/TTC, la date et la catégorie.</div>
             <input type="file" id="scanFileInput" accept=".pdf,.jpg,.jpeg,.png" style="display:none;">
             <button type="button" id="scanBtn" class="btn btn-primary" style="padding: 8px 14px;">
@@ -2595,6 +2607,8 @@ render_sidebar('projets');
     <div class="chat-readonly" style="padding:12px 14px; margin-bottom:24px; border:1px dashed var(--border); border-radius:10px; font-size:13px; color:var(--ink-3); text-align:center;">
       🗄️ Projet archivé : l’assistant IA ne génère plus de documents. Les documents déjà générés restent consultables.
     </div>
+    <?php elseif ($ia_locked): ?>
+    <?= function_exists('ak_render_feature_lock') ? ak_render_feature_lock($pdo, $ia_lock_org, 'ai_assistant', 'Assistant IA du projet') : '' ?>
     <?php else: ?>
     <div class="section-head">
       <h2>Aide à la rédaction</h2>
@@ -2671,7 +2685,7 @@ render_sidebar('projets');
     </div>
     <?php endif; ?>
 
-    <?php if (!$is_readonly): ?>
+    <?php if (!$is_readonly && !$ia_locked): ?>
     <div class="section-head">
       <h2>Parler avec l'IA</h2>
       <div class="section-head-meta">Posez-lui des questions sur ce projet</div>

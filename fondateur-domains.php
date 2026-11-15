@@ -129,6 +129,54 @@ render_sidebar('fondateur-domains');
     </div>
   </div>
 
+  <?php
+  // Domaines des sites internet (option « Site internet Assokit », site-helpers.php) : état RÉEL, lecture seule
+  if (!function_exists('ak_site_tables_ready') && is_file(__DIR__ . '/site-helpers.php')) require_once __DIR__ . '/site-helpers.php';
+  $site_dom = null;
+  try {
+      if (function_exists('ak_site_tables_ready') && ak_site_tables_ready($pdo)) {
+          $site_dom = $pdo->query("SELECT COUNT(*) AS n_sites, SUM(status = 'online') AS n_online,
+                                          SUM(custom_domain IS NOT NULL AND custom_domain <> '') AS n_dom,
+                                          SUM(custom_domain IS NOT NULL AND custom_domain <> '' AND custom_domain_active = 1) AS n_dom_active
+                                   FROM org_sites")->fetch(PDO::FETCH_ASSOC) ?: null;
+      }
+  } catch (Throwable $e) { $site_dom = null; }
+  $site_sub_live = defined('AK_SITE_SUBDOMAINS_LIVE') && AK_SITE_SUBDOMAINS_LIVE;
+  ?>
+  <!-- Domaines des sites internet -->
+  <div style="background:white;border:1px solid #E2E8F0;border-radius:14px;padding:24px;margin-bottom:24px;">
+    <h3 style="margin:0 0 6px;font-size:17px;">🌐 Domaines des sites internet</h3>
+    <p style="margin:0 0 14px;font-size:13.5px;color:#64748B;line-height:1.55;">Sites publics de l’option « Site internet Assokit » : adresse par défaut <code>assokit.fr/site/&lt;adresse&gt;</code>.</p>
+    <?php if ($site_dom === null): ?>
+      <p style="margin:0;font-size:13.5px;color:#64748B;">Option pas encore installée (migration <code>2026-11-12-site-internet.sql</code> à passer).</p>
+    <?php else: ?>
+    <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:14px;">
+      <tr style="border-bottom:1px solid #F1F5F9;">
+        <td style="padding:10px 0;color:#475569;">Sites créés · en ligne</td>
+        <td style="padding:10px 0;text-align:right;font-weight:600;"><?= (int)($site_dom['n_sites'] ?? 0) ?> · <?= (int)($site_dom['n_online'] ?? 0) ?></td>
+      </tr>
+      <tr style="border-bottom:1px solid #F1F5F9;">
+        <td style="padding:10px 0;color:#475569;">Domaines personnels saisis · actifs</td>
+        <td style="padding:10px 0;text-align:right;font-weight:600;"><?= (int)($site_dom['n_dom'] ?? 0) ?> · <?= (int)($site_dom['n_dom_active'] ?? 0) ?></td>
+      </tr>
+      <tr style="border-bottom:1px solid #F1F5F9;">
+        <td style="padding:10px 0;color:#475569;">Sous-domaines <code>&lt;adresse&gt;.assokit.fr</code></td>
+        <td style="padding:10px 0;text-align:right;">
+          <?php if ($site_sub_live): ?>
+            <span style="background:#D1FAE5;color:#065F46;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;">✅ Ouverts</span>
+          <?php else: ?>
+            <span style="background:#F1F5F9;color:#475569;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;">Inactifs (joker DNS non créé)</span>
+          <?php endif; ?>
+        </td>
+      </tr>
+    </table>
+    <?php endif; ?>
+    <ul style="margin:0;padding-left:18px;font-size:13.5px;color:#475569;line-height:1.6;">
+      <li><strong>Sous-domaines :</strong> le site envoie l’en-tête HSTS avec <code>includeSubDomains</code>. Il faut donc d’abord obtenir le certificat joker <code>*.assokit.fr</code> chez O2Switch (AutoSSL ou validation DNS), <em>puis</em> créer l’enregistrement DNS joker, sinon les navigateurs refusent ces adresses. Ensuite seulement : activer le bloc commenté du <code>.htaccess</code> et définir <code>AK_SITE_SUBDOMAINS_LIVE</code> dans la configuration du serveur.</li>
+      <li><strong>Domaine personnel d’une association :</strong> dans cPanel, ajoutez d’abord le domaine en alias (domaine parqué) du site Assokit, puis générez son certificat SSL ; l’association fait pointer son DNS vers le serveur. Saisissez ensuite le domaine dans la fiche du site<?= is_file(__DIR__ . '/fondateur-sites.php') && !empty($user['is_founder']) ? ' (<a href="/fondateur-sites" style="color:#047857;">Sites internet</a>)' : '' ?> et activez-le une fois le certificat en place.</li>
+    </ul>
+  </div>
+
   <!-- État des migrations -->
   <div style="background:white;border:1px solid #E2E8F0;border-radius:14px;padding:24px;">
     <h3 style="margin:0 0 14px;font-size:17px;">🔍 État de l'infrastructure BDD</h3>

@@ -18,7 +18,10 @@
  *                        deux. Ce job n'envoie donc plus d'e-mail, et sa
  *                        ligne « Emails » reste à 0 — ce n'est pas une panne.
  *   - renouvellements  → Génère factures mensuelles + emails
- *   - all              → Les 3 ci-dessus, dans l'ordre
+ *   - sites            → Option Site internet : échéances mensuelles par virement,
+ *                        impayés (mise hors ligne après la tolérance), fins d'option,
+ *                        commandes abandonnées (cron-job-sites.php)
+ *   - all              → Les 4 ci-dessus, dans l'ordre
  *
  * Sécurité :
  *   - Token obligatoire (CRON_TOKEN défini dans config.php)
@@ -71,7 +74,7 @@ if (!hash_equals($expectedToken, (string) $providedToken)) {
 // ============================================================
 
 $job = strtolower(trim($_GET['job'] ?? ($argv[2] ?? 'all')));
-$validJobs = ['impayes', 'essai', 'renouvellements', 'all'];
+$validJobs = ['impayes', 'essai', 'renouvellements', 'sites', 'all'];
 
 if (!in_array($job, $validJobs, true)) {
     http_response_code(400);
@@ -108,7 +111,7 @@ $summary = [];
 
 try {
     if ($job === 'all') {
-        foreach (['impayes', 'essai', 'renouvellements'] as $subJob) {
+        foreach (['impayes', 'essai', 'renouvellements', 'sites'] as $subJob) {
             $summary[$subJob] = run_single_job($pdo, $subJob, $triggeredBy, $triggeredByUserId);
         }
     } else {

@@ -23,7 +23,8 @@
  *   ak_plan_feature_keys() / ak_plan_limit_keys()   colonnes feature_* / limit_* et leurs libellés
  *   ak_plan_by_slug($pdo, $slug)                    ligne asso_plans
  *   ak_plan_has($pdo, $org_id, 'cle')               drapeau feature_* de la formule courante
- *   ak_plan_required_label / ak_feature_gate / ak_render_feature_lock / ak_feature_denied_json
+ *   ak_plan_required_row / ak_plan_required_label   formule à proposer (à la grille ; Pro « en attente »)
+ *   ak_feature_gate / ak_render_feature_lock / ak_feature_denied_json
  *   ak_manager_roles / ak_count_managers / ak_can_add_manager / ak_role_change_allowed
  *   ak_plan_is_readonly / ak_readonly_message       Démarrage = accès limité (consultation, export)
  *   ak_ai_credits_used_month / ak_ai_quota_block    crédits IA (registre ai_usage_ledger)
@@ -765,18 +766,62 @@ function ak_plan_has(PDO $pdo, int $org_id, string $feature): bool {
 }
 
 /**
- * Nom de la formule la moins chère, proposée, payante, hors essai et hors devis, qui a la
- * fonction (« Pro », « Équipe ») ; « Sur-mesure » à défaut.
+ * Formule à proposer pour une fonction : la moins chère (ak_plan_rows est trié par prix), visible,
+ * payante, ni essai ni devis ni formule technique (fondateur, essai, accès limité), À LA GRILLE
+ * (grille_version >= AK_GRID_VERSION, 202611 à défaut), qui a la fonction.
+ *   ['slug', 'label', 'price_cents' => ?int, 'sellable' => bool, 'pending' => bool]
+ * Pendant la mise en service (ligne assokit pas encore transformée en Pro, ancien prix 49,99 €) :
+ * sa matrice feature_* est lue sur la ligne pro-essai (mêmes colonnes, migration 2026-11-09), et
+ * la ligne est rendue « en attente » : pending = true, price_cents = null, sellable = false (aucun
+ * prix affiché, rien à acheter). Sans colonne grille_version (ou sans ligne marquée) : comportement
+ * d'avant la grille (première ligne qui a la fonction), jamais vendable. null : aucune formule ne
+ * convient (l'appelant affiche « Sur-mesure »).
  */
-function ak_plan_required_label(PDO $pdo, string $feature): string {
+function ak_plan_required_row(PDO $pdo, string $feature): ?array {
     $col = ak_plan_feature_col($feature);
-    if ($col !== null) {
-        foreach (ak_plan_rows($pdo) as $p) {
-            if (empty($p['is_visible']) || (int)($p['price_cents'] ?? 0) <= 0) continue;
-            if (!empty($p['is_trial']) || ($p['slug'] ?? '') === 'pro-essai' || !empty($p['is_custom_quote'])) continue;
-            if (!empty($p[$col])) return ak_plan_display_name($p);
+    if ($col === null) return null;
+    $rows = ak_plan_rows($pdo);
+    if (!$rows) return null;
+    $v = defined('AK_GRID_VERSION') ? (int)AK_GRID_VERSION : 202611;
+    // Grille en base : colonne présente ET au moins une ligne marquée (sinon, règle d'avant)
+    $grid = false;
+    foreach ($rows as $r) {
+        if (array_key_exists('grille_version', $r) && (int)($r['grille_version'] ?? 0) >= $v) { $grid = true; break; }
+    }
+    $never = defined('AK_PLAN_NEVER_VISIBLE') && is_array(AK_PLAN_NEVER_VISIBLE) ? AK_PLAN_NEVER_VISIBLE : ['fondateur', 'pro-essai', 'demarrage'];
+    $essai = $grid ? ak_plan_by_slug($pdo, 'pro-essai') : null;
+    foreach ($rows as $p) {
+        $slug = (string)($p['slug'] ?? '');
+        if (empty($p['is_visible']) || (int)($p['price_cents'] ?? 0) <= 0) continue;
+        if (!empty($p['is_trial']) || $slug === 'pro-essai' || !empty($p['is_custom_quote']) || $slug === 'sur-mesure') continue;
+        if (!$grid) {
+            if (!empty($p[$col])) {
+                return ['slug' => $slug, 'label' => ak_plan_display_name($p), 'price_cents' => null, 'sellable' => false, 'pending' => false];
+            }
+            continue;
+        }
+        if (in_array($slug, $never, true)) continue;
+        if ((int)($p['grille_version'] ?? 0) < $v) {
+            // Pro pas encore à son prix de la grille : matrice de l'essai Pro, sans prix ni achat
+            if ($slug === 'assokit' && $essai && !empty($essai[$col])) {
+                return ['slug' => $slug, 'label' => ak_plan_display_name($p), 'price_cents' => null, 'sellable' => false, 'pending' => true];
+            }
+            continue;
+        }
+        if (!empty($p[$col])) {
+            return ['slug' => $slug, 'label' => ak_plan_display_name($p), 'price_cents' => (int)$p['price_cents'], 'sellable' => true, 'pending' => false];
         }
     }
+    return null;
+}
+
+/**
+ * Nom de la formule la moins chère, proposée, payante, hors essai et hors devis, à la grille, qui a
+ * la fonction (« Pro », « Équipe ») : ak_plan_required_row ; « Sur-mesure » à défaut.
+ */
+function ak_plan_required_label(PDO $pdo, string $feature): string {
+    $row = ak_plan_required_row($pdo, $feature);
+    if ($row && $row['label'] !== '') return $row['label'];
     $sm = ak_plan_by_slug($pdo, 'sur-mesure');
     return $sm ? ak_plan_display_name($sm) : 'Sur-mesure';
 }
@@ -807,9 +852,14 @@ function ak_feature_gate(PDO $pdo, int $org_id, string $feature): array {
 }
 
 /**
- * Carte HTML « fonction non incluse » à afficher à la place d'une page. Bouton « Voir les
- * formules » (/mon-asso-plan) seulement pour un administrateur, hors appli et hors compte
- * d'examen (ak_billing_hidden). '' si la fonction est incluse.
+ * Carte HTML « fonction non incluse » à afficher à la place d'une page. '' si la fonction est incluse.
+ *   - administrateur, formule requise vendable : prix lu en base dans la phrase et bouton
+ *     « Passer à <Formule> » (/mon-asso-plan?plan=<slug>#formules) ;
+ *   - formule requise pas encore vendable (Pro en cours de mise en service) : aucun prix ni bouton,
+ *     « La formule Pro sera disponible à la souscription très prochainement. » ;
+ *   - aucune formule vendue ne l'inclut : « … formule Sur-mesure : contactez-nous. », sans bouton ;
+ *   - autre rôle : « Demandez à l'administrateur de votre structure de passer à <Formule>. » ;
+ *   - appli et compte d'examen (ak_billing_hidden) : message neutre, ni bouton ni formule (inchangé).
  */
 function ak_render_feature_lock(PDO $pdo, int $org_id, string $feature, string $title = ''): string {
     $g = ak_feature_gate($pdo, $org_id, $feature);
@@ -819,16 +869,43 @@ function ak_render_feature_lock(PDO $pdo, int $org_id, string $feature, string $
     $u = function_exists('current_user') ? (current_user() ?: []) : [];
     $is_admin = (($u['role'] ?? ($_SESSION['role'] ?? '')) === 'admin');
     $hidden = function_exists('ak_billing_hidden') && ak_billing_hidden();
-    $html = '<div class="card ak-feature-lock" style="max-width:640px;margin:24px auto;padding:28px 26px;text-align:center;border:1px solid #E2E8F0;border-radius:16px;background:#fff;">'
-          . '<div style="font-size:40px;line-height:1;margin-bottom:12px;" aria-hidden="true">🔒</div>'
-          . '<h2 style="margin:0 0 8px;font-size:19px;color:#0F172A;">' . $e($title) . '</h2>'
-          . '<p style="margin:0;color:#475569;line-height:1.6;font-size:15px;">' . $e($g['message']) . '</p>';
-    if ($is_admin && !$hidden) {
-        $html .= '<p style="margin:18px 0 0;"><a href="/mon-asso-plan" class="btn btn-primary">Voir les formules</a></p>';
-    } elseif (!$hidden) {
-        $html .= '<p style="margin:14px 0 0;color:#64748B;font-size:13px;">Un administrateur de votre structure peut changer de formule.</p>';
+    $message = (string)$g['message'];
+    $after = '';
+    if (!$hidden) {
+        $row = null;
+        try { $row = ak_plan_required_row($pdo, $feature); } catch (Throwable $ex) { $row = null; }
+        $label = $row ? (string)$row['label'] : (string)$g['required'];
+        $price = '';
+        $cta = '';
+        // Prix et lien : ceux d'akc_upsell (plan-upsell.php) quand il est chargé, sinon même règle ici
+        $up = function_exists('akc_upsell') ? akc_upsell($pdo, $org_id, $feature) : null;
+        if ($up && !empty($up['locked'])) {
+            $price = (string)$up['price_label'];
+            $cta = !empty($up['can_upgrade']) ? (string)$up['cta_url'] : '';
+        } elseif ($row && !empty($row['sellable']) && $row['price_cents'] !== null) {
+            if (!function_exists('ak_price_eur') && is_file(__DIR__ . '/includes-pricing.php')) require_once __DIR__ . '/includes-pricing.php';
+            $price = function_exists('ak_price_eur') ? ak_price_eur((int)$row['price_cents']) . ' HT/mois' : '';
+            $cta = $is_admin ? '/mon-asso-plan?plan=' . rawurlencode((string)$row['slug']) . '#formules' : '';
+        }
+        if (!$row) {
+            $message = 'Cette fonction fait partie de la formule ' . $label . ' : contactez-nous.';
+        } elseif (!empty($row['pending'])) {
+            $after = '<p style="margin:14px 0 0;color:#64748B;font-size:13px;">La formule ' . $e($label) . ' sera disponible à la souscription très prochainement.</p>';
+        } elseif ($is_admin && $cta !== '') {
+            if ($price !== '') $message = 'Cette fonction est incluse à partir de la formule ' . $label . ' (' . $price . ').';
+            $after = '<p style="margin:18px 0 0;"><a href="' . $e($cta) . '" class="btn btn-primary">Passer à ' . $e($label) . '</a></p>';
+        } elseif ($is_admin && empty($row['sellable'])) {
+            // Grille pas encore en base : rendu d'avant
+            $after = '<p style="margin:18px 0 0;"><a href="/mon-asso-plan" class="btn btn-primary">Voir les formules</a></p>';
+        } elseif (!$is_admin) {
+            $after = '<p style="margin:14px 0 0;color:#64748B;font-size:13px;">Demandez à l’administrateur de votre structure de passer à ' . $e($label) . '.</p>';
+        }
     }
-    return $html . '</div>';
+    return '<div class="card ak-feature-lock" style="max-width:640px;margin:24px auto;padding:28px 26px;text-align:center;border:1px solid #E2E8F0;border-radius:16px;background:#fff;">'
+         . '<div style="font-size:40px;line-height:1;margin-bottom:12px;" aria-hidden="true">🔒</div>'
+         . '<h2 style="margin:0 0 8px;font-size:19px;color:#0F172A;">' . $e($title) . '</h2>'
+         . '<p style="margin:0;color:#475569;line-height:1.6;font-size:15px;">' . $e($message) . '</p>'
+         . $after . '</div>';
 }
 
 /**

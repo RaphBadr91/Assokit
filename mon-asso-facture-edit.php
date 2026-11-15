@@ -146,11 +146,15 @@ render_sidebar('factures');
                 <a href="<?= h($invoice['pdf_path']) ?>" target="_blank" class="btn btn-ghost"><?= ak_icon('inbox',14) ?>PDF</a>
             <?php endif; ?>
             <?php if (!$is_credit): ?>
+<?php
+            // Formule sans factures récurrentes : bouton visible, grisé (fenêtre « Débloquez… »)
+            $fe_rec_lock = function_exists('akc_lock_attrs') ? akc_lock_attrs($pdo, $org_id, 'recurring_invoices') : '';
+            ?>
             <a href="/mon-asso-recurrence-new?from_invoice=<?= (int)$invoice_id ?>"
                class="btn btn-ghost"
                title="Créer une récurrence à partir de cette facture (auto-génération mensuelle, trimestrielle…)"
-               style="border-color:#059669; color:#059669;">
-                <?= ak_icon('refresh',14) ?>Rendre récurrente
+               style="border-color:#059669; color:#059669;"<?= $fe_rec_lock ?>>
+                <?= ak_icon('refresh',14) ?>Rendre récurrente<?= ($fe_rec_lock !== '' && function_exists('akc_lock_pill') ? ' ' . akc_lock_pill($pdo, $org_id, 'recurring_invoices') : '') . "\n" ?>
             </a>
             <form method="POST" action="/mon-asso-facture-duplicate" style="display:inline;">
                 <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">

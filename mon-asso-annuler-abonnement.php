@@ -441,6 +441,26 @@ render_sidebar('mon-asso-plan');
             <li><strong>Vous gardez l'accès</strong> jusqu'à la fin de la période payée<?php if ($access_until_fr !== ''): ?> (<?= h($access_until_fr) ?>)<?php endif; ?>, puis votre association passe en accès limité (Démarrage)</li>
             <li><strong>Vos données sont conservées</strong> (vous pouvez les exporter à tout moment)</li>
             <li><strong>Aucun frais d'annulation</strong></li>
+            <?php
+            // Option Site internet en cours : abonnement distinct, non concerné par cette résiliation
+            // (fonctions de site-billing-helpers.php appelées seulement si elles existent)
+            $site_bill = null;
+            try {
+                if (!function_exists('ak_site_billing_get') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+                if (function_exists('ak_site_billing_get') && function_exists('ak_site_billing_status')
+                    && (!function_exists('ak_site_billing_ready') || ak_site_billing_ready($pdo))) {
+                    $sb = ak_site_billing_get($pdo, $org_id);
+                    if ($sb && in_array(ak_site_billing_status($sb), ['active', 'cancel_scheduled', 'overdue'], true)) $site_bill = $sb;
+                }
+            } catch (Throwable $e) {
+                $site_bill = null;
+            }
+            if ($site_bill):
+                $sb_commit = !empty($site_bill['commitment_end_at']) ? strtotime((string)$site_bill['commitment_end_at']) : false;
+                $sb_cancel = !empty($site_bill['cancel_effective_on']) ? strtotime((string)$site_bill['cancel_effective_on']) : false;
+            ?>
+            <li><strong>Votre site internet</strong> : option distincte<?= $sb_commit && $sb_commit > time() ? ', engagée jusqu’au ' . h(date('d/m/Y', $sb_commit)) : '' ?> ; il reste en ligne jusqu’à la date d’effet de sa propre résiliation<?= $sb_cancel ? ' (' . h(date('d/m/Y', $sb_cancel)) . ')' : '' ?>.</li>
+            <?php endif; ?>
             <li><strong>Vous pouvez vous réabonner</strong><?= $grid_ready ? ' (Essentiel, Pro ou Équipe)' : '' ?> à tout moment, vos données seront restaurées</li>
           </ul>
         </div>

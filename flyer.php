@@ -257,6 +257,13 @@ foreach (['ak-essentiel', 'assokit', 'ak-equipe'] as $fl_s) {
 $fl_mask = htmlspecialchars(str_replace("\u{00A0}€\u{00A0}HT/mois", '€', AK_PRICE_MASK), ENT_QUOTES, 'UTF-8');
 $fl_vat = htmlspecialchars(ak_vat_note($pdo ?? null), ENT_QUOTES, 'UTF-8');
 $fl_ess = $fl_p['ak-essentiel']; $fl_pro = $fl_p['assokit']; $fl_equ = $fl_p['ak-equipe'];
+// Option Site internet : une ligne, seulement si elle est proposée à la vente (prix lus en base, asso_options)
+$fl_so = ak_site_option_price($pdo ?? null);
+$fl_site = !empty($fl_so['sellable'])
+    ? '<div class="plan-unit" style="text-align:center;margin-bottom:4px;"><b>En option, avec toute formule payante : votre site internet</b>, préparé et mis en ligne par nos soins, '
+      . htmlspecialchars($fl_so['setup_label'] . ' de création, puis ' . $fl_so['monthly_label'] . ' (' . $fl_so['commitment'] . ')', ENT_QUOTES, 'UTF-8')
+      . '. Nom de domaine personnel non inclus.</div>'
+    : '';
 
 $mpdf->AddPage();
 $mpdf->WriteHTML($css . <<<HTML
@@ -323,6 +330,7 @@ $mpdf->WriteHTML($css . <<<HTML
       </tr></table>
       <div class="plan-feats">Volumes au devis · Portail collectivité ou fédération · Reprise des données · Formation</div>
     </div>
+    {$fl_site}
     <div class="plan-unit" style="text-align:center;">{$fl_vat}</div>
   </div>
 

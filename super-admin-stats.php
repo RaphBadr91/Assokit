@@ -152,6 +152,15 @@ try {
     }
     arsort($plans_split);
 } catch (Throwable $e) {}
+// Option « Site internet » (ak_site_mrr_summary, lot D) : ligne à part comprise dans le total, même
+// règle que le tableau de bord et l'appli ; le nombre de clients payants (paying) ne change pas.
+if (!function_exists('ak_site_mrr_summary') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+$site_sum = ['count' => 0, 'mrr_cents' => 0];
+try {
+    if (function_exists('ak_site_mrr_summary')) $site_sum = array_merge($site_sum, ak_site_mrr_summary($pdo));
+} catch (Throwable $e) {}
+$site_mrr_cents = (int) $site_sum['mrr_cents'];
+$mrr_total_cents = (int) $mrr_by_plan['total_cents'] + $site_mrr_cents;
 
 // =====================================================================
 // Helper : trace un mini graph SVG (sparkline)
@@ -364,11 +373,11 @@ sa_render_sidebar('dashboard');
 </div>
 
 <div class="sa-card" style="margin-bottom:24px;">
-    <div class="sa-card-title">Revenu mensuel récurrent (HT) · <?= number_format($mrr_by_plan['total_cents'] / 100, 2, ',', ' ') ?> € · <?= (int) $mrr_by_plan['paying'] ?> client<?= $mrr_by_plan['paying'] > 1 ? 's' : '' ?> payant<?= $mrr_by_plan['paying'] > 1 ? 's' : '' ?></div>
+    <div class="sa-card-title">Revenu mensuel récurrent (HT) · <?= number_format($mrr_total_cents / 100, 2, ',', ' ') ?> €<?= $site_mrr_cents > 0 ? ' (dont option site ' . number_format($site_mrr_cents / 100, 2, ',', ' ') . ' €)' : '' ?> · <?= (int) $mrr_by_plan['paying'] ?> client<?= $mrr_by_plan['paying'] > 1 ? 's' : '' ?> payant<?= $mrr_by_plan['paying'] > 1 ? 's' : '' ?></div>
     <table class="sa-table" style="margin-top:10px;">
         <thead><tr><th>Formule</th><th style="text-align:right;">Clients</th><th style="text-align:right;">MRR (HT)</th><th style="text-align:right;">Part</th></tr></thead>
         <tbody>
-            <?php if (!$mrr_by_plan['rows']): ?>
+            <?php if (!$mrr_by_plan['rows'] && (int) $site_sum['count'] === 0): ?>
                 <tr><td colspan="4" style="color:var(--sa-ink-4);">Aucun client payant pour l’instant.</td></tr>
             <?php endif; ?>
             <?php foreach ($mrr_by_plan['rows'] as $r): ?>
@@ -376,9 +385,17 @@ sa_render_sidebar('dashboard');
                     <td><?= h($r['label']) ?></td>
                     <td style="text-align:right;"><?= (int) $r['count'] ?></td>
                     <td style="text-align:right;"><?= number_format($r['mrr_cents'] / 100, 2, ',', ' ') ?> €</td>
-                    <td style="text-align:right;"><?= $mrr_by_plan['total_cents'] > 0 ? number_format($r['mrr_cents'] / $mrr_by_plan['total_cents'] * 100, 1, ',', ' ') : '0' ?> %</td>
+                    <td style="text-align:right;"><?= $mrr_total_cents > 0 ? number_format($r['mrr_cents'] / $mrr_total_cents * 100, 1, ',', ' ') : '0' ?> %</td>
                 </tr>
             <?php endforeach; ?>
+            <?php if ((int) $site_sum['count'] > 0): ?>
+                <tr>
+                    <td>🌐 Option site internet</td>
+                    <td style="text-align:right;"><?= (int) $site_sum['count'] ?></td>
+                    <td style="text-align:right;"><?= number_format($site_mrr_cents / 100, 2, ',', ' ') ?> €</td>
+                    <td style="text-align:right;"><?= $mrr_total_cents > 0 ? number_format($site_mrr_cents / $mrr_total_cents * 100, 1, ',', ' ') : '0' ?> %</td>
+                </tr>
+            <?php endif; ?>
             <?php foreach (['trial' => 'Essais (en cours ou terminés)', 'devis' => 'Sur-mesure, devis pas encore chiffré', 'offert' => 'Offert ou gratuit'] as $k => $lbl): if ((int) ($mrr_by_plan[$k]['count'] ?? 0) === 0) continue; ?>
                 <tr style="color:var(--sa-ink-3);">
                     <td><?= h($lbl) ?></td>
@@ -389,7 +406,7 @@ sa_render_sidebar('dashboard');
             <?php endforeach; ?>
         </tbody>
     </table>
-    <div style="font-size:11.5px; color:var(--sa-ink-4); margin-top:8px;">Comptes historiques sans ligne d’abonnement : leur ancien montant mensuel. Plans « Offert » et essais : aucun revenu.</div>
+    <div style="font-size:11.5px; color:var(--sa-ink-4); margin-top:8px;">Comptes historiques sans ligne d’abonnement : leur ancien montant mensuel. Plans « Offert » et essais : aucun revenu.<?= (int) $site_sum['count'] > 0 ? ' Option site internet : abonnements actifs (résiliation programmée comprise), hors démos ; ses clients sont déjà comptés dans leur formule.' : '' ?></div>
 </div>
 
 <?php sa_render_foot(); ?>

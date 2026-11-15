@@ -2,9 +2,32 @@
 
 Guide pas à pas pour activer le paiement des abonnements Assokit par carte bancaire, Apple Pay, Google Pay et prélèvement SEPA. Aucune compétence technique n’est nécessaire, sauf pour les deux commandes de l’étape 1 sur le serveur.
 
-Formules vendues (grille 2026) : **Essentiel à 19,99 € HT/mois**, **Pro à 29,99 € HT/mois** (slug technique `assokit`) et **Équipe à 59,99 € HT/mois**. Le **Sur-mesure** est sur devis (paiement sur facture ou par virement, jamais par carte). L’**offre fondateur** (clients de la première heure, 29,99 € HT/mois, masquée) n’est jamais vendue : elle est prélevée au prix Stripe de Pro. L’option **domaine personnel** n’est **plus vendue** tant que la fonction n’est pas livrée. Tant que RBPS est en franchise de TVA, ces montants sont prélevés tels quels : « TVA non applicable (art. 293 B du CGI) : le prix HT est le prix payé. »
+Formules vendues (grille 2026) : **Essentiel à 19,99 € HT/mois**, **Pro à 29,99 € HT/mois** (slug technique `assokit`) et **Équipe à 59,99 € HT/mois**. Le **Sur-mesure** est sur devis (paiement sur facture ou par virement, jamais par carte). L’**offre fondateur** (clients de la première heure, 29,99 € HT/mois, masquée) n’est jamais vendue : elle est prélevée au prix Stripe de Pro. L’option **domaine personnel** n’est **plus vendue** tant que la fonction n’est pas livrée. L’option **Site internet Assokit** (facultative, avec toute formule payante) coûte **60,00 € HT de création, puis 15,00 € HT/mois**, avec un **engagement minimum de 12 mois** à compter de la première mensualité (CGU, article 4 bis) ; ses prix se règlent dans Pilotage › Tarifs & TVA. Tant que RBPS est en franchise de TVA, ces montants sont prélevés tels quels : « TVA non applicable (art. 293 B du CGI) : le prix HT est le prix payé. »
 
 > **Noms des menus Stripe.** Le tableau de bord Stripe change régulièrement ses intitulés. Chaque étape donne le nom du menu **et** un lien direct : en cas de doute, suivez le lien. Pour passer du mode test au mode réel, utilisez l’interrupteur « Mode test » (ou « Environnement de test ») en haut à droite du tableau de bord.
+
+---
+
+## Ce qu’il faut créer et activer dans Stripe
+
+**Réponse courte : rien à créer à la main.** Le bouton **« Configurer Stripe automatiquement »** (Pilotage › Config Stripe, étape 4 ci-dessous) crée ou retrouve tout, en mode test puis en mode réel, sans aucune saisie :
+
+| Ce qui est vendu | Produit Stripe | Prix Stripe (HT, `tax_behavior` exclusif) | Clé de recherche (`lookup_key`) | Où Assokit garde l’identifiant |
+|---|---|---|---|---|
+| Formule **Essentiel** | `ak_formule_ak-essentiel` | 19,99 € HT, mensuel | `ak_formule_ak-essentiel_mensuel` | Plans tarifaires (`asso_plans.stripe_price_id_monthly`) |
+| Formule **Pro** (slug `assokit`) | `ak_formule_assokit` | 29,99 € HT, mensuel | `ak_formule_assokit_mensuel` | idem |
+| Formule **Équipe** | `ak_formule_ak-equipe` | 59,99 € HT, mensuel | `ak_formule_ak-equipe_mensuel` | idem |
+| **Offre fondateur** (masquée) | aucun produit à part | prélevée au **prix de Pro** (même montant) | — | idem (prix de Pro recopié) |
+| **Sur-mesure** | aucun | aucun prix (sur devis, paiement sur facture) | — | — |
+| **Option Site internet** : mensualité | `ak_option_site_internet` | **15,00 € HT, mensuel** | `ak_option_site_internet_mensuel` | Config Stripe (`site_monthly_price_id`) |
+| **Option Site internet** : création | `ak_option_site_internet` | **60,00 € HT, paiement unique** | `ak_option_site_internet_creation` | Config Stripe (`site_setup_price_id`) |
+
+- Les montants viennent de la base : formules dans Pilotage › **Plans tarifaires**, option Site internet dans Pilotage › **Tarifs & TVA** (carte « Option Site internet », table `asso_options`). Un montant changé, puis le bouton relancé : un **nouveau** prix Stripe est créé pour les nouvelles commandes, l’ancien est archivé et reste prélevé sur les abonnements en place (prix figés).
+- **Webhook : inchangé**, aucun événement à ajouter pour l’option Site internet (son abonnement passe par les mêmes notifications que les formules).
+- **Portail client** : le bouton crée aussi une **2e configuration, sans résiliation** (changer de carte et voir ses factures seulement), ouverte à une association dont le site est sous engagement : la résiliation du site se demande depuis Assokit (« Mon abonnement › Option Site internet »), avec effet à la fin de l’engagement.
+- **À la main, une seule fois** : les réglages de l’étape 3 (numérotation des factures « au niveau du compte », avec un préfixe différent de « AK- » ; e-mails aux clients ; relances automatiques sur 3 semaines puis « Annuler l’abonnement » ; moyens de paiement).
+- **Dernière étape : « Activer les paiements »** (bloc 3). Tant que les paiements ne sont pas activés, ou si les deux prix de l’option manquent, l’option Site internet se commande **par virement** (deux factures : 60,00 € HT de création et 15,00 € HT de première mensualité, puis une facture par mois), que vous marquez payées dans le cockpit.
+- **Une fois activé, tout est automatique** : changement de formule, commande de l’option payée par carte (première facture de **75,00 € HT sur 2 lignes** : création + première mensualité), passage de la commande en « payée » et du site « à préparer » dès la notification de Stripe, renouvellements, impayés (15 jours de tolérance, puis site hors ligne), et résiliation programmée à la fin de l’engagement. À vérifier une fois en mode test (étape 5, point 11).
 
 ---
 
@@ -13,9 +36,10 @@ Formules vendues (grille 2026) : **Essentiel à 19,99 € HT/mois**, **Pro à 29
 **Assokit le fait pour vous** (bouton « Configurer Stripe automatiquement ») :
 
 - un produit et un prix mensuel HT (« hors taxes », TVA ajoutée par Stripe si elle s’applique un jour) pour **chaque formule vendue** : Essentiel, Pro et Équipe ; l’identifiant de chaque prix est gardé dans la formule (Pilotage › Plans tarifaires). L’offre fondateur reçoit le prix de Pro (même montant) ; le Sur-mesure n’a pas de prix ;
+- le produit de l’**option Site internet** (`ak_option_site_internet`) et ses deux prix HT : la mensualité (15,00 € HT) et le prix unique de création (60,00 € HT), aux montants de Pilotage › Tarifs & TVA ; leurs identifiants sont gardés dans la configuration Stripe (`site_monthly_price_id`, `site_setup_price_id`). Sans eux, l’option se commande par virement ;
 - le taux de TVA, le jour où vous activez la TVA ;
 - le **webhook** (l’adresse à laquelle Stripe prévient Assokit de chaque paiement et de chaque carte enregistrée pendant un essai), abonné aux bons événements, avec son secret de signature ; recliquer sur le bouton après une mise à jour d’Assokit ajoute les nouveaux événements ;
-- le **portail client** (la page Stripe où l’association change de carte, voit ses factures et peut résilier) ;
+- le **portail client** (la page Stripe où l’association change de carte, voit ses factures et peut résilier), et une **2e configuration sans résiliation**, ouverte quand le site internet d’une association est sous engagement ;
 - l’enregistrement du domaine assokit.fr pour **Apple Pay et Google Pay** ;
 - les **mentions légales des factures** Stripe, écrites sur chaque client : identité de RBPS (reprise de Paramètres société), mention de TVA, conditions de paiement, pénalités de retard ;
 - au passage en mode réel : le nettoyage des essais faits en mode test ;
@@ -36,9 +60,10 @@ git pull
 /usr/local/bin/php migrations/run.php 2026-10-29-stripe-souscription-pendant-essai.sql
 /usr/local/bin/php migrations/run.php 2026-10-30-paiements-en-ligne-associations.sql
 /usr/local/bin/php migrations/run.php 2026-11-09-grille-tarifaire.sql
+/usr/local/bin/php migrations/run.php 2026-11-12-site-internet.sql
 ```
 
-Chacune des commandes `migrations/run.php` doit afficher « Terminé : … instruction(s) OK, 0 erreur(s) ». Vous pouvez relancer ces commandes sans risque : elles ne créent que ce qui manque et ne suppriment rien. La seconde permet à une association en essai de souscrire en gardant ses jours d’essai (premier prélèvement à la fin de l’essai) ; tant qu’elle n’est pas passée, « Configurer Stripe automatiquement » affiche ✕ « Base de données prête ». La troisième prépare les paiements en ligne reçus par les associations (section « Paiements reçus par les associations ») ; sans elle, les abonnements fonctionnent quand même (seule la ligne Stripe Connect affiche ⚠).
+Chacune des commandes `migrations/run.php` doit afficher « Terminé : … instruction(s) OK, 0 erreur(s) ». Vous pouvez relancer ces commandes sans risque : elles ne créent que ce qui manque et ne suppriment rien. La seconde permet à une association en essai de souscrire en gardant ses jours d’essai (premier prélèvement à la fin de l’essai) ; tant qu’elle n’est pas passée, « Configurer Stripe automatiquement » affiche ✕ « Base de données prête ». La troisième prépare les paiements en ligne reçus par les associations (section « Paiements reçus par les associations ») ; sans elle, les abonnements fonctionnent quand même (seule la ligne Stripe Connect affiche ⚠). La dernière (`2026-11-12-site-internet.sql`) crée les tables de l’**option Site internet** (prix dans `asso_options`, sites, commandes) ; elle est indépendante de la grille et peut passer avant ou après. Sans elle, l’option n’apparaît nulle part et la ligne « Option Site internet » de la configuration automatique affiche ⚠. L’option est proposée à la vente dès la migration : si vous voulez attendre, décochez « Proposée à la vente » dans Pilotage › Tarifs & TVA.
 
 Vérifiez ensuite les **tâches planifiées** du cPanel (« Tâches Cron ») ; ces deux lignes doivent exister :
 
@@ -48,6 +73,14 @@ Vérifiez ensuite les **tâches planifiées** du cPanel (« Tâches Cron ») ; c
 | tous les jours à 8 h | `/usr/local/bin/php /home/pura7044/public_html/cron_subscriptions.php` |
 
 La seconde envoie l’e-mail « Fonctionnalités bloquées » 15 jours après un paiement refusé. Elle fonctionne maintenant en ligne de commande, comme les autres.
+
+**Option Site internet** : la tâche `cron.php?job=sites` (échéances mensuelles par virement, impayés et mise hors ligne après la tolérance, résiliations arrivées à échéance, commandes abandonnées) fait partie de `job=all`. Si la tâche `cron.php?job=all` existe déjà dans le cPanel, il n’y a rien à ajouter. Sinon, ajoutez une ligne quotidienne (le jeton est la valeur de `CRON_TOKEN` du `config.php` du serveur, jamais dans le dépôt) :
+
+| Fréquence | Commande |
+|---|---|
+| tous les jours à 7 h 10 | `wget -q -O - "https://assokit.fr/cron.php?token=VOTRE_JETON&job=sites" >/dev/null 2>&1` |
+
+Elle se lance aussi à la main depuis le cockpit (Tâches planifiées).
 
 ### 1 bis — Grille 2026 : mise en service, d’une traite, dans cet ordre
 
@@ -158,7 +191,7 @@ Si le prélèvement SEPA n’est pas activé, Assokit ne le propose simplement p
 
 ### 3.5 Conditions générales
 
-Relisez la page **https://assokit.fr/cgu** (version du 29/10/2026) avant d’activer les paiements réels : § 4 (moyens de paiement, mandat SEPA, souscription pendant l’essai avec premier prélèvement automatique à la fin de l’essai et annulation sans frais avant, renouvellement à la date anniversaire, paiement refusé, absence de droit de rétractation) et § 8 (résiliation). Faites-la valider par votre conseil si besoin. Comme le prévoit le § 12, prévenez par e-mail les associations déjà inscrites de la nouvelle version (Pilotage › Campagnes e-mail).
+Relisez la page **https://assokit.fr/cgu** (version du 12/11/2026) avant d’activer les paiements réels : § 4 (moyens de paiement, mandat SEPA, souscription pendant l’essai avec premier prélèvement automatique à la fin de l’essai et annulation sans frais avant, renouvellement à la date anniversaire, paiement refusé, absence de droit de rétractation), **§ 4 bis (option Site internet : durée minimale de 12 mois à compter de la première mensualité, résiliation avec effet à la fin de l’engagement, frais de création non remboursables une fois le site préparé, impayé, rôle d’hébergeur)** et § 8 (résiliation, « sans engagement » sauf l’option Site internet). Le § 4 bis est à faire relire par un juriste avant l’ouverture commerciale de l’option. Faites-la valider par votre conseil si besoin. Comme le prévoit le § 12, prévenez par e-mail les associations déjà inscrites de la nouvelle version (Pilotage › Campagnes e-mail).
 
 ---
 
@@ -219,6 +252,12 @@ Créez une **association de test** avec une adresse e-mail à vous (page d’ins
    - **baisse** (Équipe → Essentiel) : « Vous gardez la formule Équipe jusqu’au … ». « Mon abonnement » affiche le bandeau « Changement de formule prévu : passage à Essentiel le … » avec « Annuler ce changement ». Dans Stripe, le prix d’Essentiel est déjà posé (sans prorata) : il sera prélevé à la prochaine échéance. Avancez l’horloge de test au-delà de l’échéance : l’association passe sur Essentiel (e-mail « Votre formule Assokit est maintenant Essentiel ») ;
    - une baisse est refusée si l’association a plus de membres ou de gestionnaires que la nouvelle formule n’en permet (le message le dit).
 10. (Facultatif) Échec d’une échéance mensuelle : sur une association déjà abonnée, **Changer ma CB** et enregistrez la carte **4000 0000 0000 0341**. Puis, dans Stripe › Facturation › Abonnements › l’abonnement, utilisez « Actions › Facturer maintenant » (ou avancez l’horloge de test d’un mois) : le prélèvement est refusé, Assokit passe l’association « en retard de paiement » (15 jours de tolérance) et envoie l’e-mail « Paiement à régulariser ». Remettez la carte 4242 4242 4242 4242 avec Changer ma CB : le paiement est relancé et l’abonnement redevient actif.
+11. **Option Site internet** (association de test abonnée à une formule payante, ou en essai avec une formule déjà souscrite ; la ligne « Option Site internet » de la configuration automatique doit être ✓) :
+   1. **Commande par carte** : Mon abonnement › carte « Site internet » › « Commander mon site » : choisissez l’adresse, cochez les conditions (lien vers l’article 4 bis des CGU), « Commander et payer par carte », puis carte **4242 4242 4242 4242**. Vérifiez dans Stripe › Facturation › Abonnements : un **second** abonnement sur le même client, avec une **première facture de 75,00 € HT sur 2 lignes** (création 60,00 € HT + première mensualité 15,00 € HT) et la métadonnée `ak_kind=site` ; dans Assokit : la commande passe « payée » sans action de votre part, l’e-mail de confirmation arrive, et le site apparaît « à préparer » dans le cockpit (page des sites, `/fondateur-sites`). La formule de l’association n’a pas changé.
+   2. **Portail pendant l’engagement** : « Changer ma CB » (Mon abonnement) : tant que le site est sous engagement, le portail Stripe ne propose pas de résilier (2e configuration) ; la formule se résilie toujours depuis « Mon abonnement ».
+   3. **Résiliation sous engagement** : page de l’option › Résiliation : la date d’effet affichée est la **fin de l’engagement** (12 mois après le premier paiement). Dans Stripe, l’abonnement du site porte une annulation programmée à cette date (`cancel_at`) ; « Annuler la résiliation » la retire.
+   4. **Impayé** : changez la carte pour **4000 0000 0000 0341**, puis avancez l’horloge de test d’un mois : la commande passe « en retard », l’e-mail « paiement à régulariser » arrive ; au-delà de 15 jours, le site est mis hors ligne (tâche `sites`). Remettez la carte 4242 4242 4242 4242 : le paiement est relancé, la commande redevient active et le site revient en ligne.
+   5. **Par virement** : avec les paiements en pause (ou une association hors de la liste de test), la même commande émet deux factures (60,00 € HT et 15,00 € HT) ; « Marquer payé » dans le cockpit passe la commande en « payée » et le site « à préparer ».
 
 ---
 
@@ -255,6 +294,7 @@ Créez une **association de test** avec une adresse e-mail à vous (page d’ins
 - **Paiement impossible** (la page de paiement l’explique, avec « Nous contacter ») : association suspendue par vous pour un autre motif que la fin de l’essai ou un impayé (« Abus »…) ; association déjà abonnée sur facture ou par virement (pour passer à la carte, arrêtez d’abord la facturation manuelle à la fin de la période payée) ; association fermée.
 - **Association fermée ou supprimée** depuis le cockpit (ou l’application) : ses abonnements Stripe, y compris un premier paiement encore en attente, sont arrêtés. Si un prélèvement SEPA est malgré tout confirmé ensuite, Assokit arrête l’abonnement et vous alerte pour rembourser.
 - **Option domaine personnel** : plus vendue tant que la fonction n’est pas livrée (aucun prix créé, aucun bouton). Le jour où elle l’est, définissez `AK_CUSTOM_DOMAIN_LIVE` : elle redevient proposée à 10 € HT/mois sur Pro, comprise dans les formules qui l’incluent (case « domaine » de la formule), jamais sur Essentiel. Une option déjà prélevée continue d’apparaître et d’être facturée.
+- **Option Site internet** (Mon abonnement › « Site internet », page `/mon-asso-plan-site`) : un administrateur la commande avec une formule payante (pas pendant un essai sans formule choisie), choisit l’adresse `assokit.fr/site/<identifiant>` et accepte l’article 4 bis des CGU. Par carte, Stripe prélève tout de suite la création et la première mensualité (75,00 € HT), puis 15,00 € HT chaque mois sur un abonnement distinct de la formule ; par virement, deux factures, puis une par mois. Une fois payée, vous préparez le site (en incarnant l’administrateur, dans la page « Site internet » de son espace), puis vous le mettez en ligne depuis le cockpit (page des sites, `/fondateur-sites`) ; l’association le modifie et le republie ensuite elle-même. Engagement de 12 mois à compter de la première mensualité : une résiliation demandée avant prend effet à la fin de l’engagement. Impayé : 15 jours de tolérance, puis site hors ligne (contenu conservé), remis en ligne au paiement. Si la formule s’arrête, l’option continue (site en ligne, plus modifiable en accès limité). Une suspension manuelle de l’association retire le site du public mais ne change pas la facturation de l’option : arrêtez-la vous-même si besoin. Rien de tout cela n’apparaît dans l’application mobile.
 - **Application mobile** : aucun prix ni paiement n’y apparaît (règles d’Apple et de Google) ; tout se fait sur le site.
 
 ---
@@ -335,10 +375,11 @@ UPDATE org_payment_settings SET stripe_secret_key = NULL, stripe_webhook_secret 
 
 - **Prix de l’offre fondateur** : gardez-le égal à celui de Pro (29,99 € HT) ; sinon « Configurer Stripe automatiquement » l’indique (⚠ « Offre fondateur ») et un éventuel abonnement par carte rattaché ne serait plus suivi par Stripe.
 - **Changer le prix** : modifiez-le dans Pilotage › **Plans tarifaires**, puis cliquez **tout de suite** sur « Configurer Stripe automatiquement ». Tant que ce n’est pas fait, le paiement en ligne est refusé (« momentanément indisponible », aucun montant prélevé) et vous recevez l’alerte « Paiement bloqué : prix Stripe à mettre à jour » : jamais un montant prélevé différent de celui affiché. Un nouveau prix Stripe est créé pour les **nouveaux** abonnements, l’ancien est archivé : les associations déjà abonnées gardent leur montant (Stripe ne change jamais le prix d’un abonnement en cours ; pour le leur appliquer, prévenez-les 30 jours avant, CGU § 4).
+- **Prix de l’option Site internet** : Pilotage › **Tarifs & TVA**, carte « Option Site internet » (frais de création et mensualité HT, case « Proposée à la vente »). Relancez ensuite « Configurer Stripe automatiquement » : nouveaux prix Stripe pour les nouvelles commandes ; les commandes passées gardent leur prix (figé sur chaque commande). Décocher « Proposée à la vente » retire l’option de toutes les pages (Tarifs, accueil, Mon abonnement) sans toucher aux sites en cours. Les prix peuvent aussi être saisis à la main (Config Stripe › Réglages avancés › Option Site internet : un prix mensuel et un prix unique, vérifiés chez Stripe).
 - **Le jour où RBPS devient assujettie à la TVA** : la TVA est due sur **toutes** les ventes à partir de la date d’assujettissement, abonnements déjà en cours compris. Aucune facture sans TVA ne doit être émise après cette date.
   1. Assokit › Paramètres société : cochez « Société assujettie à la TVA » et saisissez le numéro de TVA de RBPS (il s’ajoute aux mentions des factures) ; ajoutez-le aussi dans Stripe (Paramètres › Détails de l’entreprise) ;
   2. Assokit › Configuration Stripe › bloc TVA : **« Activer la TVA »**, puis « Configurer Stripe automatiquement ». La mention « TVA non applicable, art. 293 B du CGI » est retirée du pied de facture de **tous** les clients Stripe (le message de confirmation donne le nombre de clients mis à jour) ;
-  3. abonnements **déjà en cours** (Assokit n’applique la TVA automatiquement qu’aux nouveaux) : dans Stripe › Facturation › Abonnements › chaque abonnement › « Mettre à jour l’abonnement » › ajoutez le taux « TVA 20 % » (créé par Assokit), sans prorata, avant leur prochaine échéance. Cela vaut aussi pour les abonnements « Essai » souscrits pendant l’essai et pas encore prélevés (le message de confirmation donne leur nombre) : les pages de ces associations affichent le montant que Stripe prélèvera vraiment (« TTC » seulement si leur abonnement porte la TVA). Deux choix commerciaux : garder le prix HT (le montant prélevé augmente de 20 % : prévenez chaque association 30 jours avant, CGU § 4) ou garder le montant prélevé (baissez alors le prix HT de ces abonnements). Demandez à votre comptable lequel retenir.
+  3. abonnements **déjà en cours** (Assokit n’applique la TVA automatiquement qu’aux nouveaux) : dans Stripe › Facturation › Abonnements › chaque abonnement › « Mettre à jour l’abonnement » › ajoutez le taux « TVA 20 % » (créé par Assokit), sans prorata, avant leur prochaine échéance. Cela vaut aussi pour les abonnements « Essai » souscrits pendant l’essai et pas encore prélevés (le message de confirmation donne leur nombre) : les pages de ces associations affichent le montant que Stripe prélèvera vraiment (« TTC » seulement si leur abonnement porte la TVA). Même chose pour les abonnements de l’option Site internet. Deux choix commerciaux : garder le prix HT (le montant prélevé augmente de 20 % : prévenez chaque association 30 jours avant, CGU § 4) ou garder le montant prélevé (baissez alors le prix HT de ces abonnements). Demandez à votre comptable lequel retenir.
 
 ## À prévoir : facturation électronique
 
@@ -356,6 +397,7 @@ La réforme de la facturation électronique impose aux TPE et micro-entreprises 
 | ✕ « Webhook » | En mode réel, ouvrez la page en **https://assokit.fr** (sans www) et recliquez. |
 | ⚠ « Prélèvement SEPA » | Activez-le dans Paramètres › Moyens de paiement, puis recliquez. |
 | ⚠ « Mentions des factures » | Complétez Paramètres société (raison sociale, SIREN, adresse), puis recliquez. |
+| ⚠ « Option Site internet » | Migration `2026-11-12-site-internet.sql` à passer, ou prix de l’option absents de Tarifs & TVA : corrigez, puis recliquez. D’ici là, l’option se commande par virement. |
 | Alerte « Paiement bloqué : prix Stripe à mettre à jour » | Le prix a changé dans Plans tarifaires : recliquez sur « Configurer Stripe automatiquement ». |
 | Une association voit « Le paiement en ligne ouvre très bientôt » | Stripe est en mode test et elle n’est pas dans la liste des associations de test (bloc 3) ; en mode réel, tout le monde peut payer. |
 | ⚠ « Domaine Apple Pay / Google Pay » | La carte reste proposée. Si Stripe demande un fichier de vérification Apple, téléchargez-le depuis Paramètres › Domaines des moyens de paiement et déposez-le dans `~/public_html/.well-known/` (il n’est pas dans le dépôt : `git pull` ne l’apporte pas). |
@@ -379,9 +421,11 @@ git pull
 /usr/local/bin/php cli-rattacher-fondateur.php --apply --email
 /usr/local/bin/php migrations/run.php 2026-11-09-grille-tarifaire.sql
 /usr/local/bin/php migrations/run.php 2026-11-11-grille-limites-membres.sql
-# puis ouvrez une fois https://assokit.fr/tarifs (réécrit uploads/offer-price.json)
+/usr/local/bin/php migrations/run.php 2026-11-12-site-internet.sql
+# puis ouvrez une fois https://assokit.fr/tarifs (réécrit uploads/offer-price.json, prix de l'option compris)
+# puis Config Stripe › « Configurer Stripe automatiquement » (formules + option Site internet) › « Activer les paiements »
 # contrôle : assokit.grille_version = 202611 et price_cents = 2999 (étape 1 bis, point 6),
 #            ak-essentiel.limit_adherents = 50 et ak-equipe.limit_adherents = 3000
 ```
 
-Tâches planifiées : `cron-trial-check.php` toutes les 10 minutes, `cron_subscriptions.php` chaque jour à 8 h et `cron-point-tresorier.php` le lundi à 7 h 40, avec `/usr/local/bin/php` (voir l’étape 1 et 1 ter).
+Tâches planifiées : `cron-trial-check.php` toutes les 10 minutes, `cron_subscriptions.php` chaque jour à 8 h et `cron-point-tresorier.php` le lundi à 7 h 40, avec `/usr/local/bin/php` (voir l’étape 1 et 1 ter) ; `cron.php?job=all` (ou `job=sites`) chaque jour pour l’option Site internet.

@@ -37,6 +37,14 @@ if ($today_static && ($user['role'] ?? '') === 'admin' && !(function_exists('ak_
     try { $today_plan_hint = 'Priorités rédigées par l’IA : incluses à partir de la formule ' . ak_plan_required_label($pdo, 'ai_assistant') . '.'; }
     catch (Throwable $e) { $today_plan_hint = ''; }
 }
+// Assistant IA non inclus (grille en service) : la ligne devient pastille + bouton « Débloquer »
+// qui ouvre la fenêtre de la formule (même public qu'avant : administrateur, hors appli)
+$today_unlock = '';
+$today_unlock_pill = '';
+if ($today_plan_hint !== '' && function_exists('akc_lock_attrs')) {
+    $today_unlock = akc_lock_attrs($pdo, (int)($user['org_id'] ?? 0), 'ai_assistant');
+    if ($today_unlock !== '' && function_exists('akc_lock_pill')) $today_unlock_pill = akc_lock_pill($pdo, (int)($user['org_id'] ?? 0), 'ai_assistant');
+}
 ?>
 
 <section class="today today-copilot">
@@ -76,7 +84,12 @@ if ($today_static && ($user['role'] ?? '') === 'admin' && !(function_exists('ak_
 
   <div class="today-notice" id="today-notice" role="status" style="display:none;"></div>
 
-  <?php if ($today_plan_hint !== ''): ?>
+  <?php if ($today_unlock !== ''): ?>
+    <div class="today-plan-hint" style="font-size:12px; color:var(--ink-3); margin:2px 0 8px; position:relative; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span>Priorités rédigées par l’IA</span><?= $today_unlock_pill ?>
+      <button type="button" class="btn btn-ghost ak-lock-open" style="padding:4px 10px; font-size:12px;"<?= $today_unlock ?>>Débloquer</button>
+    </div>
+  <?php elseif ($today_plan_hint !== ''): ?>
     <div class="today-plan-hint" style="font-size:12px; color:var(--ink-3); margin:2px 0 8px; position:relative;"><?= h($today_plan_hint) ?></div>
   <?php endif; ?>
 

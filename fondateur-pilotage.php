@@ -49,6 +49,7 @@ $groups = [
             ['ic' => '💶', 'title' => 'Tarifs & TVA',     'desc' => 'Taux de TVA et tarifs de référence',       'url' => '/fondateur-pricing'],
             ['ic' => '💼', 'title' => 'Plans tarifaires',  'desc' => 'Formules, prix, quotas et options',        'url' => '/fondateur-plans'],
             ['ic' => '💳', 'title' => 'Config Stripe',     'desc' => 'Clés API et paiement en ligne',            'url' => '/fondateur-stripe-config'],
+            ['ic' => '🌐', 'title' => 'Sites internet',    'desc' => 'Commandes, mise en ligne, suspension',     'url' => '/fondateur-sites'],
         ],
     ],
     [
@@ -91,6 +92,19 @@ if (is_file(__DIR__ . '/includes-mairie-channels.php')) require_once __DIR__ . '
 if (!(function_exists('ak_can_manage_mairies') ? ak_can_manage_mairies($user) : is_platform_admin($user))) {
     foreach ($groups as &$g) {
         $g['items'] = array_values(array_filter($g['items'], fn($it) => $it['url'] !== '/super-admin-mairies'));
+    }
+    unset($g);
+}
+
+// Sites internet : pastille « N À PRÉPARER » (option payée, site encore en préparation) quand il y en a
+if (!function_exists('ak_site_mrr_summary') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+try {
+    $fp_sites_todo = function_exists('ak_site_mrr_summary') ? (int) (ak_site_mrr_summary($pdo)['to_prepare'] ?? 0) : 0;
+} catch (Throwable $e) { $fp_sites_todo = 0; }
+if ($fp_sites_todo > 0) {
+    foreach ($groups as &$g) {
+        foreach ($g['items'] as &$it) if ($it['url'] === '/fondateur-sites') $it['tag'] = $fp_sites_todo . ' À PRÉPARER';
+        unset($it);
     }
     unset($g);
 }

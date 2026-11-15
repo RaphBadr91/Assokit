@@ -107,6 +107,16 @@ if ($page_action === 'update_card') {
         'locale'     => 'fr',
     ];
     $bpc = (string)ak_stripe_config_get($pdo, 'billing_portal_configuration_id_' . ak_stripe_get_mode($pdo), '');
+    // Option Site internet payée par carte et encore sous engagement (12 mois) : portail SANS résiliation (le
+    // portail montre tous les abonnements du client). La formule se résilie depuis « Mon abonnement »
+    // (mon-asso-annuler-abonnement), le site depuis la page de l'option (effet à la fin de l'engagement).
+    if (!function_exists('ak_site_billing_get') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+    $site_row = function_exists('ak_site_billing_get') ? ak_site_billing_get($pdo, $org_id) : null;
+    if ($site_row && ($site_row['payment_mode'] ?? '') === 'stripe' && in_array($site_row['status'] ?? '', ['active', 'overdue'], true)
+        && !empty($site_row['commitment_end_at']) && substr((string)$site_row['commitment_end_at'], 0, 10) > date('Y-m-d')) {
+        $bpc_nc = (string)ak_stripe_config_get($pdo, 'billing_portal_configuration_nocancel_id_' . ak_stripe_get_mode($pdo), '');
+        if ($bpc_nc !== '') $bpc = $bpc_nc;
+    }
     if ($bpc !== '') $portal['configuration'] = $bpc;
     $resp = ak_stripe_api_call($pdo, 'POST', '/billing_portal/sessions', $portal);
     $portal_url = (string)($resp['data']['url'] ?? '');

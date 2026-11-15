@@ -55,6 +55,29 @@ $mrr = 0.00;
 foreach ($org_states as $ps) $mrr += sa_plan_state_mrr_cents($ps) / 100;
 // MRR par formule (même règle que la carte MRR), essais et formules offertes à part
 $mrr_by_plan = sa_mrr_by_plan($org_states);
+// Option « Site internet » (lot D, ak_site_mrr_summary) : ligne à part, comptée dans le MRR total
+// (lignes « active » seulement, résiliation programmée comprise, hors démos, comme l'appli :
+// api/_app-founder-plan.php) ; le nombre de clients payants (paying) ne change pas.
+if (!function_exists('ak_site_mrr_summary') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+$site_sum = ['count' => 0, 'mrr_cents' => 0, 'overdue' => 0, 'pending' => 0, 'to_prepare' => 0];
+try {
+    if (function_exists('ak_site_mrr_summary')) $site_sum = array_merge($site_sum, ak_site_mrr_summary($pdo));
+} catch (Throwable $e) {}
+$site_mrr_cents = (int) $site_sum['mrr_cents'];
+$mrr_plans = $mrr;                                   // formules seules
+$mrr += $site_mrr_cents / 100;                       // total = formules + option site
+$mrr_total_cents = (int) $mrr_by_plan['total_cents'] + $site_mrr_cents;
+// Commandes de site à traiter (Fondateur) : site payé encore en préparation, ou commande par virement
+// dont les factures ne sont pas encore émises
+$nb_sites_todo = (int) $site_sum['to_prepare'];
+try {
+    if (function_exists('ak_site_billing_ready') && ak_site_billing_ready($pdo) && isset(ak_db_columns($pdo, 'invoices')['site_subscription_id'])) {
+        $nb_sites_todo += (int) $pdo->query("SELECT COUNT(*) FROM asso_site_subscriptions s
+                JOIN organizations o ON o.id = s.org_id AND o.deleted_at IS NULL
+                WHERE s.status = 'pending_payment' AND s.payment_mode = 'manual'
+                  AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.site_subscription_id = s.id)")->fetchColumn();
+    }
+} catch (Throwable $e) {}
 
 // Impayes — même périmètre que l'appli (fd_unpaid_summary, api/_app-founder-plan.php) :
 // les factures des associations supprimées ne comptent plus
@@ -252,6 +275,14 @@ if ($ctx['is_founder'] && $nb_orgs_pending > 0) {
         't' => $nb_orgs_pending . ' validation' . ($nb_orgs_pending > 1 ? 's' : '') . ' en attente',
         'd' => 'Association' . ($nb_orgs_pending > 1 ? 's' : '') . ' créée' . ($nb_orgs_pending > 1 ? 's' : '') . ' par un Super Admin',
         'go' => 'Valider →', 'url' => '/super-admin/associations?filter=pending',
+    ];
+}
+if ($ctx['is_founder'] && $nb_sites_todo > 0) {
+    $fc_signals[] = [
+        'tone' => 'amber', 'ic' => '🌐',
+        't' => $nb_sites_todo . ' commande' . ($nb_sites_todo > 1 ? 's' : '') . ' de site à traiter',
+        'd' => 'Option Site internet · factures à émettre ou site à préparer',
+        'go' => 'Traiter →', 'url' => '/fondateur-sites?filtre=a-traiter',
     ];
 }
 if ($nb_unpaid > 0) {
@@ -467,7 +498,7 @@ foreach ($trials_ended as $e) {
       <div class="fc-kpi-top"><span class="fc-kpi-lab">MRR (HT)</span><span class="fc-kpi-ic">💶</span></div>
       <div class="fc-kpi-val num"><?= number_format($mrr, 2, ',', ' ') ?> <small>€</small></div>
       <svg class="fc-spark" viewBox="0 0 120 30" preserveAspectRatio="none"><defs><linearGradient id="fcgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F59E0B" stop-opacity=".35"/><stop offset="1" stop-color="#F59E0B" stop-opacity="0"/></linearGradient></defs><path d="M0 24 L20 22 L40 23 L60 17 L80 15 L100 9 L120 6 L120 30 L0 30 Z" fill="url(#fcgg)"/><path d="M0 24 L20 22 L40 23 L60 17 L80 15 L100 9 L120 6" fill="none" stroke="#FCD34D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="120" cy="6" r="2.6" fill="#FCD34D"/></svg>
-      <div class="fc-kpi-foot"><span class="fc-kpi-sub">Revenu mensuel récurrent · essais exclus</span></div>
+      <div class="fc-kpi-foot"><span class="fc-kpi-sub">Revenu mensuel récurrent · essais exclus<?= $site_mrr_cents > 0 ? ' · dont option site ' . number_format($site_mrr_cents / 100, 2, ',', ' ') . ' €' : '' ?></span></div>
     </div>
 
     <div class="panel fc-kpi k-green">
@@ -506,7 +537,7 @@ foreach ($trials_ended as $e) {
         <span class="fc-lg"><i style="background:#34D399"></i> Associations</span>
       </div>
       <div class="fc-chart-wrap"><canvas id="fcGrowth" width="740" height="180"></canvas></div>
-      <div style="font-size:11.5px;color:var(--fc-ink-3);margin-top:6px">MRR des mois passés : historique reconstitué aux prix actuels des formules (anciens comptes sans abonnement : à leur montant actuel).</div>
+      <div style="font-size:11.5px;color:var(--fc-ink-3);margin-top:6px">MRR des mois passés : historique reconstitué aux prix actuels des formules (anciens comptes sans abonnement : à leur montant actuel)<?= $site_mrr_cents > 0 ? ' ; option site internet comptée au mois en cours seulement' : '' ?>.</div>
     </div>
 
     <div class="panel">
@@ -534,7 +565,7 @@ foreach ($trials_ended as $e) {
     <table>
       <thead><tr><th>Formule</th><th>Clients</th><th>MRR (HT)</th><th>Part</th></tr></thead>
       <tbody>
-        <?php if (!$mrr_by_plan['rows']): ?>
+        <?php if (!$mrr_by_plan['rows'] && (int) $site_sum['count'] === 0): ?>
           <tr><td colspan="4" style="color:var(--fc-ink-3)">Aucun client payant pour l’instant.</td></tr>
         <?php endif; ?>
         <?php foreach ($mrr_by_plan['rows'] as $r): ?>
@@ -542,9 +573,17 @@ foreach ($trials_ended as $e) {
             <td><span class="fc-chip fc-chip-gray"><?= h($r['label']) ?></span></td>
             <td class="num"><?= (int) $r['count'] ?></td>
             <td class="num"><?= number_format($r['mrr_cents'] / 100, 2, ',', ' ') ?> €</td>
-            <td class="num"><?= $mrr_by_plan['total_cents'] > 0 ? number_format($r['mrr_cents'] / $mrr_by_plan['total_cents'] * 100, 1, ',', ' ') : '0' ?> %</td>
+            <td class="num"><?= $mrr_total_cents > 0 ? number_format($r['mrr_cents'] / $mrr_total_cents * 100, 1, ',', ' ') : '0' ?> %</td>
           </tr>
         <?php endforeach; ?>
+        <?php if ((int) $site_sum['count'] > 0): ?>
+          <tr>
+            <td><a href="/fondateur-sites" class="fc-chip fc-chip-gray" style="text-decoration:none">🌐 Option site internet</a></td>
+            <td class="num"><?= (int) $site_sum['count'] ?></td>
+            <td class="num"><?= number_format($site_mrr_cents / 100, 2, ',', ' ') ?> €</td>
+            <td class="num"><?= $mrr_total_cents > 0 ? number_format($site_mrr_cents / $mrr_total_cents * 100, 1, ',', ' ') : '0' ?> %</td>
+          </tr>
+        <?php endif; ?>
         <?php foreach ([$mrr_by_plan['trial'], $mrr_by_plan['devis'] ?? ['count' => 0], $mrr_by_plan['offert']] as $r): if ((int) $r['count'] === 0) continue; ?>
           <tr style="opacity:.75">
             <td><span class="fc-chip <?= $r['key'] === 'trial' ? 'fc-chip-violet' : 'fc-chip-gray' ?>"><?= h($r['label']) ?></span></td>
@@ -556,7 +595,7 @@ foreach ($trials_ended as $e) {
         <tr>
           <td><strong>Total</strong></td>
           <td class="num"><strong><?= (int) $mrr_by_plan['paying'] ?></strong></td>
-          <td class="num"><strong><?= number_format($mrr_by_plan['total_cents'] / 100, 2, ',', ' ') ?> €</strong></td>
+          <td class="num"><strong><?= number_format($mrr_total_cents / 100, 2, ',', ' ') ?> €</strong></td>
           <td class="num">100 %</td>
         </tr>
       </tbody>

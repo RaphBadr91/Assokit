@@ -55,6 +55,9 @@ if (!$rec_plan_ok) {
     if ($nb_rec === 0) akc_lock_page($pdo, $org_id, 'recurring_invoices', 'Factures récurrentes', 'recurrences');
     $rec_lock_html = function_exists('ak_render_feature_lock') ? ak_render_feature_lock($pdo, $org_id, 'recurring_invoices', 'Factures récurrentes') : '';
 }
+// Bouton de création visible mais grisé (fenêtre « Débloquez… ») quand la formule ne l'inclut pas
+$rec_new_lock = !$rec_plan_ok && function_exists('akc_lock_attrs') ? akc_lock_attrs($pdo, $org_id, 'recurring_invoices') : '';
+$rec_new_pill = $rec_new_lock !== '' && function_exists('akc_lock_pill') ? ' ' . akc_lock_pill($pdo, $org_id, 'recurring_invoices') : '';
 
 // Filtres
 $f_status = $_GET['status']    ?? '';
@@ -167,7 +170,7 @@ render_sidebar('recurrences');
       </div>
       <div class="rec-actions">
         <a class="rec-btn rec-btn-ghost" href="/mon-asso-factures-client">← Factures</a>
-        <?php if ($rec_plan_ok): ?><a class="rec-btn rec-btn-primary" href="/mon-asso-recurrence-new">+ Nouvelle récurrence</a><?php endif; ?>
+        <?php if ($rec_plan_ok): ?><a class="rec-btn rec-btn-primary" href="/mon-asso-recurrence-new">+ Nouvelle récurrence</a><?php elseif ($rec_new_lock !== ''): ?><a class="rec-btn rec-btn-primary" href="/mon-asso-recurrence-new"<?= $rec_new_lock ?>>+ Nouvelle récurrence<?= $rec_new_pill ?></a><?php endif; ?>
       </div>
     </div>
 
@@ -216,7 +219,7 @@ render_sidebar('recurrences');
           <div class="ico" style="color:#64748B;"><?= ak_icon('refresh',44,'1.5') ?></div>
           <div style="font-weight:600;font-size:16px;color:#0F172A;margin-bottom:6px;">Aucune récurrence pour le moment</div>
           <div style="margin-bottom:16px;">Créez votre première facture récurrente pour automatiser vos cotisations ou abonnements.</div>
-          <a class="rec-btn rec-btn-primary" href="/mon-asso-recurrence-new">+ Créer ma première récurrence</a>
+          <a class="rec-btn rec-btn-primary" href="/mon-asso-recurrence-new"<?= $rec_new_lock ?>>+ Créer ma première récurrence<?= $rec_new_pill ?></a>
         </div>
       <?php elseif (!empty($recurrences)): ?>
         <table class="rec">

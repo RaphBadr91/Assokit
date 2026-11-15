@@ -39,6 +39,10 @@ require_once __DIR__ . '/plan-controls.php';
 $auto_allowed = akc_has($pdo, $org_id, 'recurring_invoices');
 $auto_lock_msg = $auto_allowed ? '' : akc_gate_message($pdo, $org_id, 'recurring_invoices');
 $auto_lock_link = !$auto_allowed && ($user['role'] ?? '') === 'admin' && !(function_exists('ak_billing_hidden') && ak_billing_hidden());
+// Fonction grisée : bouton « Débloquer » qui ouvre la fenêtre de la formule (site seulement)
+$auto_unlock = !$auto_allowed && !(function_exists('ak_billing_hidden') && ak_billing_hidden()) && function_exists('akc_lock_attrs')
+             ? akc_lock_attrs($pdo, $org_id, 'recurring_invoices') : '';
+$auto_pill = $auto_unlock !== '' && function_exists('akc_lock_pill') ? akc_lock_pill($pdo, $org_id, 'recurring_invoices') : '';
 
 $inv_due   = array_filter($invoices, fn($t)=>$t['due_now']);
 $mem_due   = array_filter($members,  fn($t)=>$t['due_now']);
@@ -74,11 +78,12 @@ echo render_sidebar('relances');
 
     <!-- Automatisation -->
     <details class="rel-auto">
-      <summary><span class="rel-sum-lbl"><?= ak_icon('robot',16) ?> Automatiser les relances</span><span class="rel-auto-hint"><?= !$auto_allowed ? 'Non incluse dans votre formule' : (($prefs['auto_invoices']||$prefs['auto_memberships']) ? 'Auto activé' : 'Manuel (recommandé au démarrage)') ?></span></summary>
+      <summary><span class="rel-sum-lbl"><?= ak_icon('robot',16) ?> Automatiser les relances</span><span class="rel-auto-hint"><?= !$auto_allowed ? ($auto_pill !== '' ? $auto_pill : 'Non incluse dans votre formule') : (($prefs['auto_invoices']||$prefs['auto_memberships']) ? 'Auto activé' : 'Manuel (recommandé au démarrage)') ?></span></summary>
       <div class="rel-auto-body">
 <?php if (!$auto_allowed): ?>
         <p class="rel-note"><?= ak_icon('lock',13) ?> <?= h($auto_lock_msg) ?> La relance manuelle en un clic, ci-dessous, reste disponible.</p>
-        <?php if ($auto_lock_link): ?><div><a href="/mon-asso-plan" class="rel-btn ghost sm">Voir les formules</a></div><?php endif; ?>
+        <?php if ($auto_unlock !== ''): ?><div><button type="button" class="rel-btn ghost sm ak-lock-open"<?= $auto_unlock ?>>Débloquer</button></div>
+        <?php elseif ($auto_lock_link): ?><div><a href="/mon-asso-plan" class="rel-btn ghost sm">Voir les formules</a></div><?php endif; ?>
 <?php else: ?>
         <p class="rel-note">Une fois l’option activée, Assokit envoie automatiquement les relances dues, avec des modèles de relance prêts à l’emploi, dans la limite du stade choisi. Vous gardez la main : désactivez à tout moment.</p>
         <label class="rel-check"><input type="checkbox" id="autoInv" <?= $prefs['auto_invoices']?'checked':'' ?>> Factures : relances automatiques</label>

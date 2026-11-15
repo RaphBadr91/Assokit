@@ -77,6 +77,9 @@ if (!function_exists('ak_get_active_invoice_url')) {
             // Jamais la facture d'une première tentative de paiement (paiement refusé ou abandonné sur la
             // page de paiement) : seule une échéance d'un abonnement déjà payé est à « régulariser »
             $attempt = isset(ak_stripe_invoice_cols($pdo)['billing_reason']) ? "AND COALESCE(billing_reason, '') <> 'subscription_create'" : '';
+            // Factures de l'abonnement de l'option Site internet : régularisées depuis la page de l'option
+            // (ak_get_site_regularize_url), jamais par le bouton « Régulariser » de la formule
+            $site = ak_stripe_site_subs_sql($pdo, 'stripe_subscription_id', false);
             $st = $pdo->prepare("
                 SELECT hosted_invoice_url
                 FROM asso_invoices_stripe
@@ -84,12 +87,50 @@ if (!function_exists('ak_get_active_invoice_url')) {
                   AND status = 'open'
                   AND hosted_invoice_url IS NOT NULL
                   $attempt
+                  $site
                 ORDER BY created_at DESC
                 LIMIT 1
             ");
             $st->execute([':id' => $org_id]);
             $url = $st->fetchColumn();
             return $url ?: null;
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists('ak_stripe_site_subs_sql')) {
+    /**
+     * Condition SQL sur une colonne d'identifiant d'abonnement Stripe : « n'est PAS un abonnement de l'option
+     * Site internet » ($is_site = false) ou « en est un » (true). Table du site absente : aucun filtre (false)
+     * ou condition toujours fausse (true).
+     */
+    function ak_stripe_site_subs_sql(PDO $pdo, string $col, bool $is_site): string {
+        if (!function_exists('ak_db_columns') && is_file(__DIR__ . '/trial-helpers.php')) require_once __DIR__ . '/trial-helpers.php';
+        $ready = function_exists('ak_db_columns') && ak_db_columns($pdo, 'asso_site_subscriptions');
+        if (!$ready) return $is_site ? 'AND 1 = 0' : '';
+        $in = "$col IN (SELECT x.stripe_subscription_id FROM asso_site_subscriptions x WHERE COALESCE(x.stripe_subscription_id, '') <> '')";
+        return $is_site ? "AND $in" : "AND ($col IS NULL OR NOT $in)";
+    }
+}
+
+if (!function_exists('ak_get_site_regularize_url')) {
+    /**
+     * Lien « Régulariser » de l'option Site internet : facture Stripe ouverte (échéance impayée) de
+     * l'abonnement du site, null sinon (jamais dans l'appli, jamais la facture d'une première tentative).
+     */
+    function ak_get_site_regularize_url(PDO $pdo, int $org_id): ?string {
+        if (function_exists('ak_billing_hidden') && ak_billing_hidden()) return null;
+        try {
+            $attempt = isset(ak_stripe_invoice_cols($pdo)['billing_reason']) ? "AND COALESCE(billing_reason, '') <> 'subscription_create'" : '';
+            $site = ak_stripe_site_subs_sql($pdo, 'stripe_subscription_id', true);
+            $st = $pdo->prepare("SELECT hosted_invoice_url FROM asso_invoices_stripe
+                                 WHERE org_id = :id AND status = 'open' AND hosted_invoice_url IS NOT NULL $attempt $site
+                                 ORDER BY created_at DESC LIMIT 1");
+            $st->execute([':id' => $org_id]);
+            $url = (string)$st->fetchColumn();
+            return preg_match('#^https://#i', $url) ? $url : null;
         } catch (Throwable $e) {
             return null;
         }
@@ -167,11 +208,18 @@ if (!function_exists('ak_get_org_invoices_stripe')) {
             // PDF Stripe porte « Payer en ligne », et un paiement ne réactiverait pas l'abonnement arrêté.
             $live = $pdo->prepare("SELECT 1 FROM asso_subscriptions WHERE stripe_subscription_id = ? AND status IN ('active', 'overdue')"
                 . (isset(ak_db_columns($pdo, 'asso_subscriptions')['payment_mode']) ? " AND COALESCE(payment_mode, 'stripe') = 'stripe'" : '') . " LIMIT 1");
+            // Abonnement de l'option Site internet encore en vigueur (actif ou en retard) : sa facture ouverte reste due
+            $site_live = ak_db_columns($pdo, 'asso_site_subscriptions')
+                ? $pdo->prepare("SELECT 1 FROM asso_site_subscriptions WHERE stripe_subscription_id = ? AND status IN ('active', 'overdue') LIMIT 1") : null;
             foreach ($rows as &$r) {
                 $sid = trim((string)($r['stripe_subscription_id'] ?? ''));
                 if ($sid === '' || !in_array((string)($r['status'] ?? ''), ['open', 'uncollectible'], true)) continue;
                 $live->execute([$sid]);
                 if ($live->fetchColumn()) continue;
+                if ($site_live) {
+                    $site_live->execute([$sid]);
+                    if ($site_live->fetchColumn()) continue;
+                }
                 $r['status'] = 'void';
                 $r['invoice_pdf_url'] = null;
                 $r['hosted_invoice_url'] = null;
@@ -240,6 +288,27 @@ if (!function_exists('ak_stripe_price_problem')) {
         if (empty($p['active'])) return 'Ce prix est archivé dans Stripe.';
         if (strtolower((string)($p['currency'] ?? '')) !== 'eur') return 'Ce prix n’est pas en euros.';
         if (($p['recurring']['interval'] ?? '') !== 'month' || (int)($p['recurring']['interval_count'] ?? 1) !== 1) return 'Ce prix n’est pas mensuel.';
+        if ((int)($p['unit_amount'] ?? -1) !== $amount_cents) {
+            return 'Montant différent : ' . ak_format_price_cents((int)($p['unit_amount'] ?? 0)) . ' chez Stripe, ' . ak_format_price_cents($amount_cents) . ' HT dans Assokit.';
+        }
+        if (($p['tax_behavior'] ?? '') === 'inclusive') return 'Ce prix est TTC (« taxes incluses ») : il doit être hors taxes.';
+        return null;
+    }
+}
+
+if (!function_exists('ak_stripe_price_problem_one_time')) {
+    /**
+     * Variante « prix unique » d'ak_stripe_price_problem (frais de création de l'option Site internet) : actif,
+     * en euros, type one_time, hors taxes, de $amount_cents HT. Message du problème, ou null si tout va bien.
+     * Utilisée par stripe-create-site-payment.php et fondateur-stripe-config.php (saisie manuelle, lot E).
+     */
+    function ak_stripe_price_problem_one_time(PDO $pdo, string $price_id, int $amount_cents): ?string {
+        $r = ak_stripe_api_call($pdo, 'GET', '/prices/' . rawurlencode($price_id));
+        if (empty($r['ok'])) return 'Stripe ne trouve pas ce prix avec les clés en place (' . ($r['error'] ?? '?') . ') : vérifiez le mode test / réel.';
+        $p = $r['data'];
+        if (empty($p['active'])) return 'Ce prix est archivé dans Stripe.';
+        if (strtolower((string)($p['currency'] ?? '')) !== 'eur') return 'Ce prix n’est pas en euros.';
+        if (($p['type'] ?? '') !== 'one_time' || !empty($p['recurring'])) return 'Ce prix n’est pas un paiement unique (il est récurrent).';
         if ((int)($p['unit_amount'] ?? -1) !== $amount_cents) {
             return 'Montant différent : ' . ak_format_price_cents((int)($p['unit_amount'] ?? 0)) . ' chez Stripe, ' . ak_format_price_cents($amount_cents) . ' HT dans Assokit.';
         }

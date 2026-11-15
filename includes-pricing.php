@@ -66,6 +66,15 @@ if (!defined('AK_PRICE_MASK')) define('AK_PRICE_MASK', "****,**\u{00A0}€\u{00A
 /** Note de franchise de TVA : seulement quand le taux de la plateforme vaut 0 (ak_vat_note). */
 if (!defined('AK_VAT_293B_NOTE')) define('AK_VAT_293B_NOTE', 'TVA non applicable (art. 293 B du CGI) : le prix HT est le prix payé.');
 
+// Option « Site internet Assokit » (novembre 2026) : prix HT lus en base (table asso_options, ligne
+// AK_SITE_OPTION_SLUG, modifiables dans Pilotage › Plans tarifaires), figés sur chaque commande. Les
+// constantes ci-dessous ne sont qu'un repli d'affichage : sans la table, l'option n'est jamais vendue.
+if (!defined('AK_SITE_OPTION_SLUG')) define('AK_SITE_OPTION_SLUG', 'site-internet');
+if (!defined('AK_SITE_SETUP_HT_CENTS')) define('AK_SITE_SETUP_HT_CENTS', 6000);     // frais de création, une fois
+if (!defined('AK_SITE_MONTHLY_HT_CENTS')) define('AK_SITE_MONTHLY_HT_CENTS', 1500); // hébergement et gestion, par mois
+if (!defined('AK_SITE_MIN_MONTHS')) define('AK_SITE_MIN_MONTHS', 12);               // durée minimale d'engagement
+if (!defined('AK_SITE_TERMS_VERSION')) define('AK_SITE_TERMS_VERSION', '2026-11-12'); // version de l'article 4 bis des CGU
+
 if (!function_exists('ak_grid_reference')) {
     /**
      * Valeurs de référence de la grille (spécification du 09/11/2026, limites de membres revues
@@ -145,6 +154,38 @@ if (!function_exists('ak_manual_invoice_vat_rate')) {
 
 if (!defined('AK_OFFER_CACHE_FILE')) define('AK_OFFER_CACHE_FILE', __DIR__ . '/uploads/offer-price.json');
 
+if (!function_exists('ak_site_option_reference')) {
+    /** Valeurs de repli de l'option Site internet (constantes), jamais vendable : ['setup','monthly','min_months','sellable']. */
+    function ak_site_option_reference(): array {
+        return ['setup' => (int)AK_SITE_SETUP_HT_CENTS, 'monthly' => (int)AK_SITE_MONTHLY_HT_CENTS,
+                'min_months' => (int)AK_SITE_MIN_MONTHS, 'sellable' => false];
+    }
+}
+
+if (!function_exists('ak_site_option_db')) {
+    /**
+     * Ligne de l'option Site internet dans asso_options : ['setup','monthly','min_months','sellable'].
+     * null si la table n'existe pas (migration 2026-11-12 pas encore passée) ou si la base ne répond pas.
+     * Table présente mais ligne absente ou incomplète : valeurs de repli, non vendable.
+     */
+    function ak_site_option_db(PDO $pdo): ?array {
+        try {
+            $st = $pdo->prepare("SELECT setup_cents, monthly_cents, commitment_months, is_sellable FROM asso_options WHERE slug = ? LIMIT 1");
+            if (!$st || !$st->execute([AK_SITE_OPTION_SLUG])) return null;
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return null;
+        }
+        if (!$r) return ak_site_option_reference();
+        $setup = (int)$r['setup_cents'];
+        $monthly = (int)$r['monthly_cents'];
+        $months = (int)$r['commitment_months'];
+        // Un montant mensuel nul ou une durée nulle ne se vendent pas (saisie incomplète) : repli, non vendable
+        if ($setup < 0 || $monthly <= 0 || $months <= 0) return ak_site_option_reference();
+        return ['setup' => $setup, 'monthly' => $monthly, 'min_months' => $months, 'sellable' => (int)$r['is_sellable'] === 1];
+    }
+}
+
 if (!function_exists('ak_pricing_state')) {
     /**
      * État tarifaire public : ['vat_rate' => ?float, 'plans' => [slug => [price, adherents, managers,
@@ -176,13 +217,22 @@ if (!function_exists('ak_pricing_state')) {
                     }
                 }
                 $from = (int)($saved['from_cents'] ?? 0);
+                // Option Site internet (clé « site », ajoutée en novembre 2026 ; absente d'un relevé plus ancien : null)
+                $site = null;
+                if (isset($saved['site']) && is_array($saved['site']) && (int)($saved['site']['monthly'] ?? 0) > 0) {
+                    $site = [
+                        'setup' => max(0, (int)($saved['site']['setup'] ?? 0)), 'monthly' => (int)$saved['site']['monthly'],
+                        'min_months' => max(1, (int)($saved['site']['min_months'] ?? AK_SITE_MIN_MONTHS)),
+                        'sellable' => !empty($saved['site']['sellable']),
+                    ];
+                }
                 return $cache[$key] = [
                     'vat_rate' => (float)$saved['vat_rate'], 'plans' => $plans,
                     'from_cents' => $from > 0 ? $from : min(array_column($plans, 'price')),
-                    'stripe' => !empty($saved['stripe']), 'source' => 'cache',
+                    'stripe' => !empty($saved['stripe']), 'site' => $site, 'source' => 'cache',
                 ];
             }
-            return $cache[$key] = ['vat_rate' => null, 'plans' => $ref, 'from_cents' => $ref_from, 'stripe' => false, 'source' => 'ref'];
+            return $cache[$key] = ['vat_rate' => null, 'plans' => $ref, 'from_cents' => $ref_from, 'stripe' => false, 'site' => null, 'source' => 'ref'];
         }
 
         $plans = $ref;
@@ -217,11 +267,16 @@ if (!function_exists('ak_pricing_state')) {
             $stripe = function_exists('ak_stripe_is_configured') && ak_stripe_is_configured($pdo);
         } catch (Throwable $e) {}
         $vat = ak_vat_rate_for_display($pdo);
-        $state = ['vat_rate' => $vat, 'plans' => $plans, 'from_cents' => $from, 'stripe' => $stripe, 'source' => 'db'];
+        // Option Site internet : null si la table asso_options n'existe pas encore
+        $site = ak_site_option_db($pdo);
+        $state = ['vat_rate' => $vat, 'plans' => $plans, 'from_cents' => $from, 'stripe' => $stripe, 'site' => $site, 'source' => 'db'];
         if ($vat !== null) {
+            // Clé « site » : relue par ak_site_option_price(null) (accueil, pages sans base) ; un ancien
+            // lecteur l'ignore. Table absente : valeurs de repli, non vendable.
             $json = json_encode([
                 'ht_cents' => $plans['assokit']['price'], 'vat_rate' => $vat, 'plans' => $plans,
                 'from_cents' => $from, 'stripe' => $stripe, 'grid' => AK_GRID_VERSION,
+                'site' => $site ?? ak_site_option_reference(),
             ]);
             if (@file_get_contents(AK_OFFER_CACHE_FILE) !== $json && is_dir(dirname(AK_OFFER_CACHE_FILE))) {
                 @file_put_contents(AK_OFFER_CACHE_FILE, $json, LOCK_EX);
@@ -261,6 +316,51 @@ if (!function_exists('ak_vat_note')) {
         if ($st['vat_rate'] === null) return 'Prix HT.';
         $p = ak_price_split(100, $st['vat_rate']);
         return $p['has_vat'] ? 'Prix HT, TVA de ' . $p['rate_label'] . ' en sus.' : AK_VAT_293B_NOTE;
+    }
+}
+
+if (!function_exists('ak_site_option_price')) {
+    /**
+     * Prix de l'option « Site internet Assokit » (HT, centimes), le même partout (tarifs, CGU, accueil,
+     * commande, cockpit, Stripe) :
+     * ['setup_cents', 'monthly_cents', 'min_months', 'sellable',
+     *  'setup' => ak_price_split (création), 'monthly' => ak_price_split (mensualité),
+     *  'setup_label' => « 60,00 € HT », 'monthly_label' => « 15,00 € HT/mois »,
+     *  'label' => « 60,00 € HT de création, puis 15,00 € HT/mois »,
+     *  'commitment' => « engagement minimum de 12 mois, puis mensuel, résiliable »,
+     *  'source' => 'db' | 'cache' | 'ref'].
+     * Avec la base : table asso_options (ligne site-internet, is_sellable) ; table absente : constantes,
+     * sellable = false. Sans base ($pdo null et pas de $GLOBALS['pdo'], ex. l'accueil) : clé « site » du
+     * relevé AK_OFFER_CACHE_FILE (écrite par ak_pricing_state), sinon constantes, sellable = false.
+     * Le TTC n'est donné que si le taux de TVA est connu (ak_price_split).
+     */
+    function ak_site_option_price(?PDO $pdo = null): array {
+        if (!$pdo && isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) $pdo = $GLOBALS['pdo'];
+        if ($pdo) {
+            $row = ak_site_option_db($pdo);
+            $source = $row === null ? 'ref' : 'db';
+            $vat = ak_vat_rate_for_display($pdo);
+        } else {
+            $st = ak_pricing_state(null);
+            $row = $st['site'] ?? null;
+            $source = $row === null ? 'ref' : 'cache';
+            $vat = $st['vat_rate'];
+        }
+        if ($row === null) $row = ak_site_option_reference();
+        $setup = ak_price_split((int)$row['setup'], $vat);
+        $monthly = ak_price_split((int)$row['monthly'], $vat);
+        $months = max(1, (int)$row['min_months']);
+        $setup_label = $setup['ht'] . "\u{00A0}HT";
+        $monthly_label = $monthly['per_month'];
+        return [
+            'setup_cents' => (int)$row['setup'], 'monthly_cents' => (int)$row['monthly'],
+            'min_months' => $months, 'sellable' => !empty($row['sellable']),
+            'setup' => $setup, 'monthly' => $monthly,
+            'setup_label' => $setup_label, 'monthly_label' => $monthly_label,
+            'label' => $setup_label . ' de création, puis ' . $monthly_label,
+            'commitment' => 'engagement minimum de ' . $months . ' mois, puis mensuel, résiliable',
+            'source' => $source,
+        ];
     }
 }
 

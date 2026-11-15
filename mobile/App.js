@@ -1011,7 +1011,7 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
  * D'où cette ligne discrète en bas des réglages. UI_REV est incrémenté à
  * la main quand l'interface change de façon visible.
  */
-const UI_REV = '2026-10-30-paiements-en-ligne';
+const UI_REV = '2026-11-12-grille-verrous';
 
 function BuildStamp() {
   // updateId absent, ou lancement embarqué : c'est le bundle du binaire qui
@@ -1592,7 +1592,7 @@ function NativePeople({ mode, data, loading, onRefresh, onOpen, onNew, onBack })
 /* ================================================================== */
 /*  FACTURES (liste native)                                            */
 /* ================================================================== */
-function NativeInvoices({ data, loading, onRefresh, onOpen, onNew, onBack, aiText, aiLoading, onAnalyze, onMore, moreLoading, aiOff }) {
+function NativeInvoices({ data, loading, onRefresh, onOpen, onNew, onBack, aiText, aiLoading, onAnalyze, onMore, moreLoading, aiOff, aiLocked }) {
   if (data && data.allowed === false) return <GatedScreen title="Factures" message={data.message} onBack={onBack} />;
   const list = data ? (data.invoices || []) : null;
   // Totaux calculés par le serveur sur TOUTES les factures (data.totals) ; la somme de la
@@ -1644,10 +1644,11 @@ function NativeInvoices({ data, loading, onRefresh, onOpen, onNew, onBack, aiTex
           <View style={styles.aiCard}>
             <View style={styles.aiHead}><Ionicons name="sparkles" size={15} color="#7C3AED" /><Text style={styles.aiTitle}>Analyse IA</Text></View>
             {aiText ? <Text style={styles.aiTxt}>{aiText}</Text> : <Text style={styles.aiMuted}>Un conseil de trésorerie personnalisé sur vos factures.</Text>}
-            {/* aiOff : l'utilisateur a refusé l'envoi à Anthropic (Plus › Paramètres › Fonctions IA) */}
-            <TouchableOpacity accessibilityRole="button" accessibilityHint={aiOff ? 'Fonctions IA désactivées' : undefined} style={[styles.aiBtn, aiLoading ? { opacity: 0.6 } : null, aiOff ? { opacity: 0.45 } : null]} activeOpacity={0.85} onPress={aiLoading ? undefined : onAnalyze}>
-              {aiLoading ? <ActivityIndicator size="small" color="#7C3AED" /> : <Ionicons name="sparkles" size={15} color="#7C3AED" />}
-              <Text style={styles.aiBtnTxt}>{aiLoading ? 'Analyse…' : (aiOff ? 'IA désactivée' : (aiText ? 'Actualiser l\'analyse' : 'Analyser via IA'))}</Text>
+            {/* aiOff : l'utilisateur a refusé l'envoi à Anthropic (Plus › Paramètres › Fonctions IA)
+                aiLocked : assistant IA non inclus dans la formule (kpi.plan_locked) : grisé, message neutre, sans demande d'accord IA */}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={aiLocked ? 'Non incluse dans votre formule' : undefined} accessibilityHint={!aiLocked && aiOff ? 'Fonctions IA désactivées' : undefined} style={[styles.aiBtn, aiLoading ? { opacity: 0.6 } : null, (aiLocked || aiOff) ? { opacity: 0.45 } : null]} activeOpacity={0.85} onPress={aiLocked ? () => planLockedAlert('Analyse IA') : (aiLoading ? undefined : onAnalyze)}>
+              {aiLocked ? <Ionicons name="lock-closed-outline" size={15} color="#7C3AED" /> : aiLoading ? <ActivityIndicator size="small" color="#7C3AED" /> : <Ionicons name="sparkles" size={15} color="#7C3AED" />}
+              <Text style={styles.aiBtnTxt}>{aiLocked ? 'Analyser via IA' : aiLoading ? 'Analyse…' : (aiOff ? 'IA désactivée' : (aiText ? 'Actualiser l\'analyse' : 'Analyser via IA'))}</Text>
             </TouchableOpacity>
           </View>
 
@@ -3379,7 +3380,7 @@ function ProjectForm({ onBack, onSubmit, submitting, error, folders, members, ca
 const EXPENSE_CATS = ['Matériel', 'Fournitures', 'Alimentation', 'Transport', 'Location', 'Télécom', 'Prestations externes', 'Frais administratifs', 'Autre'];
 
 // teamOnly : des projets ont été retirés de la liste (can_add_expense false : hors de leur équipe)
-function ExpenseForm({ onBack, onSubmit, submitting, error, projects, preProject, scanData, scanning, onScan, teamOnly, aiOff }) {
+function ExpenseForm({ onBack, onSubmit, submitting, error, projects, preProject, scanData, scanning, onScan, teamOnly, aiOff, aiLocked }) {
   const [projectId, setProjectId] = useState(preProject || 0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [supplier, setSupplier] = useState('');
@@ -3422,13 +3423,15 @@ function ExpenseForm({ onBack, onSubmit, submitting, error, projects, preProject
         <Ionicons name="chevron-down" size={18} color={MUTE} />
       </TouchableOpacity>
 
-      <TouchableOpacity accessibilityRole="button" style={[styles.scanBtn, (!projectId || scanning || aiOff) ? { opacity: 0.5 } : null]} activeOpacity={0.85}
-        onPress={() => { if (projectId && !scanning) onScan(projectId); }}>
-        {scanning ? <ActivityIndicator color={BRAND} /> : <Ionicons name="camera" size={20} color={BRAND} />}
+      {/* aiLocked : lecture automatique non incluse dans la formule : grisée, message neutre, la saisie manuelle reste */}
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={aiLocked ? 'Non incluse dans votre formule' : undefined} style={[styles.scanBtn, aiLocked ? { opacity: 0.45 } : ((!projectId || scanning || aiOff) ? { opacity: 0.5 } : null)]} activeOpacity={0.85}
+        onPress={() => { if (aiLocked) { planLockedAlert('Lecture automatique de facture'); return; } if (projectId && !scanning) onScan(projectId); }}>
+        {aiLocked ? <Ionicons name="lock-closed-outline" size={20} color={BRAND} /> : scanning ? <ActivityIndicator color={BRAND} /> : <Ionicons name="camera" size={20} color={BRAND} />}
         <Text style={styles.scanBtnTxt}>{scanning ? 'Analyse en cours…' : (scanned ? 'Rescanner une photo' : 'Scanner la facture (IA)')}</Text>
       </TouchableOpacity>
-      {!projectId && <Text style={styles.fHint}>Choisissez d'abord un projet pour scanner.</Text>}
-      {aiOff && <Text style={styles.fHint}>Fonctions IA désactivées : saisissez la facture ci-dessous, ou activez-les dans Plus › Paramètres.</Text>}
+      {aiLocked ? <Text style={styles.fHint}>Lecture automatique non incluse dans votre formule : saisissez la facture ci-dessous.</Text> : null}
+      {!aiLocked && !projectId && <Text style={styles.fHint}>Choisissez d'abord un projet pour scanner.</Text>}
+      {!aiLocked && aiOff && <Text style={styles.fHint}>Fonctions IA désactivées : saisissez la facture ci-dessous, ou activez-les dans Plus › Paramètres.</Text>}
       {scanned && <Text style={[styles.fHint, { color: BRAND }]}>✓ Champs pré-remplis par l'IA — vérifiez puis validez.</Text>}
 
       <View style={{ height: 8 }} />
@@ -6574,7 +6577,7 @@ function NativeQuotes({ data, loading, onRefresh, onOpen, onNew, onBack }) {
   );
 }
 
-function NativeStats({ data, loading, onRefresh, onBack, cockpit, cockpitLoading, onCockpit, aiOff }) {
+function NativeStats({ data, loading, onRefresh, onBack, cockpit, cockpitLoading, onCockpit, aiOff, aiLocked }) {
   if (!data) return <DetailLoading title="Cockpit" onBack={onBack} />;
   if (data.allowed === false) {
     return (
@@ -6626,9 +6629,10 @@ function NativeStats({ data, loading, onRefresh, onBack, cockpit, cockpitLoading
           ) : (
             <Text style={styles.cockpitEmpty}>Une analyse complète de votre santé financière et vos actions prioritaires, par l'IA.</Text>
           )}
-          <TouchableOpacity accessibilityRole="button" accessibilityHint={aiOff ? 'Fonctions IA désactivées' : undefined} style={[styles.cockpitBtn, cockpitLoading ? { opacity: 0.7 } : null, aiOff ? { opacity: 0.45 } : null]} activeOpacity={0.85} onPress={cockpitLoading ? undefined : onCockpit}>
-            {cockpitLoading ? <ActivityIndicator size="small" color="#4F46E5" /> : <Ionicons name="sparkles" size={16} color="#4F46E5" />}
-            <Text style={styles.cockpitBtnTxt}>{cockpitLoading ? 'Analyse en cours…' : (aiOff ? 'IA désactivée' : (cockpit ? 'Actualiser' : 'Générer mon cockpit IA'))}</Text>
+          {/* aiLocked : assistant IA non inclus dans la formule : grisé, message neutre, sans demande d'accord IA */}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={aiLocked ? 'Non incluse dans votre formule' : undefined} accessibilityHint={!aiLocked && aiOff ? 'Fonctions IA désactivées' : undefined} style={[styles.cockpitBtn, cockpitLoading ? { opacity: 0.7 } : null, (aiLocked || aiOff) ? { opacity: 0.45 } : null]} activeOpacity={0.85} onPress={aiLocked ? () => planLockedAlert('Cockpit IA') : (cockpitLoading ? undefined : onCockpit)}>
+            {aiLocked ? <Ionicons name="lock-closed-outline" size={16} color="#4F46E5" /> : cockpitLoading ? <ActivityIndicator size="small" color="#4F46E5" /> : <Ionicons name="sparkles" size={16} color="#4F46E5" />}
+            <Text style={styles.cockpitBtnTxt}>{aiLocked ? 'Générer mon cockpit IA' : cockpitLoading ? 'Analyse en cours…' : (aiOff ? 'IA désactivée' : (cockpit ? 'Actualiser' : 'Générer mon cockpit IA'))}</Text>
           </TouchableOpacity>
         </LinearGradient>
 
@@ -8652,6 +8656,9 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
     askAiConsent(what, run);
   }, [askAiConsent, openMenuScreen]);
   const aiOff = aiConsent === false;
+  // Assistant IA non inclus dans la formule (api/app-dashboard.php › plan_locked, [] sans la grille ou avec un
+  // ancien serveur) : boutons IA grisés, appui → message neutre, sans demande d'accord IA (aucun nom de formule)
+  const aiLocked = !!(kpi && Array.isArray(kpi.plan_locked) && kpi.plan_locked.indexOf('feature_ai_assistant') !== -1);
 
   const onMoreNav = useCallback((nav) => {
     if (!nav) return;
@@ -9798,7 +9805,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
           <View style={styles.homeOverlay}>
             <NativeInvoices data={invoices} loading={invLoading} onRefresh={fetchInvoices} onOpen={openInvoice} onNew={canBill ? () => openForm('invoice') : undefined}
               onBack={TABS.some((t) => t.key === 'factures') ? undefined : backToHub}
-              aiText={invAI} aiLoading={invAILoading} onAnalyze={() => withAi('analyser vos factures', onAnalyzeInvoices)} aiOff={aiOff}
+              aiText={invAI} aiLoading={invAILoading} onAnalyze={() => withAi('analyser vos factures', onAnalyzeInvoices)} aiOff={aiOff} aiLocked={aiLocked}
               onMore={fetchInvoicesMore} moreLoading={invMoreLoading} />
           </View>
         )}
@@ -9834,7 +9841,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               <ExpenseForm onBack={closeForm} onSubmit={(d) => submitForm('expense', d)} submitting={submitting} error={formErr}
                 projects={((projects && projects.projects) || []).filter((pr) => pr.can_add_expense !== false)}
                 teamOnly={((projects && projects.projects) || []).some((pr) => pr.can_add_expense === false)} preProject={expenseProject}
-                scanData={scanData} scanning={scanning} onScan={(pid) => withAi('lire la facture photographiée', () => pickAndScan(pid))} aiOff={aiOff} />
+                scanData={scanData} scanning={scanning} onScan={(pid) => withAi('lire la facture photographiée', () => pickAndScan(pid))} aiOff={aiOff} aiLocked={aiLocked} />
             )}
             {form.type === 'campaign' && (
               <CampaignForm onBack={closeForm} onSubmit={(d) => submitForm('campaign', d)} submitting={submitting} error={formErr} />
@@ -9864,7 +9871,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               <NativeQuotes data={quotes} loading={quotesLoading} onRefresh={fetchQuotes} onOpen={(id) => pushDetail('quote', id)} onNew={canBillQuotes ? () => openForm('quote') : undefined} onBack={menuBack} />
             ) : menuScreen === 'stats' ? (
               <NativeStats data={stats} loading={statsLoading} onRefresh={fetchStats} onBack={menuBack}
-                cockpit={statsCockpit} cockpitLoading={statsCockpitLoading} onCockpit={() => withAi('analyser vos chiffres', onCockpit)} aiOff={aiOff} />
+                cockpit={statsCockpit} cockpitLoading={statsCockpitLoading} onCockpit={() => withAi('analyser vos chiffres', onCockpit)} aiOff={aiOff} aiLocked={aiLocked} />
             ) : menuScreen === 'members' ? (
               <NativePeople mode="members" data={people} loading={peopleLoading} onRefresh={() => fetchPeople(false)}
                 onOpen={(id) => pushDetail('member', id)} onNew={canAddMember ? () => openForm('member') : undefined} onBack={menuBack} />

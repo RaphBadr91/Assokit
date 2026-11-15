@@ -11,7 +11,8 @@
  *   ak_software_jsonld() (includes-pricing.php), la même sur /tarifs. ak_offer_jsonld() n'est
  *   donc appelée nulle part.
  * - ak_landing_faq_jsonld() : FAQPage construite à partir des questions AFFICHÉES sur la page.
- * - ak_landing_pricing() : la grille réelle (essai gratuit 14 jours sur Pro, puis « dès 19,99 € HT/mois »).
+ * - ak_landing_pricing() : la grille réelle (essai gratuit 14 jours sur Pro, puis « dès 19,99 € HT/mois »),
+ *   et une ligne sur l'option Site internet quand elle est proposée à la vente (ak_site_option_price).
  * - ak_landing_siblings() : liens entre les pages commerciales, une page = un besoin.
  * Requiert includes-public.php et includes-pricing.php (déjà chargés par les pages).
  * --------------------------------------------------------------
@@ -44,6 +45,8 @@ if (!function_exists('ak_landing_pricing')) {
         $plans = ['ak-essentiel' => 'Essentiel', 'assokit' => 'Pro', 'ak-equipe' => 'Équipe'];
         $list = [];
         foreach ($plans as $slug => $name) $list[] = $name . ' ' . ak_plan_price($slug)['per_month'];
+        // Option Site internet : seulement si elle est proposée à la vente (prix du dernier relevé ou de la base)
+        $site = function_exists('ak_site_option_price') ? ak_site_option_price() : ['sellable' => false];
         ?>
 <section class="pub-section">
   <div class="pub-container">
@@ -60,6 +63,9 @@ if (!function_exists('ak_landing_pricing')) {
         <p><?= pub_h(implode(' · ', $list)) ?>. Sur-mesure sur devis pour les grandes fédérations, les têtes de réseau et les collectivités territoriales. Résiliable à tout moment. <?= pub_h(ak_vat_note()) ?></p>
       </div>
     </div>
+    <?php if (!empty($site['sellable'])): ?>
+    <p class="reveal ak-upsell" style="max-width:760px;margin:18px auto 0;text-align:center;font-size:14.5px;line-height:1.6;">En option, avec toute formule payante&nbsp;: votre site internet, préparé et mis en ligne par nos soins, puis modifiable par vous, <?= pub_h($site['setup_label']) ?> de création, puis <?= pub_h($site['monthly_label']) ?> (<?= pub_h($site['commitment']) ?>). <a href="/tarifs#option-site-internet">En savoir plus</a></p>
+    <?php endif; ?>
     <div class="pub-text-center reveal" style="margin-top:24px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
       <a href="/signup" class="lp-btn lp-btn-primary">Commencer l'essai gratuit</a>
       <a href="/tarifs" class="lp-btn lp-btn-glass">Comparer les formules</a>

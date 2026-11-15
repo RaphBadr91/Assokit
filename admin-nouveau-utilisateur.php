@@ -41,6 +41,11 @@ if (function_exists('ak_can_add_manager')) {
 }
 // Application mobile, compte d'examen : aucun lien vers les formules (Apple 3.1.1)
 $billing_hidden = function_exists('ak_billing_hidden') && ak_billing_hidden();
+// Liens vers les formules : administrateur seulement, sur le site seulement
+$plan_cta_ok = !$billing_hidden && ($current['role'] ?? '') === 'admin';
+// Plafond atteint : formule supérieure (grille en service), « Passer à <Formule> »
+$users_up = ($plan_cta_ok && $plan_limit_reached && function_exists('akc_upsell_limit')) ? akc_upsell_limit($pdo, $org_id, 'limit_users') : [];
+$managers_up = ($plan_cta_ok && $manager_block !== null && function_exists('akc_upsell_limit')) ? akc_upsell_limit($pdo, $org_id, 'limit_managers') : [];
 
 // Récupérer les erreurs/données pré-remplies depuis session
 $errors = $_SESSION['form_errors'] ?? [];
@@ -96,9 +101,9 @@ render_sidebar('admin');
           (<?= (int)($plan_limit_info['current'] ?? 0) ?> utilisateurs actifs).
           <?php if (!$billing_hidden): ?><br>Pour ajouter de nouveaux utilisateurs, changez de formule.<?php endif; ?>
         </p>
-        <?php if (!$billing_hidden): ?>
+        <?php if ($plan_cta_ok): ?>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <a href="/mon-asso-plan" class="btn btn-primary" style="background:#DC2626; color:white;">Voir les formules</a>
+          <a href="<?= h(!empty($users_up['can_upgrade']) ? $users_up['cta_url'] : '/mon-asso-plan') ?>" class="btn btn-primary" style="background:#DC2626; color:white;"><?= !empty($users_up['can_upgrade']) ? 'Passer à ' . h($users_up['label']) . ($users_up['price_label'] !== '' ? ' (' . h($users_up['price_label']) . ')' : '') : 'Voir les formules' ?></a>
           <a href="/contact?subject=demo&plan=assokit" class="btn btn-ghost">📞 Demander une démo</a>
         </div>
         <?php endif; ?>
@@ -199,7 +204,7 @@ render_sidebar('admin');
           <?php endforeach; ?>
         </div>
         <?php if ($manager_block !== null): ?>
-          <div class="form-hint" style="margin-top:8px;">🔒 <?= h($manager_block) ?></div>
+          <div class="form-hint" style="margin-top:8px;">🔒 <?= h($manager_block) ?><?php if (!empty($managers_up['can_upgrade'])): ?> <a href="<?= h($managers_up['cta_url']) ?>" style="font-weight:600;">Passer à <?= h($managers_up['label']) ?> →</a><?php endif; ?></div>
         <?php endif; ?>
       </div>
 

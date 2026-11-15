@@ -34,7 +34,7 @@ if (empty($csrfExpected) || !hash_equals($csrfExpected, $csrfProvided)) {
 }
 
 $job = strtolower(trim($_POST['job'] ?? ''));
-$validJobs = ['impayes', 'essai', 'renouvellements', 'all'];
+$validJobs = ['impayes', 'essai', 'renouvellements', 'sites', 'all'];
 if (!in_array($job, $validJobs, true)) {
     header('Location: /admin-cron');
     exit;

@@ -309,8 +309,12 @@ try {
     // Abonnements déjà connus de Stripe pour ce client (avant les annulations ci-dessous) : ils entrent dans la
     // clé d'idempotence de l'étape 3, qui change dès que cette liste change (une ancienne clé rendrait sinon
     // l'abonnement annulé entre-temps, et son paiement, inutilisables)
-    $seen = implode(',', array_map(fn($s) => ($s['id'] ?? '') . ':' . ($s['status'] ?? ''), $existing['data']['data'] ?? []));
+    $seen = implode(',', array_map(fn($s) => ($s['id'] ?? '') . ':' . ($s['status'] ?? ''),
+        array_filter($existing['data']['data'] ?? [], fn($s) => !(function_exists('ak_stripe_is_site_sub') && ak_stripe_is_site_sub($pdo, $s)))));
     foreach (($existing['data']['data'] ?? []) as $es) {
+        // Abonnement de l'option Site internet (même client, abonnement distinct) : il ne compte pas ici. Jamais
+        // de 409 ni de suppression à cause du site (stripe-create-site-payment.php gère ses propres tentatives).
+        if (function_exists('ak_stripe_is_site_sub') && ak_stripe_is_site_sub($pdo, $es)) continue;
         $es_status = (string)($es['status'] ?? '');
         $es_pi = $es['latest_invoice']['payment_intent'] ?? null;
         $es_pi_status = is_array($es_pi) ? (string)($es_pi['status'] ?? '') : '';

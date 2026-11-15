@@ -43,7 +43,8 @@ const DASHBOARD = {
   can_view_finances: true,
   can_access_billing: true,
   // Formule Pro (grille de novembre 2026, api/_app-plan.php) : rien de verrouillé. Profil Essentiel
-  // (Boîte mail et Copilote IA grisés) : ?role=essentiel dans l'adresse de l'aperçu
+  // (Boîte mail, Copilote IA et boutons IA grisés : analyse des factures, cockpit, lecture d'une facture) :
+  // ?role=essentiel dans l'adresse de l'aperçu ; essai Pro (rien de grisé) : ?role=essai
   trial: false,
   trial_expired: false,
   plan_label: 'Pro',
@@ -77,13 +78,17 @@ const DASHBOARD_ROLES = {
     kpis: { ...DASHBOARD.kpis, ...NO_MONEY, projets_actifs: 2, membres: null, membres_nouveaux: null, evenements: 2 },
     head_line: '1 échéance cette semaine', today: DASHBOARD.today.filter((t) => t.kind === 'event') },
   // Formule Essentiel : Boîte mail et Copilote IA non inclus → entrées grisées dans Plus, carte Boîte
-  // mail absente de l'accueil, /api/app-mail.php répond 403 plan_feature (aucune alerte de chargement)
+  // mail absente de l'accueil, /api/app-mail.php répond 403 plan_feature (aucune alerte de chargement) ;
+  // feature_ai_assistant : boutons IA grisés (aiLocked) avec le message neutre, sans demande d'accord IA
   essentiel: { ...DASHBOARD, plan_label: 'Essentiel', mail_access: true, mail_connected: false, mail_unread: 0, mail_prio: 0,
     mail_locked: true, plan_locked: ['feature_mail_inbox', 'feature_ai_assistant'] },
+  // Essai Pro en cours : tout est ouvert (rien de grisé), comme le serveur pendant l'essai
+  essai: { ...DASHBOARD, trial: true, trial_expired: false, trial_ends_at: '2026-11-26 23:59:59', trial_days_left: 11,
+    plan_label: 'Essai Pro', plan_locked: [] },
 };
 function previewRole() {
   try {
-    const m = /[?&]role=(membre|suiveur|essentiel)\b/.exec((typeof window !== 'undefined' && window.location && window.location.search) || '');
+    const m = /[?&]role=(membre|suiveur|essentiel|essai)\b/.exec((typeof window !== 'undefined' && window.location && window.location.search) || '');
     return m ? m[1] : null;
   } catch (e) { return null; }
 }
@@ -465,21 +470,54 @@ const ACCOUNT = {
       { key: 'ai', label: 'Crédits IA', used: 86, limit: 300, full: false, text: 'Crédits IA : 86 sur 300' },
       { key: 'emails', label: 'E-mails envoyés', used: 420, limit: 3000, full: false, text: 'E-mails envoyés : 420 sur 3\u00A0000' },
     ],
-    states: [],
+    // État neutre du site internet de la structure (api/app-account.php, commande existante seulement) :
+    // ni prix, ni achat, ni engagement, ni date de fin
+    states: [
+      { tone: 'info', text: 'Site internet de votre structure : en ligne (assokit.fr/site/latitude-91).' },
+    ],
     readonly: false,
     notes: PLAN_ESSENTIEL.notes,
     footer: PLAN_ESSENTIEL.footer,
   },
   account: { first_name: 'Raphaël', last_name: 'Badr', email: 'raphael@exemple.fr', phone: '06 12 34 56 78', city: 'Évry', role: 'admin', can_delete: true },
   org: { name: 'Latitude 91', logo: null, is_admin: true },
+  site: { status: 'online', status_label: 'En ligne', url: 'https://assokit.fr/site/latitude-91' },
 };
 
-/* Boîte mail hors formule (api/app-mail.php, HTTP 403) : message neutre, aucune alerte de chargement. */
+/* Carte « Ma formule » pendant l'essai (iPhone : nom neutre, sans essai ni date de fin, comme le serveur). */
+const PLAN_ESSAI = { ...ACCOUNT.plan, slug: 'pro-essai', name: 'Formule actuelle', trial: false, states: [] };
+
+/* Boîte mail hors formule (api/app-mail.php, HTTP 403), aligné sur le serveur : error = le message (texte
+   affiché tel quel par les anciennes versions), code plan_feature, locked, feature ; aucune alerte de chargement. */
 const MAIL_LOCKED = {
   ok: false,
-  error: 'plan_feature',
+  error: 'Cette fonction n’est pas incluse dans votre formule.',
+  code: 'plan_feature',
   feature: 'feature_mail_inbox',
+  locked: true,
   message: 'Cette fonction n’est pas incluse dans votre formule.',
+};
+
+/* Cockpit Fondateur (api/app-founder.php) : MRR des formules + option site internet (même total que le
+   cockpit web), ligne « option-site » dans mrr_by_plan ; orgs_paying ne compte pas l'option. */
+const FOUNDER = {
+  ok: true,
+  first_name: 'Raphaël',
+  kpis: {
+    mrr: 1029.68, orgs_total: 58, orgs_active: 36, orgs_trial: 9, orgs_paying: 32, orgs_free: 4, orgs_pending_payment: 0,
+    orgs_trial_expired: 6, orgs_suspended: 1, orgs_cancelled: 6, users: 812, ia_nb: 640, ia_credits: 655, ia_cost: 0,
+    site_mrr: 90,
+    mrr_by_plan: [
+      { key: 'assokit', label: 'Pro', count: 18, mrr_cents: 53982, mrr: 539.82, kind: 'paying' },
+      { key: 'ak-essentiel', label: 'Essentiel', count: 11, mrr_cents: 21989, mrr: 219.89, kind: 'paying' },
+      { key: 'ak-equipe', label: 'Équipe', count: 3, mrr_cents: 17997, mrr: 179.97, kind: 'paying' },
+      { key: 'option-site', label: 'Option site internet', count: 6, mrr_cents: 9000, mrr: 90, kind: 'paying' },
+      { key: 'trial', label: 'Essais', count: 15, mrr_cents: 0, mrr: 0, kind: 'trial' },
+    ],
+  },
+  month: { new_orgs: 7, new_users: 64, ca_paid: 1180.4 },
+  signals: { pending: 1, unpaid_nb: 0, unpaid_orgs: 0, unpaid_total: 0, expiring: 2, trial_expired: 6, contacts_unread: 0, support_unread: 1 },
+  orgs: [],
 };
 
 const ORG_SETTINGS = {
@@ -528,6 +566,7 @@ const ROUTES = {
   '/api/app-folders.php': FOLDERS,
   '/api/app-org-settings.php': ORG_SETTINGS,
   '/api/app-account.php': ACCOUNT,
+  '/api/app-founder.php': FOUNDER,
 };
 
 /* Fiches dépendantes de l'identifiant : ouvrir deux projets différents doit
@@ -552,6 +591,7 @@ export function mockResponse(url, isPost) {
   const role = previewRole();
   if (role && path === '/api/app-dashboard.php') return DASHBOARD_ROLES[role];
   if (role === 'essentiel' && path === '/api/app-account.php') return { ...ACCOUNT, plan: PLAN_ESSENTIEL };
+  if (role === 'essai' && path === '/api/app-account.php') return { ...ACCOUNT, plan: PLAN_ESSAI };
   if (role === 'essentiel' && path === '/api/app-mail.php') return MAIL_LOCKED;
   if (role === 'suiveur' && path === '/api/app-dashboard-full.php') {
     return { ...DASHBOARD_FULL, kpis: { ...DASHBOARD_FULL.kpis, members: null, new_members: null } };

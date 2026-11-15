@@ -573,6 +573,16 @@ if (!function_exists('sa_stripe_cancel_for_org')) {
      */
     function sa_stripe_cancel_for_org(PDO $pdo, int $org_id, bool $only_mark = false): array {
         $out = ['cancelled' => [], 'failed' => []];
+        // Option « Site internet » (K17) : abonnement du site arrêté (Stripe et ligne de facturation), site hors
+        // ligne. Appel protégé, jamais bloquant ; pas en simple marquage ($only_mark : rien n'est arrêté).
+        if (!$only_mark) {
+            try {
+                if (!function_exists('ak_site_on_org_closed') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+                if (function_exists('ak_site_on_org_closed')) ak_site_on_org_closed($pdo, $org_id);
+            } catch (Throwable $e) {
+                error_log('[sa_stripe_cancel_for_org] option site, org #' . $org_id . ' : ' . get_class($e) . ' ' . $e->getMessage());
+            }
+        }
         if (!$only_mark) sa_stripe_cancel_pending_attempts($pdo, $org_id, $out);
         $subs = sa_stripe_live_subs($pdo, $org_id);
         if (!$subs) return $out;

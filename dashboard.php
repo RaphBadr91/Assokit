@@ -1164,6 +1164,10 @@ render_sidebar('accueil');
           }
           if (function_exists('ak_render_quota_banner')) echo ak_render_quota_banner($pdo, $org_id);
           if (function_exists('ak_render_plan_usage_card')) echo ak_render_plan_usage_card($pdo, $org_id, true);
+          // Cartes d'incitation (essai Pro ou Essentiel → Pro, option Site internet) : jamais dans l'appli
+          // ni pour le compte d'examen, prix pour l'administrateur seulement (includes-plan-upsell.php)
+          if (!function_exists('ak_render_dashboard_upsell') && is_file(__DIR__ . '/includes-plan-upsell.php')) require_once __DIR__ . '/includes-plan-upsell.php';
+          if (function_exists('ak_render_dashboard_upsell')) echo ak_render_dashboard_upsell($pdo, $org_id, (string)$role);
       } catch (Throwable $e) {
           error_log('[dashboard] carte Ma formule : ' . get_class($e));
       }

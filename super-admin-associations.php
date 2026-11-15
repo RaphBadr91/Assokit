@@ -644,6 +644,28 @@ if ($view_id > 0) {
     $stripe_still = $org_closed ? sa_stripe_live_subs($pdo, $view_id) : [];
     $pay_modes = ['stripe' => 'Stripe (carte)', 'manual' => 'Manuel', 'wire_transfer' => 'Virement', 'free_grant' => 'Offert'];
 
+    // Option « Site internet » (lots C et D, appels protégés) : carte affichée seulement si l'association a un
+    // site ou une commande ; rien avant la migration 2026-11-12-site-internet.sql
+    if (!function_exists('ak_site_get') && is_file(__DIR__ . '/site-helpers.php')) require_once __DIR__ . '/site-helpers.php';
+    if (!function_exists('ak_site_billing_get') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+    $site_card = null;
+    try {
+        $sc_site = function_exists('ak_site_tables_ready') && ak_site_tables_ready($pdo) && function_exists('ak_site_get') ? ak_site_get($pdo, $view_id) : null;
+        $sc_bill = function_exists('ak_site_billing_get') ? ak_site_billing_get($pdo, $view_id) : null;
+        if ($sc_site || $sc_bill) {
+            $site_card = [
+                'status' => $sc_site && function_exists('ak_site_status_label') ? ak_site_status_label($sc_site) : 'Site pas encore créé',
+                'online' => $sc_site && ($sc_site['status'] ?? '') === 'online',
+                'url' => $sc_site && function_exists('ak_site_public_url') ? ak_site_public_url($sc_site) : '',
+                'billing' => function_exists('ak_site_billing_status_label') ? ak_site_billing_status_label($sc_bill) : '',
+                'mode' => $sc_bill ? (($sc_bill['payment_mode'] ?? '') === 'stripe' ? 'Carte (Stripe)' : 'Virement') : '',
+                'commitment_end' => $sc_bill && !empty($sc_bill['commitment_end_at']) ? date('d/m/Y', strtotime((string) $sc_bill['commitment_end_at'])) : '',
+                'cancel_on' => $sc_bill && !empty($sc_bill['cancel_effective_on']) && ($sc_bill['status'] ?? '') !== 'ended' ? date('d/m/Y', strtotime((string) $sc_bill['cancel_effective_on'])) : '',
+            ];
+        }
+    } catch (Throwable $e) { $site_card = null; }
+    $can_sites_page = function_exists('sa_can') ? sa_can('can_manage_billing_config') : !empty($ctx['is_founder']);
+
     sa_render_head($org['name']);
     sa_render_sidebar('associations');
     ?>
@@ -1210,6 +1232,42 @@ if ($view_id > 0) {
                     Voir les factures →
                 </a>
             </div>
+
+            <?php if ($site_card): ?>
+            <!-- Option « Site internet » : état de publication et de facturation (actions dans /fondateur-sites) -->
+            <div class="sa-card" style="margin-top:16px;">
+                <div class="sa-card-title">🌐 Site internet</div>
+                <div class="sa-dl" style="margin-top:10px;">
+                    <div>Site :</div>
+                    <div><span class="sa-badge <?= $site_card['online'] ? 'sa-badge-green' : 'sa-badge-gray' ?>"><?= h($site_card['status']) ?></span></div>
+
+                    <?php if ($site_card['url'] !== ''): ?>
+                    <div>Adresse :</div>
+                    <div style="word-break:break-all;"><?php if ($site_card['online']): ?><a href="<?= h($site_card['url']) ?>" target="_blank" rel="noopener" style="color:#C4B5FD;"><?= h(preg_replace('#^https?://#', '', $site_card['url'])) ?></a><?php else: ?><?= h(preg_replace('#^https?://#', '', $site_card['url'])) ?><?php endif; ?></div>
+                    <?php endif; ?>
+
+                    <?php if ($site_card['billing'] !== ''): ?>
+                    <div>Option :</div>
+                    <div><?= h($site_card['billing']) ?><?= $site_card['mode'] !== '' ? ' · ' . h($site_card['mode']) : '' ?></div>
+                    <?php endif; ?>
+
+                    <?php if ($site_card['commitment_end'] !== ''): ?>
+                    <div>Fin d’engagement :</div>
+                    <div><?= h($site_card['commitment_end']) ?></div>
+                    <?php endif; ?>
+
+                    <?php if ($site_card['cancel_on'] !== ''): ?>
+                    <div>Résiliation :</div>
+                    <div style="color:#FCD34D;">effet le <?= h($site_card['cancel_on']) ?></div>
+                    <?php endif; ?>
+                </div>
+                <?php if ($can_sites_page): ?>
+                <a href="/fondateur-sites?org_id=<?= (int) $org['id'] ?>" class="sa-btn sa-btn-ghost sa-btn-sm" style="margin-top:12px; width:100%">
+                    Gérer le site →
+                </a>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
 
             <?php if ($usage_lines): ?>
             <!-- Usage du mois face aux limites de la formule (lecture seule) -->

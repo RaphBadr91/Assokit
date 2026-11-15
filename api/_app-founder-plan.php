@@ -175,14 +175,27 @@ if (!function_exists('fd_plan_counts')) {
      *   paying  = compte dans le MRR ; free = plan gratuit ou « Offert » ; trial = essai en cours ; trial_expired = essai terminé
      *   by_plan = MRR par formule (sa_mrr_by_plan, la même règle que le cockpit web) :
      *             [{key, label, count, mrr_cents, mrr, kind: paying|trial|free}], formules payantes d'abord
+     *   Option « Site internet » (ak_site_mrr_summary, site-billing-helpers.php) : comptée dans mrr_cents
+     *             (même total que le cockpit web), ligne by_plan « option-site » après les formules payantes,
+     *             champs site_mrr, sites_active, sites_pending ; paying NE change PAS (ses clients ont une formule).
      */
     function fd_plan_counts(PDO $pdo): array {
         $c = ['total' => 0, 'active' => 0, 'paying' => 0, 'free' => 0, 'pending_payment' => 0, 'trial' => 0,
               'trial_expired' => 0, 'expiring' => 0, 'suspended' => 0, 'cancelled' => 0, 'mrr_cents' => 0, 'by_plan' => []];
         $tones = fd_org_tones($pdo);
+        // Option « Site internet » : lignes actives seulement, hors démos (K4), la même fonction que le web
+        if (!function_exists('ak_site_mrr_summary') && is_file(__DIR__ . '/../site-billing-helpers.php')) require_once __DIR__ . '/../site-billing-helpers.php';
+        $site = ['count' => 0, 'mrr_cents' => 0, 'pending' => 0];
+        try {
+            if (function_exists('ak_site_mrr_summary')) $site = array_merge($site, ak_site_mrr_summary($pdo));
+        } catch (Throwable $e) {}
         if (function_exists('sa_mrr_by_plan')) {
             $bp = sa_mrr_by_plan(array_column($tones, 'state'));
             foreach ($bp['rows'] as $r) $c['by_plan'][] = $r + ['mrr' => round($r['mrr_cents'] / 100, 2), 'kind' => 'paying'];
+            if ((int) $site['count'] > 0) {
+                $c['by_plan'][] = ['key' => 'option-site', 'label' => 'Option site internet', 'count' => (int) $site['count'],
+                                   'mrr_cents' => (int) $site['mrr_cents'], 'mrr' => round((int) $site['mrr_cents'] / 100, 2), 'kind' => 'paying'];
+            }
             foreach (['trial' => 'trial', 'devis' => 'free', 'offert' => 'free'] as $k => $kind) {
                 if (isset($bp[$k]) && (int) $bp[$k]['count'] > 0) $c['by_plan'][] = $bp[$k] + ['mrr' => 0.0, 'kind' => $kind];
             }
@@ -204,6 +217,11 @@ if (!function_exists('fd_plan_counts')) {
                 case 'cancelled': $c['cancelled']++; break;
             }
         }
+        $c['site_mrr_cents'] = (int) $site['mrr_cents'];
+        $c['site_mrr'] = round((int) $site['mrr_cents'] / 100, 2);
+        $c['sites_active'] = (int) $site['count'];
+        $c['sites_pending'] = (int) $site['pending'];
+        $c['mrr_cents'] += (int) $site['mrr_cents'];
         $c['mrr'] = round($c['mrr_cents'] / 100, 2);
         return $c;
     }

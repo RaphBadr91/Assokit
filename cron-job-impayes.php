@@ -47,6 +47,9 @@ $issuedSql = isset($ic['issued_at']) ? 'i.issued_at' : (isset($ic['created_at'])
 // Échéance effective : jamais moins de 15 jours après l'émission
 $effDueSql = "GREATEST($dueSql, COALESCE(DATE($issuedSql) + INTERVAL 15 DAY, $dueSql))";
 $testSql   = isset($ic['is_test_mode']) ? 'AND COALESCE(i.is_test_mode, 0) = 0' : '';
+// Factures de l'option Site internet (site-creation, site-mensuel) : relancées par cron-job-sites.php (mise
+// hors ligne du site, jamais de suspension de l'accès), y compris pour une association qui paie sa formule par carte
+$siteSql   = isset($ic['plan_code']) ? "AND COALESCE(i.plan_code, '') NOT LIKE 'site-%'" : '';
 
 // ----- Récupération des factures en retard
 // Seules les factures portant une échéance « due_date » (celles du cron de renouvellement) sont relancées.
@@ -70,6 +73,7 @@ $sql = "
       AND i.due_date IS NOT NULL
       AND $effDueSql < CURDATE()
       $testSql
+      $siteSql
       AND o.deleted_at IS NULL
       AND o.slug NOT LIKE 'demo-%'
       AND o.status <> 'cancelled'

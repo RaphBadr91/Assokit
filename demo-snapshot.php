@@ -62,6 +62,8 @@ $MAP=[
  ['support_tickets','org_id','org'],['support_messages','ticket_id','ticket'],['support_ticket_events','ticket_id','ticket'],
  ['public_signups','org_id','org'],['user_notifications','user_id','user'],
  ['asso_custom_domains','org_id','org'],['asso_domain_email_config','org_id','org'],
+ // Option « Site internet » (tables optionnelles : ignorées si la migration 2026-11-12 n'est pas passée)
+ ['org_sites','org_id','org'],['org_site_images','org_id','org'],['org_site_log','org_id','org'],['asso_site_subscriptions','org_id','org'],
 ];
 
 $fh=fopen($OUT,'w');

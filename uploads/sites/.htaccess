@@ -1,0 +1,11 @@
+# ============================================================
+# uploads/sites/ — Images des sites internet des associations
+# (option « Site internet Assokit », envoyées par mon-asso-site-image.php)
+# ============================================================
+# Seules les images ré-encodées (JPEG, PNG, WebP) sont servies ; tout autre fichier est refusé.
+# Fichier versionné malgré le .gitignore de uploads/ : git add -f uploads/sites/.htaccess
+Require all denied
+<FilesMatch "\.(jpe?g|png|webp)$">
+    Require all granted
+</FilesMatch>
+Options -Indexes

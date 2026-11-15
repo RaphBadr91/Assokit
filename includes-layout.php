@@ -238,6 +238,16 @@ function render_trial_banner() {
         }
         if ($trial_name === '' && function_exists('ak_plan_trial_name')) $trial_name = ak_plan_trial_name($pdo, (string)($ps['plan_label'] ?? ''));
         if ($trial_name === '') $trial_name = 'Essai Pro';
+        // Administrateur, essai en cours non souscrit, grille en service et Pro vendable : accès direct
+        // au parcours de souscription de Pro (aucune promesse sur la date du premier prélèvement)
+        $pro_now = false;
+        if (!$expired && !$subscribed && ($user['role'] ?? '') === 'admin'
+            && function_exists('akc_grille_live') && akc_grille_live($pdo) && function_exists('ak_plan_by_slug')) {
+            $pro_row = ak_plan_by_slug($pdo, 'assokit');
+            $pro_v = defined('AK_GRID_VERSION') ? (int)AK_GRID_VERSION : 202611;
+            $pro_now = $pro_row && !empty($pro_row['is_visible']) && (int)($pro_row['price_cents'] ?? 0) > 0
+                       && (int)($pro_row['grille_version'] ?? 0) >= $pro_v;
+        }
         ?>
 <style id="ak-trial-banner-css">
 .ak-trial-banner { grid-column: 1 / -1; background: linear-gradient(135deg,#FEF3C7,#FDE68A); border-bottom: 2px solid #F59E0B; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; }
@@ -263,8 +273,9 @@ function render_trial_banner() {
   <?php if ($subscribed && $can_pay): ?>
   <a href="/mon-asso-plan" class="ak-trial-banner-btn">Mon abonnement</a>
   <?php elseif ($subscribed): ?>
-  <?php elseif ($can_pay): ?>
-  <a href="/mon-asso-plan#formules" class="ak-trial-banner-btn"><?= $expired ? 'Choisir ma formule' : 'Voir les formules' ?></a>
+  <?php elseif ($can_pay): if ($pro_now): ?><a href="/mon-asso-plan?plan=assokit#formules" class="ak-trial-banner-btn">Passer à Pro dès maintenant</a>
+  <?php endif; ?>
+  <a href="/mon-asso-plan#formules" class="ak-trial-banner-btn"<?= $pro_now ? ' style="background:transparent;color:#92400E !important;border:1px solid #92400E;"' : '' ?>><?= $expired ? 'Choisir ma formule' : 'Voir les formules' ?></a>
   <?php elseif (!$expired): ?>
   <span class="ak-trial-banner-note">Pour vous abonner, parlez-en à l’administrateur de votre association.</span>
   <?php endif; ?>
@@ -608,6 +619,7 @@ function render_sidebar_mairie($active = 'mairie-dashboard') {
  * Ferme la zone principale + script JS partagé (menu mobile + accordéon folder).
  */
 function render_foot() {
+    global $pdo;
     ?>
   </div>
 </div>
@@ -625,6 +637,26 @@ if (function_exists('current_user')):
     $cop_user = current_user();
     if ($cop_user && ak_copilote_allowed($cop_user)):
         $cop_csrf = h($_SESSION['csrf_token'] ?? '');
+        // Formule sans assistant IA (grille en service) : bulle grisée qui ouvre la fenêtre
+        // « Débloquez… » ; ni panneau ni script, sinon le panneau s'ouvrirait quand même.
+        $cop_org = function_exists('akc_org_id') ? akc_org_id() : (int)($cop_user['org_id'] ?? 0);
+        $cop_locked = ($pdo instanceof PDO) && function_exists('akc_upsell') && function_exists('akc_lock_attrs')
+                      && !empty(akc_upsell($pdo, $cop_org, 'ai_assistant')['locked']);
+        if ($cop_locked):
+?>
+<button id="akCopFab" type="button" aria-label="Copilote IA : non inclus dans votre formule" title="Copilote IA"<?= akc_lock_attrs($pdo, $cop_org, 'ai_assistant') ?>>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+  <?= function_exists('akc_lock_pill') ? akc_lock_pill($pdo, $cop_org, 'ai_assistant') : '' ?>
+</button>
+<style>
+#akCopFab{position:fixed;right:22px;bottom:22px;z-index:900;width:56px;height:56px;border:none;border-radius:50%;background:linear-gradient(135deg,#94A3B8,#64748B);box-shadow:0 10px 28px rgba(15,23,42,.25);display:flex;align-items:center;justify-content:center;}
+body:has(.main [style*="position:sticky"][style*="bottom"]), body:has(.main [style*="position: sticky"][style*="bottom"]), body:has(.msg-compose) { --ak-fab-off: 84px; }
+#akCopFab { bottom: var(--ak-fab-off, 22px); }
+#notifToastContainer { bottom: 90px !important; right: 16px !important; max-width: calc(100vw - 32px) !important; }
+@media (max-width:900px){#akCopFab{bottom:var(--ak-fab-off,78px);}}
+</style>
+<?php
+        else:
 ?>
 <button id="akCopFab" type="button" aria-label="Ouvrir le Copilote IA" title="Copilote IA — pose ta question">
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
@@ -708,7 +740,11 @@ body:has(.main [style*="position:sticky"][style*="bottom"]), body:has(.main [sty
   log.addEventListener('click',function(e){if(e.target.classList.contains('akcop-chip'))ask(e.target.textContent);});
 })();
 </script>
-<?php endif; endif; ?>
+<?php endif; endif; endif; ?>
+<?php
+// Fenêtre « Débloquez… » des fonctions grisées de la page (une seule ; rien si aucune)
+echo function_exists('akc_upsell_footer') ? akc_upsell_footer() : '';
+?>
 
 <style>
 .notif-toast {

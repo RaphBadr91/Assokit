@@ -236,9 +236,12 @@ foreach ($orgs as $org) {
         }
 
         // ----- 4) Déjà facturée (run interrompu après la facture, ou facture d'abonnement émise à la
-        // main depuis le cockpit Factures pendant cette période) : on ne refacture pas
+        // main depuis le cockpit Factures pendant cette période) : on ne refacture pas. Les factures de
+        // l'option Site internet (plan_code site-creation / site-mensuel, cron-job-sites.php) ne comptent
+        // pas : la formule reste facturée même si une facture du site couvre la même période.
+        $siteSql = isset(ak_db_columns($pdo, 'invoices')['plan_code']) ? " AND COALESCE(plan_code, '') NOT LIKE 'site-%'" : '';
         $dup = $pdo->prepare("SELECT id, invoice_number FROM invoices
-                              WHERE org_id = :oid AND period_start BETWEEN :ps AND :pe AND status <> 'cancelled'
+                              WHERE org_id = :oid AND period_start BETWEEN :ps AND :pe AND status <> 'cancelled'$siteSql
                               ORDER BY id DESC LIMIT 1");
         $dup->execute([':oid' => $orgId, ':ps' => $periodStart, ':pe' => $periodEnd]);
         $existing = $dup->fetch();

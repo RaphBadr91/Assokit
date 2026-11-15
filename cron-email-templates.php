@@ -13,6 +13,8 @@
  *   - essai_j3     (invitation)
  *   - essai_j0     (accueil)
  *   - renouvellement (nouvelle facture émise)
+ *   - site_renouvellement, site_rappel, site_hors_ligne, site_resiliation (option Site internet,
+ *     cron-job-sites.php : mise hors ligne du SITE, jamais suspension de l'accès)
  *
  * Identité visuelle : émeraude #059669, ton positif et humaniste.
  * ============================================================
@@ -170,6 +172,64 @@ function cron_email_render(string $type, array $vars): array
                 <p>Vous pouvez la consulter et la régler depuis votre espace de facturation.</p>
             ';
             $cta = ['label' => 'Voir ma facture', 'url' => $vars['billing_url']];
+            break;
+
+        // Option « Site internet Assokit » (cron-job-sites.php) : il n'est question que du SITE (mise hors ligne
+        // du site, contenu conservé), jamais d'une suspension de l'accès à Assokit ni de la formule.
+        case 'site_renouvellement':
+            $subject = 'Votre facture de l’option Site internet est prête — ' . $vars['invoice_number'];
+            $preheader = 'Nouvelle mensualité de votre site internet.';
+            $title = 'Votre site internet continue 🌐';
+            $body = '
+                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
+                <p>Une nouvelle mensualité de l’option Site internet de ' . htmlspecialchars($vars['asso_name']) . ' vient d’être facturée,
+                   pour la période se terminant le <strong>' . htmlspecialchars($vars['period_end']) . '</strong>.</p>
+                <p>Facture : <strong>' . htmlspecialchars($vars['invoice_number']) . '</strong> — montant : <strong>' . htmlspecialchars($vars['amount']) . '</strong>,
+                   à régler par virement avant le ' . htmlspecialchars($vars['due_date']) . ' (référence : numéro de facture).</p>
+                <p>Vous la retrouvez à tout moment sur la page de votre option.</p>
+            ';
+            $cta = ['label' => 'Voir ma facture', 'url' => $vars['site_url'] ?? 'https://assokit.fr/mon-asso-plan-site'];
+            break;
+
+        case 'site_rappel':
+            $subject = 'Rappel — facture de votre site internet ' . $vars['invoice_number'];
+            $preheader = 'Une facture de votre option Site internet attend son règlement.';
+            $title = 'Une facture de votre site attend';
+            $body = '
+                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
+                <p>La facture <strong>' . htmlspecialchars($vars['invoice_number']) . '</strong> (' . htmlspecialchars($vars['amount']) . ') de l’option Site internet
+                   de ' . htmlspecialchars($vars['asso_name']) . ' n’a pas encore été réglée. Son échéance était le ' . htmlspecialchars($vars['due_date']) . '.</p>
+                <p>Votre site reste en ligne jusqu’au <strong>' . htmlspecialchars($vars['grace_end'] ?? '') . '</strong>. Sans règlement d’ici là, il sera mis hors ligne ;
+                   son contenu restera conservé et il reviendra en ligne dès le règlement reçu. Votre formule Assokit n’est pas concernée.</p>
+            ';
+            $cta = ['label' => 'Voir ma facture', 'url' => $vars['site_url'] ?? 'https://assokit.fr/mon-asso-plan-site'];
+            break;
+
+        case 'site_hors_ligne':
+            $subject = 'Votre site internet a été mis hors ligne';
+            $preheader = 'Paiement de l’option Site internet en attente : votre site est hors ligne, son contenu est conservé.';
+            $title = 'Votre site est hors ligne';
+            $body = '
+                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
+                <p>Faute de règlement de l’option Site internet, le site de ' . htmlspecialchars($vars['asso_name']) . ' a été mis hors ligne.</p>
+                <p>Son contenu est conservé : il revient en ligne dès que le règlement en attente est reçu. Votre formule Assokit et vos données ne sont pas concernées.</p>
+                <p>Une difficulté ? Écrivez-nous depuis votre espace, rubrique Support.</p>
+            ';
+            $cta = ['label' => 'Régulariser', 'url' => $vars['site_url'] ?? 'https://assokit.fr/mon-asso-plan-site'];
+            break;
+
+        case 'site_resiliation':
+            $subject = 'Votre option Site internet est terminée';
+            $preheader = 'La résiliation de votre option Site internet a pris effet.';
+            $title = 'Option Site internet terminée';
+            $body = '
+                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
+                <p>Comme vous l’aviez demandé, l’option Site internet de ' . htmlspecialchars($vars['asso_name']) . ' a pris fin le ' . htmlspecialchars($vars['end_date'] ?? '') . ' :
+                   aucune nouvelle mensualité ne sera facturée.</p>
+                <p>Votre site a été mis hors ligne ; son contenu reste conservé. Vous pouvez reprendre l’option à tout moment depuis « Mon abonnement ».
+                   Votre formule Assokit n’est pas concernée.</p>
+            ';
+            $cta = ['label' => 'Mon abonnement', 'url' => 'https://assokit.fr/mon-asso-plan'];
             break;
 
         default:

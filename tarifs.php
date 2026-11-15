@@ -7,8 +7,10 @@
  *   prix HT et volumes lus en base par ak_pricing_state (includes-pricing.php : le même calcul
  *   que la page de paiement), valeurs de référence de la grille en repli ;
  * - Sur-mesure (sur-mesure) : bandeau pleine largeur, prix masqué, sur devis.
- * Essai gratuit de 14 jours sur Pro, sans carte bancaire. Abonnement mensuel, sans engagement,
- * pas de formule annuelle. Aucun avis, chiffre ou logo inventé ; aucun aggregateRating/Review.
+ * Essai gratuit de 14 jours sur Pro, sans carte bancaire. Formules : abonnement mensuel, sans
+ * engagement, pas de formule annuelle. Seule l'option « Site internet Assokit » (bloc
+ * #option-site-internet, prix lus par ak_site_option_price, affiché seulement si l'option est proposée
+ * à la vente dans asso_options) a une durée minimale d'engagement (12 mois, puis mensuel). Aucun avis, chiffre ou logo inventé ; aucun aggregateRating/Review.
  * Lignes conditionnelles : une fonction n'est citée que si elle existe (N1 journal-equipe.php,
  * N2 boite-mail-attribuer.php, N3 cron-point-tresorier.php, N4 support prioritaire branché dans
  * support-tickets.php) ; « sans commission Assokit » et le paiement par carte seulement si
@@ -40,6 +42,10 @@ $trial_days = defined('AK_TRIAL_DAYS') ? (int)AK_TRIAL_DAYS : 14;
 $vat_note = ak_vat_note($db);                  // note 293 B seulement si le taux vaut 0
 $price = [];
 foreach (['ak-essentiel', 'assokit', 'ak-equipe'] as $s) $price[$s] = ak_plan_price($s, $db);
+// Option « Site internet Assokit » : prix lus en base (asso_options) ; bloc, FAQ et ligne du comparatif
+// seulement si elle est proposée à la vente
+$site_opt = ak_site_option_price($db);
+$site_on = !empty($site_opt['sellable']);
 
 // Fonctions d'Équipe : citées seulement une fois livrées
 $live_n1 = is_file(__DIR__ . '/journal-equipe.php');
@@ -135,10 +141,17 @@ $tarifs_faqs[] = ['Puis-je changer de formule ?', $change_plan_live
 if ($stripe_on) {
     $tarifs_faqs[] = ['Puis-je m’abonner pendant l’essai ?', 'Oui, et vous gardez tous vos jours d’essai : votre carte (ou votre mandat de prélèvement SEPA) est enregistrée, mais rien n’est prélevé avant la fin de l’essai. Le premier mois est prélevé automatiquement ce jour-là, et vous pouvez annuler sans frais d’ici là.'];
 }
-$tarifs_faqs[] = ['Y a-t-il un engagement ?', 'Non. L’abonnement est mensuel, se renouvelle chaque mois et reste résiliable à tout moment depuis votre espace, en quelques clics. La résiliation prend effet à la fin de la période en cours, déjà payée : pas de frais de résiliation, et pas de remboursement au prorata du mois entamé.'];
+$tarifs_faqs[] = ['Y a-t-il un engagement ?', 'Non' . ($site_on ? ', pour les formules' : '') . '. L’abonnement est mensuel, se renouvelle chaque mois et reste résiliable à tout moment depuis votre espace, en quelques clics. La résiliation prend effet à la fin de la période en cours, déjà payée : pas de frais de résiliation, et pas de remboursement au prorata du mois entamé.'
+    . ($site_on ? ' Seule l’option Site internet, facultative, comporte une durée minimale : ' . $site_opt['commitment'] . ' (voir ci-dessous).' : '')];
 $tarifs_faqs[] = ['Existe-t-il une formule gratuite ? Que se passe-t-il si je ne choisis rien ?', $readonly_live
     ? 'Non. Après l’essai, si vous ne choisissez pas de formule, vos données sont conservées et votre espace reste consultable et exportable, mais vous ne pouvez plus rien créer ni envoyer. Vous reprenez exactement où vous en étiez dès que vous choisissez une formule.'
     : 'Non. Après l’essai, votre espace passe en accès limité, vos données sont conservées et vous choisissez votre formule quand vous le souhaitez.'];
+if ($site_on) {
+    $tarifs_faqs[] = ['Pouvez-vous créer le site internet de notre structure ?',
+        'Oui, en option, avec toute formule payante (Essentiel, Pro, Équipe ou Sur-mesure). Nous préparons et mettons en ligne un site simple à l’adresse assokit.fr/site/votre-structure : présentation, activités, horaires et lieux, événements et projets tirés de votre espace, adhésion et dons en ligne, contact et mentions légales. Ensuite, vous le modifiez et le republiez vous-même depuis Assokit. '
+        . 'Prix : ' . $site_opt['setup_label'] . ' de création, puis ' . $site_opt['monthly_label'] . ', avec un engagement minimum de ' . $site_opt['min_months'] . ' mois à compter de la première mensualité, puis mensuel et résiliable. '
+        . 'Nom de domaine personnel non inclus. L’option se commande depuis votre espace, une fois une formule choisie (pas pendant un essai sans formule). ' . $vat_note];
+}
 $tarifs_faqs[] = ['Que compte un crédit IA, et quels e-mails sont comptés ?', $credit_def . ' ' . $email_def . ' Les compteurs repartent à zéro le 1er de chaque mois.'];
 $tarifs_faqs[] = ['Comment se passe le paiement ?',
     ($stripe_on ? 'Par carte ou prélèvement SEPA, en paiement sécurisé par Stripe, chaque mois.' : 'Sur facture mensuelle, par virement.')
@@ -371,8 +384,38 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
       </div>
     </aside>
 
+<?php if ($site_on): ?>
+    <!-- OPTION SITE INTERNET : prix lus en base (asso_options), affichée seulement si proposée à la vente -->
+    <section class="ak-site-opt ak-upsell" id="option-site-internet" aria-labelledby="ak-site-opt-title">
+      <div class="ak-site-opt-main">
+        <div class="ak-site-opt-eyebrow">En option · avec toute formule payante</div>
+        <h2 class="ak-site-opt-title" id="ak-site-opt-title">Votre site internet, géré depuis Assokit</h2>
+        <p class="ak-site-opt-price"><strong><?= pub_h($site_opt['setup_label']) ?></strong> de création, puis <strong><?= pub_h($site_opt['monthly_label']) ?></strong></p>
+        <?php if ($site_opt['monthly']['has_vat']): ?><p class="ak-site-opt-ttc">soit <?= pub_h($site_opt['setup']['ttc']) ?> TTC, puis <?= pub_h($site_opt['monthly']['ttc']) ?> TTC par mois</p><?php endif; ?>
+        <p class="ak-site-opt-commit">Engagement minimum de <?= (int)$site_opt['min_months'] ?>&nbsp;mois, puis mensuel, résiliable.</p>
+        <p class="ak-site-opt-text">Une vitrine claire pour votre association ou votre entreprise, tenue à jour depuis l’outil que vous utilisez déjà&nbsp;: vos prochains événements et vos campagnes d’adhésion ou de dons s’y affichent sans double saisie.</p>
+      </div>
+      <div class="ak-site-opt-side">
+        <ul class="ak-site-opt-list">
+          <li>Nous préparons et mettons en ligne votre site&nbsp;; ensuite, vous le modifiez et le republiez vous-même.</li>
+          <li>Une adresse à votre nom&nbsp;: assokit.fr/site/votre-structure.</li>
+          <li>Présentation, activités, horaires et lieux, événements et projets, adhésion et dons en ligne, contact.</li>
+          <li>Vos mentions légales intégrées, et un site adapté au téléphone.</li>
+          <li>Hébergé en France, avec le reste de vos données.</li>
+          <li>Nom de domaine personnel non inclus.</li>
+        </ul>
+        <div class="ak-site-opt-ctas">
+          <a href="/signup" class="ak-sm-btn ak-site-opt-btn">Essayer Assokit gratuitement</a>
+          <a href="/contact?plan=site-internet" class="ak-sm-btn ak-site-opt-btn-line">Une question sur l’option&nbsp;?</a>
+        </div>
+        <p class="ak-site-opt-fine"><a href="/mon-asso-plan#site-internet">Déjà client&nbsp;? Ajouter mon site</a> · <a href="/cgu#option-site-internet">Conditions de l’option</a></p>
+        <p class="ak-site-opt-fine">Les <?= (int)$site_opt['min_months'] ?>&nbsp;mois courent à compter de la première mensualité. L’option se commande depuis votre espace, une fois une formule choisie (pas pendant un essai sans formule).</p>
+      </div>
+    </section>
+<?php endif; ?>
+
     <div class="ak-pricing-foot">
-      <p><strong>Sans engagement.</strong> Essai gratuit de <?= $trial_days ?>&nbsp;jours sur Pro, sans carte bancaire.</p>
+      <p><strong>Formules sans engagement.</strong> Essai gratuit de <?= $trial_days ?>&nbsp;jours sur Pro, sans carte bancaire.</p>
       <p><?= pub_h($vat_note) ?></p>
       <p><?= pub_h($credit_def) ?></p>
       <p><?= pub_h($email_def) ?></p>
@@ -474,6 +517,12 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
               ['<strong>Quelqu’un à vos côtés</strong>', 'E-mail, réponse sous 24&nbsp;h ouvrées', '<strong>E-mail, réponse sous 24&nbsp;h ouvrées</strong>',
                   ($live_n4 ? 'Support prioritaire, ' : '') . '1&nbsp;h de visio + reprise du fichier', 'Interlocuteur unique, formation, portail collectivité ou fédération'],
           ];
+          // Ligne facultative : l'option Site internet, la même pour toutes les formules payantes
+          if ($site_on) {
+              $opt_cell = 'En option';
+              $rows[] = ['<strong>Votre site internet (option)</strong> : ' . pub_h($site_opt['setup_label']) . ' de création, puis ' . pub_h($site_opt['monthly_label']) . ', ' . pub_h($site_opt['commitment']) . ' · <a href="#option-site-internet">détails</a>',
+                  $opt_cell, $opt_cell, $opt_cell, $opt_cell];
+          }
           foreach ($rows as $r): ?>
           <tr>
             <th scope="row"><?= $r[0] ?></th>
@@ -488,7 +537,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
     </div>
     <div class="ak-cmp-foot">
       <p><?= pub_h($vat_note === AK_VAT_293B_NOTE ? 'Prix HT. ' . $vat_note : $vat_note) ?></p>
-      <p>Sans engagement. Essai gratuit de <?= $trial_days ?>&nbsp;jours sur Pro, sans carte bancaire.</p>
+      <p>Formules sans engagement<?= $site_on ? ' (l’option Site internet a une durée minimale de ' . (int)$site_opt['min_months'] . '&nbsp;mois)' : '' ?>. Essai gratuit de <?= $trial_days ?>&nbsp;jours sur Pro, sans carte bancaire.</p>
       <p>Les factures et devis envoyés un par un ne sont pas comptés dans les e-mails.</p>
     </div>
   </div>
@@ -503,7 +552,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
     </div>
     <ul class="ak-promise">
       <li><strong><?= $trial_days ?>&nbsp;jours pour essayer, sans carte bancaire.</strong> Toutes les fonctions Pro. À la fin, vous choisissez votre formule ou vous vous arrêtez : si vous ne choisissez rien, rien n’est prélevé.</li>
-      <li><strong>Sans engagement.</strong> L’abonnement est mensuel : il se renouvelle chaque mois jusqu’à ce que vous le résiliiez, à tout moment, depuis votre espace, en quelques clics. La résiliation prend effet à la fin du mois déjà payé, sans frais (sans remboursement du mois entamé).</li>
+      <li><strong>Formules sans engagement.</strong> L’abonnement est mensuel : il se renouvelle chaque mois jusqu’à ce que vous le résiliiez, à tout moment, depuis votre espace, en quelques clics. La résiliation prend effet à la fin du mois déjà payé, sans frais (sans remboursement du mois entamé).<?= $site_on ? ' Seule l’option Site internet, facultative, a une durée minimale de ' . (int)$site_opt['min_months'] . '&nbsp;mois.' : '' ?></li>
       <li><strong>Pas de hausse surprise.</strong> Toute hausse de prix est annoncée par e-mail au moins 30&nbsp;jours avant, et vous pouvez résilier avant qu’elle s’applique.</li>
       <li><strong>Vos données vous appartiennent.</strong> Vous exportez vos adhérents, vos factures et votre fichier des écritures comptables (FEC) quand vous voulez. Elles restent conservées même sans formule, tant que vous ne demandez pas la fermeture de votre espace.</li>
       <li><strong>Hébergé en France.</strong> Chez O2Switch, à Clermont-Ferrand, avec des sauvegardes quotidiennes, dans le respect du RGPD. Double authentification dans toutes les formules.</li>
@@ -639,6 +688,25 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
 .ak-sm-btn-line { border: 1.5px solid #CBD5E1; color: #fff; }
 .ak-sm-btn-line:hover { border-color: #fff; }
 
+/* Option Site internet */
+.ak-site-opt { max-width: 1200px; margin: 22px auto 0; background: #fff; border: 2px solid #A7F3D0; border-radius: 20px; padding: 28px 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 26px; scroll-margin-top: 90px; }
+.ak-site-opt-eyebrow { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #047857; }
+.ak-site-opt-title { font-size: 24px; font-weight: 800; color: #111827; margin: 6px 0 10px; line-height: 1.2; }
+.ak-site-opt-price { font-size: 17px; color: #111827; margin: 0 0 4px; }
+.ak-site-opt-price strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ak-site-opt-ttc { font-size: 13px; color: #4b5563; margin: 0 0 4px; }
+.ak-site-opt-commit { font-size: 13.5px; font-weight: 700; color: #065F46; margin: 4px 0 12px; }
+.ak-site-opt-text { font-size: 14px; color: #4b5563; line-height: 1.6; margin: 0; }
+.ak-site-opt-list { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.ak-site-opt-list li { font-size: 14px; color: #374151; line-height: 1.5; padding-left: 22px; position: relative; overflow-wrap: anywhere; }
+.ak-site-opt-list li::before { content: "✓"; position: absolute; left: 0; color: #059669; font-weight: 800; }
+.ak-site-opt-ctas { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.ak-site-opt-btn { background: #065F46; color: #fff; }
+.ak-site-opt-btn:hover { background: #064E3B; }
+.ak-site-opt-btn-line { border: 1.5px solid #A7F3D0; color: #065F46; }
+.ak-site-opt-btn-line:hover { border-color: #10B981; }
+.ak-site-opt-fine { font-size: 13px; color: #4b5563; margin: 0 0 6px; line-height: 1.5; }
+.ak-site-opt-fine a { color: #047857; font-weight: 700; }
 .ak-pricing-foot { text-align: center; margin: 30px auto 0; max-width: 820px; color: #4b5563; font-size: 13.5px; line-height: 1.55; }
 .ak-pricing-foot p { margin: 0 0 6px; }
 .ak-compare-link { font-weight: 700; color: #047857; }
@@ -670,6 +738,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
   .ak-pcard-equipe { order: 2; }
   .ak-pcard-ess { order: 3; }
   .ak-sm { grid-template-columns: minmax(0, 1fr); max-width: 520px; }
+  .ak-site-opt { grid-template-columns: minmax(0, 1fr); max-width: 520px; }
   .ak-tabs { display: flex; gap: 6px; justify-content: center; margin: 0 0 14px; }
   .ak-tab { border: 1px solid #A7F3D0; background: #fff; color: #065F46; font: inherit; font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 999px; cursor: pointer; }
   .ak-tab[aria-pressed="true"] { background: #065F46; color: #fff; border-color: #065F46; }
@@ -689,6 +758,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
   .ak-pcard { padding: 26px 20px; }
   .ak-pcard-amt { font-size: 40px; }
   .ak-sm { padding: 24px 20px; }
+  .ak-site-opt { padding: 24px 20px; }
   .ak-cmp th, .ak-cmp td { padding: 10px 10px; font-size: 13.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .ak-pcard-cta { transition: none; } }

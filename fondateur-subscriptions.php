@@ -279,6 +279,24 @@ $tone_colors = [
     'cancelled' => ['bg' => '#F1F5F9', 'fg' => '#64748B'],
 ];
 
+// Option « Site internet » : lien vers les commandes (Fondateur), avec le nombre à traiter (site payé encore en
+// préparation, ou commande par virement dont les factures ne sont pas émises). Absent avant la migration.
+$sites_link = null;
+if (($user['role'] ?? '') === 'founder' || !empty($user['is_founder'])) {
+    if (!function_exists('ak_site_mrr_summary') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+    try {
+        if (function_exists('ak_site_billing_ready') && ak_site_billing_ready($pdo) && function_exists('ak_site_mrr_summary')) {
+            $sites_link = (int) (ak_site_mrr_summary($pdo)['to_prepare'] ?? 0);
+            if (isset(ak_db_columns($pdo, 'invoices')['site_subscription_id'])) {
+                $sites_link += (int) $pdo->query("SELECT COUNT(*) FROM asso_site_subscriptions s
+                        JOIN organizations o ON o.id = s.org_id AND o.deleted_at IS NULL
+                        WHERE s.status = 'pending_payment' AND s.payment_mode = 'manual'
+                          AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.site_subscription_id = s.id)")->fetchColumn();
+            }
+        }
+    } catch (Throwable $e) { $sites_link = null; }
+}
+
 render_head('Abonnements — Admin');
 render_sidebar('fondateur-subscriptions');
 ?>
@@ -290,7 +308,12 @@ render_sidebar('fondateur-subscriptions');
       <p style="color:#64748b;margin:0;">Gérer les plans des <?= (int)$total_rows ?> organisation<?= $total_rows > 1 ? 's' : '' ?><?= $total_rows > count($rows) ? ' (les ' . count($rows) . ' plus récentes affichées)' : '' ?> · un essai Pro est gratuit (0 €) jusqu’à sa conversion</p>
     </div>
     <?php if (($user['role'] ?? '') === 'founder' || !empty($user['is_founder'])): ?>
-    <a href="/fondateur-plans" class="btn">⚙️ Gérer les plans</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <?php if ($sites_link !== null): ?>
+      <a href="/fondateur-sites<?= $sites_link > 0 ? '?filtre=a-traiter' : '' ?>" class="btn">🌐 Commandes de sites<?= $sites_link > 0 ? ' (' . (int)$sites_link . ' à traiter)' : '' ?> →</a>
+      <?php endif; ?>
+      <a href="/fondateur-plans" class="btn">⚙️ Gérer les plans</a>
+    </div>
     <?php endif; ?>
   </div>
 

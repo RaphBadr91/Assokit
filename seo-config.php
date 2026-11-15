@@ -127,7 +127,7 @@ const AK_SEO_PAGES = [
     ],
     'cgv' => [
         'title' => 'Conditions Générales de Vente — Assokit',
-        'description' => 'CGV d\'Assokit. Conditions de vente des plans payants Assokit et Sur-mesure.',
+        'description' => 'CGV d\'Assokit. Conditions de vente des formules payantes Assokit, de l\'option Site internet et de l\'offre Sur-mesure.',
         'canonical' => '/cgu',
         'page_type' => 'website',
     ],
@@ -186,7 +186,7 @@ const AK_SEO_FAQS = [
         ],
         [
             'q' => 'Y a-t-il un engagement ?',
-            'a' => 'Non, aucun engagement. Vous pouvez annuler à tout moment depuis votre tableau de bord. Vous gardez l\'accès jusqu\'à la fin de la période payée.',
+            'a' => 'Non, pour les formules : aucun engagement. Vous pouvez annuler à tout moment depuis votre tableau de bord et vous gardez l\'accès jusqu\'à la fin de la période payée. Seule l\'option Site internet, facultative, comporte un engagement minimum de 12 mois, indiqué avant la commande.',
         ],
         [
             'q' => 'Comment se passe le paiement ?',
@@ -198,7 +198,7 @@ const AK_SEO_FAQS = [
         ],
         [
             'q' => 'Y a-t-il des frais cachés ?',
-            'a' => 'Non : les prix sont affichés HT et le montant à payer est indiqué avant tout paiement. Pas de frais d\'installation, pas de frais de résiliation. Toute hausse de prix est annoncée 30 jours avant.',
+            'a' => 'Non : les prix sont affichés HT et le montant à payer est indiqué avant tout paiement. Pas de frais d\'installation pour les formules ; l\'option Site internet, facultative, comporte des frais de création de 60,00 € HT, indiqués avant la commande. Pas de frais de résiliation. Toute hausse de prix est annoncée 30 jours avant.',
         ],
     ],
 

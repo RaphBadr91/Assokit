@@ -171,6 +171,22 @@ try {
         $msg = 'Facture mise à jour (ancienne facture du renouvellement automatique : pas de PDF généré).';
     }
 
+    // Facture de l'option « Site internet » (colonne site_subscription_id, migration 2026-11-12) passée à
+    // « payée » : la commande suit (activation quand les deux factures sont réglées, retour à « active »
+    // après un retard). Appel protégé (site-billing-helpers.php, lot D), jamais bloquant.
+    if ($status === 'paid' && (string)($invoice['status'] ?? '') !== 'paid') {
+        try {
+            if (!function_exists('ak_db_columns') && is_file(__DIR__ . '/trial-helpers.php')) require_once __DIR__ . '/trial-helpers.php';
+            $inv_cols = function_exists('ak_db_columns') ? ak_db_columns($pdo, 'invoices') : [];
+            if (isset($inv_cols['site_subscription_id']) && !empty($invoice['site_subscription_id'])) {
+                if (!function_exists('ak_site_on_manual_invoice_paid') && is_file(__DIR__ . '/site-billing-helpers.php')) require_once __DIR__ . '/site-billing-helpers.php';
+                if (function_exists('ak_site_on_manual_invoice_paid')) ak_site_on_manual_invoice_paid($pdo, $invoice_id, (int)$user['id']);
+            }
+        } catch (Throwable $e) {
+            error_log('[INVOICE EDIT] option site, facture #' . $invoice_id . ' : ' . $e->getMessage());
+        }
+    }
+
     $_SESSION['flash_invoice_edit'] = ['type' => 'success', 'message' => $msg];
     $_SESSION['flash_factures'] = ['type' => 'success', 'message' => 'Facture ' . $invoice['invoice_number'] . ' modifiée avec succès.'];
 

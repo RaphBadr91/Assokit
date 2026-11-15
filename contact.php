@@ -54,9 +54,11 @@ $prefill_subject_key = $ct_str($_GET['subject'] ?? '');
 // Le plan est recopié dans l'objet des e-mails, y compris l'accusé de réception
 // envoyé à l'adresse saisie : seuls les plans connus sont acceptés, sous leur nom.
 // Offre publique (grille 2026) : Essai Pro, Essentiel, Pro (slug assokit), Équipe, Sur-mesure,
-// et les collectivités (bouton « Collectivités : nous contacter » de /tarifs, traité comme un devis)
+// et les collectivités (bouton « Collectivités : nous contacter » de /tarifs, traité comme un devis),
+// et l'option Site internet (bouton « Une question sur l'option ? » de /tarifs, traité comme une question)
 $ct_plans = ['pro-essai' => 'Essai Pro', 'ak-essentiel' => 'Essentiel', 'assokit' => 'Pro', 'ak-equipe' => 'Équipe',
-             'sur-mesure' => 'Sur-mesure', 'collectivite' => 'Sur-mesure (collectivité)'];
+             'sur-mesure' => 'Sur-mesure', 'collectivite' => 'Sur-mesure (collectivité)',
+             'site-internet' => 'Option Site internet'];
 $prefill_plan = $ct_str($_GET['plan'] ?? '');
 if (!isset($ct_plans[$prefill_plan]) || $ct_in_app) $prefill_plan = '';   // dans l'app : aucune offre
 
@@ -65,9 +67,11 @@ if (isset($subjects_list[$prefill_subject_key])) {
     $selected_subject_key = $prefill_subject_key;
 }
 
-// Cas spécial : si plan précisé, on force "demo" ou "quote"
+// Cas spécial : si plan précisé, on force "demo" ou "quote" ("question" pour l'option Site internet)
 if ($prefill_plan === 'sur-mesure' || $prefill_plan === 'collectivite') {
     $selected_subject_key = 'quote';
+} elseif ($prefill_plan === 'site-internet') {
+    $selected_subject_key = 'question';
 } elseif ($prefill_plan && $selected_subject_key === '') {
     $selected_subject_key = 'demo';
 }
@@ -115,6 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $subject_final = $subjects_list[$subject_key]['full'];
         if ($prefill_plan && in_array($subject_key, ['demo', 'quote'], true)) {
             $subject_final .= ' — Plan ' . $ct_plans[$prefill_plan];
+        } elseif ($prefill_plan === 'site-internet' && in_array($subject_key, ['question', 'billing'], true)) {
+            $subject_final .= ' — ' . $ct_plans[$prefill_plan];
         }
     } else {
         $subject_final = '';
@@ -305,6 +311,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php elseif ($prefill_plan === 'ak-equipe'): ?>
               <p class="contact-form-subtitle" style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:10px 14px;color:#065F46;">
                 <strong>Formule Équipe</strong> (structures avec une équipe et petites fédérations) : dites-nous combien de personnes gèrent avec vous et combien de membres compte votre structure ; un conseiller vous répond.
+              </p>
+            <?php elseif ($prefill_plan === 'site-internet'): ?>
+              <p class="contact-form-subtitle" style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:10px 14px;color:#065F46;">
+                <strong>Option Site internet</strong> : posez-nous votre question sur le site de votre structure (contenu, adresse, mise en ligne, conditions) ; nous vous répondons par e-mail.
               </p>
             <?php endif; ?>
 

@@ -171,6 +171,24 @@ try {
     $add('website', 'Site web', $site, preg_match('#^https?://#i', $site) ? 'url' : null);
     $pres = trim($col('president_first_name') . ' ' . $col('president_last_name'));
     if ($pres !== '') $add('president', 'Représentant légal', $pres . ($col('president_role') !== '' ? ' (' . $col('president_role') . ')' : ''));
+    // Option « Site internet » (lots C et D, appels protégés), seulement si une commande existe. En ligne : la
+    // valeur est l'adresse publique (kind url : l'appli l'ouvre telle quelle) ; sinon « état · adresse ».
+    try {
+        if (!function_exists('ak_site_billing_get') && is_file(__DIR__ . '/../site-billing-helpers.php')) require_once __DIR__ . '/../site-billing-helpers.php';
+        if (!function_exists('ak_site_get') && is_file(__DIR__ . '/../site-helpers.php')) require_once __DIR__ . '/../site-helpers.php';
+        $sw_bill = function_exists('ak_site_billing_get') ? ak_site_billing_get($pdo, $id) : null;
+        if ($sw_bill) {
+            $sw_site = function_exists('ak_site_tables_ready') && ak_site_tables_ready($pdo) && function_exists('ak_site_get') ? ak_site_get($pdo, $id) : null;
+            $sw_url = $sw_site && function_exists('ak_site_public_url') ? ak_site_public_url($sw_site) : '';
+            if ($sw_site && ($sw_site['status'] ?? '') === 'online' && $sw_url !== '') {
+                $add('site', 'Site internet (en ligne)', $sw_url, 'url');
+            } else {
+                $sw_state = $sw_site && function_exists('ak_site_status_label') ? ak_site_status_label($sw_site) : 'Site pas encore créé';
+                $add('site', 'Site internet', $sw_state . ($sw_url !== '' ? ' · ' . preg_replace('#^https?://#', '', $sw_url) : ''));
+            }
+            if (function_exists('ak_site_billing_status_label')) $add('site_option', 'Option site internet', ak_site_billing_status_label($sw_bill));
+        }
+    } catch (Throwable $e) {}
 
     /* ---------------- Contact (demandeur / administrateur) ---------------- */
     $contact = null;

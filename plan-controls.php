@@ -28,6 +28,10 @@
  *   akc_is_manager_role($role)               admin, coordinateur, référent
  *   akc_plan_name($pdo, $org)                nom de la formule (sans prix)
  *   akc_priority_support_orgs($pdo, $ids)    associations au support prioritaire (formule Équipe)
+ *
+ * Fonctions « grisées » (élément visible mais verrouillé, pastille « 🔒 Pro », fenêtre « Débloquez… ») :
+ * plan-upsell.php, chargé à la fin de ce fichier (akc_upsell, akc_lock_attrs, akc_lock_pill,
+ * akc_upsell_footer appelée par render_foot). Elles ne remplacent aucun contrôle ci-dessus.
  * ------------------------------------------------------------------
  */
 
@@ -294,3 +298,6 @@ function akc_is_manager_role(string $role): bool
 }
 
 }
+
+// Fonctions grisées et fenêtre « Débloquez… » (sans effet de bord ; absent : rien n'est grisé)
+if (is_file(__DIR__ . '/plan-upsell.php')) require_once __DIR__ . '/plan-upsell.php';

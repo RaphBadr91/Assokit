@@ -265,10 +265,12 @@ render_sidebar('adherents');
           et votre espace en compte <?= (int)($plan_limit_info['current'] ?? 0) ?>.
           <br>Cette limite est celle de votre formule.
         </p>
-        <?php // Appli iOS / Android (règle Apple 3.1.1) : aucun lien vers les formules ni vers la vente
-        if (!(function_exists('ak_billing_hidden') && ak_billing_hidden()) && ($role_me ?? '') === 'admin'): ?>
+        <?php // Appli iOS / Android (règle Apple 3.1.1) : aucun lien vers les formules ni vers la vente ;
+        // administrateur seulement (rôle de la session : l'ancien test lisait une variable absente)
+        if (!(function_exists('ak_billing_hidden') && ak_billing_hidden()) && ($user['role'] ?? '') === 'admin'):
+            $adh_up = function_exists('akc_upsell_limit') ? akc_upsell_limit($pdo, $org_id, 'limit_adherents') : []; ?>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <a href="/mon-asso-plan" class="btn btn-primary" style="background:#DC2626; color:white;">Voir les formules</a>
+          <a href="<?= h(!empty($adh_up['can_upgrade']) ? $adh_up['cta_url'] : '/mon-asso-plan') ?>" class="btn btn-primary" style="background:#DC2626; color:white;"><?= !empty($adh_up['can_upgrade']) ? 'Passer à ' . h($adh_up['label']) . ($adh_up['price_label'] !== '' ? ' (' . h($adh_up['price_label']) . ')' : '') : 'Voir les formules' ?></a>
         </div>
         <?php endif; ?>
       </div>
