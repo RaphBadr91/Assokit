@@ -50,11 +50,11 @@ for u in / /signup /connexion /fonctionnalites /logiciel-association /logiciel-a
          /logiciel-comptabilite-association /logiciel-gestion-tpe /logiciel-association-gratuit \
          /comptabilite-analytique /alternative-helloasso /guide-association-loi-1901 \
          /guide-comptabilite-association /suppression-compte /cgu /confidentialite /contact; do
-  printf '%-40s ' "$u"; curl -sL -A 'Mozilla/5.0 AssokitApp/1.0' "https://assokit.fr$u" | grep -c '49,99'
+  printf '%-40s ' "$u"; curl -sL -A 'Mozilla/5.0 AssokitApp/1.0' "https://assokit.fr$u" | grep -cE ',99|HT/mois'
 done
 ```
 
-(Sur le banc local, le 13/10/2026 : 0 partout avec l'agent de l'application ; le navigateur, lui, voit toujours le prix sur l'accueil, `/signup` et les pages de présentation.)
+(Le motif cherche tout prix de formule, quel que soit le montant de la grille en vigueur. Sur le banc local, le 13/10/2026 : 0 partout avec l'agent de l'application ; le navigateur, lui, voit toujours le prix sur l'accueil, `/signup` et les pages de présentation.)
 
 Deux points à trancher par vous :
 

@@ -7,6 +7,8 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/article-helper.php';
 require_once __DIR__ . '/../../ai-models.php';
+// Grille tarifaire d'Assokit lue en base (asso_plans), citée dans les consignes de rédaction
+require_once __DIR__ . '/pricing-brief.php';
 
 class ClaudeAPI
 {
@@ -108,6 +110,8 @@ function build_system_prompt_for_article(): string
     $dmax = SEO_META_DESC_MAX;
     $minh2 = SEO_MIN_H2;
     $minfaq = SEO_MIN_FAQ;
+    // Prix d'Assokit : grille en vigueur lue en base à chaque génération, jamais un montant écrit ici
+    $pricing = ak_blog_pricing_brief();
 
     return <<<PROMPT
 Tu es rédacteur SEO senior pour Assokit, un logiciel SaaS français qui aide les associations loi 1901 et les TPE françaises à se gérer (adhérents, comptabilité, communication, événements). Assokit est conçu et hébergé à Évry (France), RGPD natif, avec 19 outils IA intégrés.
@@ -140,6 +144,8 @@ RÈGLES SEO (garde-fous stricts) :
 - E-E-A-T : n'invente JAMAIS un chiffre, une loi, un article de loi ou une date. En cas de doute, reste général et renvoie à la source officielle. Sur les sujets fiscaux/juridiques, cite quand c'est pertinent une source d'autorité en lien Markdown (service-public.fr, impots.gouv.fr, associations.gouv.fr, legifrance.gouv.fr).
 - MAILLAGE INTERNE : insère 2 à 4 liens internes contextuels UNIQUEMENT vers les articles listés dans le briefing (ancre = expression descriptive riche en mots-clés, jamais "cliquez ici"). N'invente aucune URL.
 - LISIBILITÉ : phrases courtes, paragraphes de 2 à 4 lignes, listes à puces. Ton direct, concret, chaleureux mais professionnel. Choisis "vous" OU "tu" et reste cohérent dans tout l'article.
+
+{$pricing}
 
 INTERDICTIONS :
 - N'ajoute PAS de bloc CTA de fin, PAS de section "Articles liés", PAS de bloc "Comment Assokit…" (ajoutés automatiquement ensuite).

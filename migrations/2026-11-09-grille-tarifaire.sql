@@ -18,7 +18,7 @@
 --         si elles manquent (ligne vide, remplie à l'étape c) ;
 --      c) valeurs de la grille, posées UNE fois (grille_version) ;
 --      d) anciennes lignes visibles hors grille masquées, une fois ;
---      e) EN DERNIER, assokit devient « Pro » à 29,99 € HT/mois, mais
+--      e) EN DERNIER, assokit devient « Pro » à 20,99 € HT/mois, mais
 --         seulement quand plus aucun client réel n'y est rattaché.
 --
 -- Clients actuels à 49,99 € (ligne assokit), procédure sûre dans tous les ordres :
@@ -31,6 +31,11 @@
 --      ak_fondateur_candidates(), plan-helpers.php) ;
 --   3. relancer cette migration : assokit devient Pro.
 -- Aucun client ne passe donc, même une minute, sous les plafonds de Pro.
+--
+-- Prix de Pro et de l'offre fondateur : 20,99 € HT/mois (décision du 02/12/2026 ; 29,99 € dans
+-- la première version de ce fichier). Une base où cette première version a déjà tourné (2999)
+-- est corrigée par 2026-12-02-pro-20-99.sql : la marque grille_version empêche cette
+-- migration-ci de réécrire les prix.
 --
 -- Idempotent : chaque valeur de la grille n'est écrite qu'une fois (marque
 -- grille_version = 202611) ; une relance ne réécrase jamais une modification
@@ -174,7 +179,7 @@ INSERT INTO asso_plans (slug, name, price_cents, created_at,
   limit_adherents, limit_users, limit_invoices_total, limit_quotes_total, limit_contacts,
   limit_ai_text_per_month, limit_ai_image_per_month, limit_emails_per_month, limit_managers,
   limit_mail_ai_batches_per_month, bonus_ai_first_week)
-SELECT 'fondateur', 'Offre fondateur', 2999, NOW(),
+SELECT 'fondateur', 'Offre fondateur', 2099, NOW(),
   a.limit_adherents, a.limit_users, a.limit_invoices_total, a.limit_quotes_total, a.limit_contacts,
   a.limit_ai_text_per_month, 0, a.limit_emails_per_month, NULL,
   500, 0
@@ -189,7 +194,7 @@ INSERT INTO asso_plans (slug, name, price_cents, created_at,
   limit_adherents, limit_users, limit_invoices_total, limit_quotes_total, limit_contacts,
   limit_ai_text_per_month, limit_ai_image_per_month, limit_emails_per_month, limit_managers,
   limit_mail_ai_batches_per_month, bonus_ai_first_week)
-SELECT 'fondateur', 'Offre fondateur', 2999, NOW(),
+SELECT 'fondateur', 'Offre fondateur', 2099, NOW(),
   NULL, NULL, NULL, NULL, NULL,
   500, 0, 8000, NULL,
   500, 0
@@ -218,11 +223,11 @@ SELECT 'demarrage', 'Démarrage', 0, NOW() FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM (SELECT slug FROM asso_plans) x WHERE x.slug = 'demarrage');
 
 -- ---------- 6c) Valeurs de la grille (une seule fois par ligne) ----------
--- Offre fondateur : 29,99 € HT/mois, masquée (jamais vendue par carte), limites recopiées
+-- Offre fondateur : 20,99 € HT/mois (prix de Pro), masquée (jamais vendue par carte), limites recopiées
 -- en 6a ; toutes les fonctions actuelles plus celles d'Équipe, sauf le support prioritaire,
 -- le domaine personnel et le support dédié (ni aujourd'hui, ni promis).
 UPDATE asso_plans SET
-  name = 'Offre fondateur', tagline = 'Clients de la première heure', price_cents = 2999, price_label = NULL,
+  name = 'Offre fondateur', tagline = 'Clients de la première heure', price_cents = 2099, price_label = NULL,
   display_order = 90, is_visible = 0, is_trial = 0, is_custom_quote = 0, is_featured = 0,
   limit_ai_image_per_month = 0, bonus_ai_first_week = 0, limit_mail_ai_batches_per_month = 500,
   feature_email_diffusion = 1, feature_advanced_stats = 1, feature_recurring_invoices = 1,
@@ -348,7 +353,7 @@ WHERE COALESCE(o.slug, '') LIKE 'demo%'
   AND o.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM asso_subscriptions s WHERE s.org_id = o.id);
 
--- ---------- 6e) EN DERNIER : assokit devient « Pro », 29,99 € HT/mois ----------
+-- ---------- 6e) EN DERNIER : assokit devient « Pro », 20,99 € HT/mois ----------
 -- Seulement quand plus aucun client réel n'y est rattaché (sinon rien ne change, et la
 -- relance après cli-rattacher-fondateur.php le fera) :
 --   - aucune association (hors démos « demo… », hors supprimées, hors essais, hors
@@ -363,7 +368,7 @@ WHERE COALESCE(o.slug, '') LIKE 'demo%'
 -- Le slug est gardé : ak_offer_price (includes-pricing.php), le repli d'essai
 -- (trial-helpers.php) et les liens ?plan=assokit suivent sans changement.
 UPDATE asso_plans p SET
-  p.name = 'Pro', p.tagline = 'Associations actives et TPE', p.price_cents = 2999, p.price_label = NULL,
+  p.name = 'Pro', p.tagline = 'Associations actives et TPE', p.price_cents = 2099, p.price_label = NULL,
   p.display_order = 2, p.is_visible = 1, p.is_trial = 0, p.is_custom_quote = 0, p.is_featured = 1,
   p.limit_adherents = 500, p.limit_managers = 10, p.limit_users = NULL, p.limit_invoices_total = NULL,
   p.limit_quotes_total = NULL, p.limit_contacts = NULL, p.limit_ai_text_per_month = 300,

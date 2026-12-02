@@ -110,6 +110,32 @@ $amt = fn(array $p) => str_replace("{$nb}€", '', $p['ht']);
 $per = fn(array $p) => '€' . $nb . 'HT/mois';
 $ttc_line = fn(array $p) => $p['has_vat'] ? 'soit ' . $p['ttc'] . ' TTC par mois' : '';
 
+// Phrases chiffrées (prix par jour, écarts entre formules, coût par unité) : toujours CALCULÉES à
+// partir des prix et des volumes lus ci-dessus, jamais écrites en dur, pour rester justes quand la
+// grille change (décembre 2026 : Pro à 20,99 € HT/mois, soit 1 € de plus qu'Essentiel).
+// « 1 € » pour un montant rond, sinon « 0,70 € » (espaces insécables).
+$eur = fn(int $cents) => ($cents % 100 === 0 ? number_format(intdiv($cents, 100), 0, ',', $nb) : number_format($cents / 100, 2, ',', $nb)) . $nb . '€';
+$cents = fn(string $slug) => (int)$P[$slug]['price'];
+// Prix par jour (mois de 30 jours) : « 0,70 € HT »
+$per_day = fn(string $slug) => $eur((int)round($cents($slug) / 30)) . $nb . 'HT';
+// Écart de prix entre deux formules (centimes, 0 si la seconde n'est pas plus chère)
+$gap = fn(string $from, string $to) => max(0, $cents($to) - $cents($from));
+// Rapport de volumes « 6 », « 2,5 », « 2,7 » (null si une limite est vide ou nulle)
+$ratio = function (string $from, string $to, string $k) use ($P): ?string {
+    $a = $P[$from][$k]; $b = $P[$to][$k];
+    if ($a === null || $b === null || (int)$a <= 0) return null;
+    $r = round((int)$b / (int)$a, 1);
+    return rtrim(rtrim(number_format($r, 1, ',', ''), '0'), ',');
+};
+// Coût d'une unité à pleine utilisation : prix ÷ volume (× $per pour « 100 e-mails »), en centimes arrondis
+$unit = function (string $slug, string $k, int $per = 1) use ($P, $cents): ?int {
+    $v = $P[$slug][$k];
+    return ($v === null || (int)$v <= 0) ? null : (int)round($cents($slug) * $per / (int)$v);
+};
+$gap_ess_pro = $gap('ak-essentiel', 'assokit');
+$gap_pro_equ = $gap('assokit', 'ak-equipe');
+$mem_ess_pro = $ratio('ak-essentiel', 'assokit', 'adherents');
+
 $breadcrumb = build_breadcrumb_jsonld([
     ['name' => 'Accueil', 'url' => '/'],
     ['name' => 'Tarifs',  'url' => '/tarifs'],
@@ -235,7 +261,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
   <div class="pub-container">
 
     <p class="ak-anchor-line">
-      <?= $ae('Avec Pro, les cotisations en retard sont relancées sans vous, les factures récurrentes se préparent toutes seules et le copilote vous propose chaque jour par où commencer' . ($is_ref ? ', pour environ 1&nbsp;€&nbsp;HT par jour' : '') . '.',
+      <?= $ae('Avec Pro, les cotisations en retard sont relancées sans vous, les factures récurrentes se préparent toutes seules et le copilote vous propose chaque jour par où commencer' . ($is_ref ? ', pour environ ' . pub_h($per_day('assokit')) . ' par jour' : '') . '.',
               'Avec Pro, vos devis se signent en ligne, vos impayés sont relancés dès le lendemain de l’échéance et vos factures d’abonnement se créent chaque mois toutes seules.') ?>
     </p>
     <?php if ($is_ref): ?>
@@ -259,7 +285,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
           <span class="ak-pcard-amt"><?= pub_h($amt($price['ak-essentiel'])) ?></span><span class="ak-pcard-per"><?= pub_h($per($price['ak-essentiel'])) ?></span>
         </div>
         <?php if ($price['ak-essentiel']['has_vat']): ?><p class="ak-pcard-ttc"><?= pub_h($ttc_line($price['ak-essentiel'])) ?></p><?php endif; ?>
-        <p class="ak-pcard-sub">Sans engagement · <?= pub_h($who('ak-essentiel', true)) ?><?= $is_ref ? ' · environ 0,67&nbsp;€&nbsp;HT par jour' : '' ?></p>
+        <p class="ak-pcard-sub">Sans engagement · <?= pub_h($who('ak-essentiel', true)) ?><?= $is_ref ? ' · environ ' . pub_h($per_day('ak-essentiel')) . ' par jour' : '' ?></p>
         <p class="ak-pcard-desc">Fini les classeurs, les tableurs éparpillés et les reçus dans une boîte à chaussures : toute votre gestion tient au même endroit, prête le jour où le comptable ou le bureau vous la demande.</p>
         <a href="/signup" class="ak-pcard-cta ak-pcard-cta-ghost">Commencer gratuitement</a>
         <p class="ak-pcard-reassure">L’essai gratuit de <?= $trial_days ?>&nbsp;jours se fait sur Pro, sans carte bancaire. À la fin, choisissez Essentiel si cela vous suffit.</p>
@@ -294,7 +320,10 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
           <span class="ak-pcard-amt"><?= pub_h($amt($price['assokit'])) ?></span><span class="ak-pcard-per"><?= pub_h($per($price['assokit'])) ?></span>
         </div>
         <?php if ($price['assokit']['has_vat']): ?><p class="ak-pcard-ttc"><?= pub_h($ttc_line($price['assokit'])) ?></p><?php endif; ?>
-        <p class="ak-pcard-sub"><?= $is_ref ? 'Environ 1&nbsp;€&nbsp;HT par jour · 10&nbsp;€&nbsp;HT de plus qu’Essentiel, pour 10 fois plus de membres' : 'Sans engagement · ' . pub_h($who('assokit')) ?></p>
+        <p class="ak-pcard-sub"><?= $is_ref
+            ? 'Environ ' . pub_h($per_day('assokit')) . ' par jour'
+              . ($gap_ess_pro > 0 ? ' · ' . pub_h($eur($gap_ess_pro)) . '&nbsp;HT de plus qu’Essentiel' . ($mem_ess_pro !== null ? ', pour ' . pub_h($mem_ess_pro) . ' fois plus de membres' : '') : '')
+            : 'Sans engagement · ' . pub_h($who('assokit')) ?></p>
         <p class="ak-pcard-desc">Les tâches qui vous suivaient le soir (relancer, refacturer, faire signer, chercher par où commencer) se font sans vous, ou en deux clics.</p>
         <a href="/signup" class="ak-pcard-cta ak-pcard-cta-primary">Essayer gratuitement <?= $trial_days ?>&nbsp;jours</a>
         <p class="ak-pcard-reassure">Sans carte bancaire · si vous ne choisissez pas de formule, rien n’est prélevé · vos données restent à vous</p>
@@ -330,8 +359,21 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
           <span class="ak-pcard-amt"><?= pub_h($amt($price['ak-equipe'])) ?></span><span class="ak-pcard-per"><?= pub_h($per($price['ak-equipe'])) ?></span>
         </div>
         <?php if ($price['ak-equipe']['has_vat']): ?><p class="ak-pcard-ttc"><?= pub_h($ttc_line($price['ak-equipe'])) ?></p><?php endif; ?>
-        <p class="ak-pcard-sub"><?= $is_ref
-            ? 'Pour 2 fois le prix de Pro : 6 fois plus de membres, 2,5 fois plus de gestionnaires, 2,7 fois plus d’e-mails. Soit 2,40&nbsp;€&nbsp;HT par gestionnaire avec une équipe de 25, et environ 0,02&nbsp;€&nbsp;HT par membre avec 3&nbsp;000 membres.'
+        <?php
+        // « Pour 39 € HT de plus que Pro : 6 fois plus de membres… » : écarts et rapports calculés
+        $equ_more = array_values(array_filter([
+            ($r = $ratio('assokit', 'ak-equipe', 'adherents')) !== null ? $r . ' fois plus de membres' : null,
+            ($r = $ratio('assokit', 'ak-equipe', 'managers')) !== null ? $r . ' fois plus de gestionnaires' : null,
+            ($r = $ratio('assokit', 'ak-equipe', 'emails')) !== null ? $r . ' fois plus d’e-mails' : null,
+        ]));
+        $equ_unit = array_values(array_filter([
+            ($u = $unit('ak-equipe', 'managers')) !== null ? $eur($u) . $nb . 'HT par gestionnaire avec une équipe de ' . $fi($P['ak-equipe']['managers']) : null,
+            ($u = $unit('ak-equipe', 'adherents')) !== null ? 'environ ' . $eur($u) . $nb . 'HT par membre avec ' . $fi($P['ak-equipe']['adherents']) . ' membres' : null,
+        ]));
+        ?>
+        <p class="ak-pcard-sub"><?= ($is_ref && $gap_pro_equ > 0 && $equ_more)
+            ? pub_h('Pour ' . $eur($gap_pro_equ) . $nb . 'HT de plus que Pro' . $nb . ': ' . implode(', ', $equ_more) . '.'
+                    . ($equ_unit ? ' Soit ' . implode(', et ', $equ_unit) . '.' : ''))
             : 'Sans engagement · ' . pub_h($who('ak-equipe')) ?></p>
         <p class="ak-pcard-desc">Quand plusieurs personnes gèrent chaque jour, moins de choses tombent entre deux chaises : chacun reçoit ses priorités, chacun voit qui s’occupe de quoi, et le trésorier a moins de mauvaises surprises.</p>
         <a href="/signup" class="ak-pcard-cta ak-pcard-cta-dark">Essayer gratuitement <?= $trial_days ?>&nbsp;jours</a>
@@ -430,7 +472,7 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
   <div class="pub-container">
     <div class="pub-section-head">
       <span class="pub-section-eyebrow">Pro ou Équipe&nbsp;?</span>
-      <h2 class="pub-h2">Pour 30&nbsp;€&nbsp;HT de plus que Pro, <em>ce qui change vraiment</em></h2>
+      <h2 class="pub-h2"><?= $gap_pro_equ > 0 ? 'Pour ' . pub_h($eur($gap_pro_equ)) . '&nbsp;HT de plus que Pro, ' : 'Pro ou Équipe&nbsp;: ' ?><em>ce qui change vraiment</em></h2>
     </div>
     <div class="ak-table-wrap">
       <table class="ak-cmp ak-cmp-2">
@@ -458,9 +500,15 @@ $ae = fn(string $a, string $e) => '<span data-v="a">' . $a . '</span><span data-
         <caption>Ce que coûte chaque unité, à pleine utilisation (prix ÷ volume maximal de la formule)</caption>
         <thead><tr><th scope="col"></th><th scope="col">Pro</th><th scope="col">Équipe</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Par gestionnaire et par mois</th><td>3,00&nbsp;€&nbsp;HT</td><td><strong>2,40&nbsp;€&nbsp;HT</strong></td></tr>
-          <tr><th scope="row">Par membre et par mois</th><td>0,06&nbsp;€&nbsp;HT</td><td><strong>0,02&nbsp;€&nbsp;HT</strong></td></tr>
-          <tr><th scope="row">Pour 100 e-mails</th><td>1,00&nbsp;€&nbsp;HT</td><td><strong>0,75&nbsp;€&nbsp;HT</strong></td></tr>
+          <?php
+          // Prix ÷ volume maximal, calculé ; la valeur la plus basse de chaque ligne est en gras
+          foreach ([['Par gestionnaire et par mois', 'managers', 1], ['Par membre et par mois', 'adherents', 1], ['Pour 100 e-mails', 'emails', 100]] as [$u_lbl, $u_k, $u_per]):
+              $u_pro = $unit('assokit', $u_k, $u_per); $u_equ = $unit('ak-equipe', $u_k, $u_per);
+              if ($u_pro === null || $u_equ === null) continue;
+              $u_cell = fn(int $v, bool $best) => ($best ? '<strong>' : '') . pub_h(ak_price_eur($v)) . '&nbsp;HT' . ($best ? '</strong>' : '');
+          ?>
+          <tr><th scope="row"><?= pub_h($u_lbl) ?></th><td><?= $u_cell($u_pro, $u_pro < $u_equ) ?></td><td><?= $u_cell($u_equ, $u_equ < $u_pro) ?></td></tr>
+          <?php endforeach; ?>
         </tbody>
       </table>
     </div>

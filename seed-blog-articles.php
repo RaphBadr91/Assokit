@@ -25,6 +25,12 @@ if (!$is_cli) {
 
 echo "=== SEED BLOG ARTICLES ===\n\n";
 
+// Prix d'Assokit cités dans les articles : lus en base (asso_plans, grille en vigueur) par
+// includes-pricing.php, jamais écrits en dur. « dès 19,99 € HT/mois » en décembre 2026 (Essentiel ;
+// Pro 20,99 €, Équipe 59,99 € HT/mois). Base sans la grille : valeurs de référence d'includes-pricing.php.
+require_once __DIR__ . '/includes-pricing.php';
+$seed_from_price = ak_offer_from_price(isset($pdo) && $pdo instanceof PDO ? $pdo : null);
+
 $articles = [
     // ==========================================================
     // 1. ASSOCIATIONS
@@ -117,7 +123,7 @@ Une fois l'asso officielle, il y a quelques formalités à anticiper :
 Les coûts à anticiper :
 - Compte bancaire associatif : 0-15 €/mois selon les banques
 - Assurance RC : à partir de 80 €/an
-- Outils de gestion (comme Assokit) : dès 19,99 € HT/mois (formule Essentiel), après un essai gratuit de 14 jours
+- Outils de gestion (comme Assokit) : {$seed_from_price} (formule Essentiel), après un essai gratuit de 14 jours
 
 ## En résumé
 

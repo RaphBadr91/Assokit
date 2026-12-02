@@ -283,6 +283,28 @@ if (!function_exists('ak_trial_end_label')) {
     }
 }
 
+if (!function_exists('ak_pro_price_ht')) {
+    /**
+     * Prix mensuel HT de Pro (ligne assokit) en euros, pour l'ancienne table subscriptions (price_ht) :
+     * lu en base dès que la ligne porte la grille (grille_version >= 202611) ; sinon (ligne encore à
+     * l'ancien prix, colonne absente, base en erreur) le prix de la grille, 20,99 € HT.
+     */
+    function ak_pro_price_ht(PDO $pdo): float {
+        $ref = defined('AK_OFFER_HT_CENTS') && (int)AK_OFFER_HT_CENTS > 0 ? (int)AK_OFFER_HT_CENTS : 2099;
+        try {
+            if (isset(ak_db_columns($pdo, 'asso_plans')['grille_version'])) {
+                $st = $pdo->query("SELECT price_cents FROM asso_plans WHERE slug = 'assokit' AND COALESCE(grille_version, 0) >= 202611
+                                   AND price_cents > 0 ORDER BY id LIMIT 1");
+                $c = $st ? (int)$st->fetchColumn() : 0;
+                if ($c > 0) return round($c / 100, 2);
+            }
+        } catch (Throwable $e) {
+            error_log('[ak_pro_price_ht] ' . get_class($e));
+        }
+        return round($ref / 100, 2);
+    }
+}
+
 if (!function_exists('ak_signup_trial_rows')) {
     /**
      * Éléments de l'essai d'une association venue de l'inscription en ligne : dossier « Projets
@@ -313,7 +335,7 @@ if (!function_exists('ak_signup_trial_rows')) {
                     'org_id' => $org_id,
                     'plan' => ak_db_pick($pdo, 'subscriptions', 'plan', ['pro', 'association', 'essentiel']) ?? 'pro',
                     'status' => $sub_status, 'billing_cycle' => ak_db_pick($pdo, 'subscriptions', 'billing_cycle', ['monthly']) ?? 'monthly',
-                    'price_ht' => 29.99, 'tva_rate' => 20.00, 'current_period_end' => $trial_end,
+                    'price_ht' => ak_pro_price_ht($pdo), 'tva_rate' => 20.00, 'current_period_end' => $trial_end,
                 ], ['started_at' => 'NOW()', 'current_period_start' => 'NOW()', 'created_at' => 'NOW()']);
             }
         } catch (Throwable $e) {

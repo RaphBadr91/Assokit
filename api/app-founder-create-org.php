@@ -128,8 +128,8 @@ try {
                     'org_id' => $new_org_id,
                     'plan' => ak_db_pick($pdo, 'subscriptions', 'plan', ['pro', 'association', 'essentiel']) ?? 'pro',
                     'status' => $legacy_status, 'billing_cycle' => ak_db_pick($pdo, 'subscriptions', 'billing_cycle', ['monthly']) ?? 'monthly',
-                    // Même ligne que l'inscription (trial-helpers.php) : prix de Pro, 29,99 € HT
-                    'price_ht' => 29.99, 'tva_rate' => 20.00, 'current_period_end' => $period_end,
+                    // Même ligne que l'inscription (trial-helpers.php) : prix de Pro lu en base (repli 20,99 € HT)
+                    'price_ht' => (function_exists('ak_pro_price_ht') ? ak_pro_price_ht($pdo) : 20.99), 'tva_rate' => 20.00, 'current_period_end' => $period_end,
                 ], ['started_at' => 'NOW()', 'current_period_start' => 'NOW()', 'created_at' => 'NOW()']);
             }
         } catch (Throwable $e) { error_log('[app-founder-create-org] essai historique : ' . get_class($e)); }

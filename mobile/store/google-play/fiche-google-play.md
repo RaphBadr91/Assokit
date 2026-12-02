@@ -95,7 +95,7 @@ Une question ? Écrivez-nous à contact@assokit.fr
 
 Le règlement Google Play sur les paiements interdit d'orienter les utilisateurs vers un moyen de paiement autre que la facturation Google Play, **y compris depuis la fiche Play Store** (la fiche est citée en toutes lettres, au même titre que les boutons, liens et pages web de l'application). D'où les choix suivants :
 
-- **aucun prix** (ni 49,99 € HT/mois, ni « sur devis ») ;
+- **aucun prix** (ni prix de formule en « € HT/mois », quel qu'il soit, ni « sur devis ») ;
 - **aucun lien ni appel à l'action** du type « abonnez-vous sur assokit.fr », et aucun renvoi vers une inscription sur le site à une formule payante (ni « essai PRO », ni « formule ») ;
 - on dit seulement ce qui est vrai et neutre : un compte est nécessaire, il se crée depuis l'application (bouton « Créer ma démo »), et **rien ne s'achète dans l'application**.
 

@@ -56,7 +56,7 @@ function akc_upsell_role(): string
     return (string)($u['role'] ?? ($_SESSION['role'] ?? ''));
 }
 
-/** Prix mensuel HT lu en base : « 29,99 € HT/mois ». */
+/** Prix mensuel HT lu en base : « 20,99 € HT/mois ». */
 function akc_upsell_price_label(?int $cents): string
 {
     if ($cents === null || $cents <= 0) return '';

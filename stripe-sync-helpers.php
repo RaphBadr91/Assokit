@@ -390,7 +390,7 @@ if (!function_exists('ak_stripe_sub_items')) {
      * son produit Stripe (ak_formule_<slug>, prix plus ancien remplacé depuis), sinon par
      * metadata[plan_slug] ; l'add-on par son prix (addon_domain_price_id) ou son produit.
      * Un même prix Stripe peut servir à deux formules (l'offre fondateur est prélevée au prix de Pro,
-     * 29,99 € HT : stripe-setup-helpers.php) : la formule actuelle de l'abonnement ($prefer_plan_id) est
+     * 20,99 € HT : stripe-setup-helpers.php) : la formule actuelle de l'abonnement ($prefer_plan_id) est
      * alors gardée, puis celle de metadata[plan_slug], puis la formule proposée (is_visible).
      * @return array{plan_id: ?int, plan_price_id: ?string, addon_item: ?array, plan_item_id: ?string}
      */

@@ -17,7 +17,7 @@
  * asso_plans) le confirme : formule courante payante, active, réglée
  * hors Stripe, ni résiliée, ni en essai, ni offerte, ni Sur-mesure
  * (facturé à part), mensuelle.
- * Montant : asso_plans.price_cents est le prix HT (« 29,99 € HT/mois » pour Pro et l'offre fondateur) ;
+ * Montant : asso_plans.price_cents est le prix HT (« 20,99 € HT/mois » pour Pro et l'offre fondateur) ;
  * TVA = ak_manual_invoice_vat_rate() (includes-pricing.php : taux de la
  * plateforme, celui de Stripe, si la société est assujettie), TTC = HT
  * + TVA calculé par ak_create_invoice.
@@ -36,9 +36,9 @@
  *
  * Baisse de formule programmée (stripe-change-plan.php : asso_subscriptions.pending_plan_id, à la fin de
  * la période payée) : appliquée AVANT la facture, qui porte donc le prix de la nouvelle formule. Les
- * abonnements Stripe suivent le webhook. Offre fondateur (29,99 € HT, payée sur facture) : facturée ici
- * comme toute formule ; les comptes historiques rattachés gardent organizations.monthly_price_cents = 2999
- * (cli-rattacher-fondateur.php), sinon le montant serait « à confirmer ».
+ * abonnements Stripe suivent le webhook. Offre fondateur (20,99 € HT, le prix de Pro, payée sur facture) : facturée ici
+ * comme toute formule ; les comptes historiques rattachés gardent organizations.monthly_price_cents = prix de l'offre (2099)
+ * (cli-rattacher-fondateur.php ; 2999 → 2099 par migrations/2026-12-02-pro-20-99.sql), sinon le montant serait « à confirmer ».
  * ============================================================
  */
 
@@ -249,7 +249,7 @@ foreach ($orgs as $org) {
         if (!$existing) {
             // ----- 5) Facture : HT = prix de la formule (asso_plans.price_cents est HT, comme la grille,
             // le cockpit et Stripe) ; TVA de la plateforme si la société y est assujettie ; TTC = HT + TVA
-            // (ak_create_invoice). 29,99 € HT → 35,99 € TTC à 20 %, le prix payé par carte.
+            // (ak_create_invoice). 20,99 € HT → 25,19 € TTC à 20 %, le prix payé par carte.
             $ht = (int) $sub['price_cents'];
             $inv = ak_create_invoice($pdo, $orgId, [
                 'amount_ht_cents' => $ht,

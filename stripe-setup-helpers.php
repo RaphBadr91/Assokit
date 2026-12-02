@@ -416,7 +416,7 @@ if (!function_exists('ak_stripe_auto_setup')) {
                     . ($price['archived'] ? ' Ancien prix ' . implode(', ', $price['archived']) . ' archivé : les associations déjà abonnées gardent leur montant, les nouvelles paient le nouveau.' : ''));
             }
             // Offre fondateur (masquée, clients de la première heure) : prélevée au prix Stripe de la formule vendue
-            // de MÊME montant (Pro, 29,99 € HT). Elle n'est jamais vendue (is_visible = 0 : refusée par
+            // de MÊME montant (Pro, 20,99 € HT). Elle n'est jamais vendue (is_visible = 0 : refusée par
             // stripe-create-payment-intent.php) ; le prix ne sert qu'aux abonnements par carte rattachés à cette
             // offre, et la synchronisation garde « fondateur » à prix égal (ak_stripe_sub_items).
             $linked = [];

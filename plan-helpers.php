@@ -655,7 +655,7 @@ function ak_bilan_analytique_gate(PDO $pdo, int $org_id): array {
 // 3b. Grille de novembre 2026 : formules, fonctions, gestionnaires, crédits IA, e-mails
 // ============================================================
 // Lignes asso_plans de la grille (migrations/2026-11-09-grille-tarifaire.sql) :
-//   ak-essentiel (Essentiel, 19,99 € HT/mois), assokit (Pro, 29,99 €), ak-equipe (Équipe, 59,99 €),
+//   ak-essentiel (Essentiel, 19,99 € HT/mois), assokit (Pro, 20,99 €), ak-equipe (Équipe, 59,99 €),
 //   sur-mesure (sur devis), fondateur (masquée), pro-essai (Essai Pro), demarrage (accès limité).
 // Tout ce qui suit laisse passer en cas de doute (colonne absente, table absente, erreur) :
 // chaque chantier fonctionne avec ou sans les autres, avec ou sans Stripe.

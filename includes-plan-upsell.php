@@ -114,7 +114,7 @@ function ak_upsell_pro_info(PDO $pdo): array {
     return $out;
 }
 
-/** « 29,99 € HT/mois », ou '' si le prix n'est pas connu. */
+/** « 20,99 € HT/mois », ou '' si le prix n'est pas connu. */
 function ak_upsell_month_label(?int $cents): string {
     if ($cents === null || $cents <= 0 || !function_exists('ak_price_eur')) return '';
     return ak_price_eur($cents) . "\u{00A0}HT/mois";

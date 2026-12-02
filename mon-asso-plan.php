@@ -105,7 +105,7 @@ $sub_vat_rate = function_exists('ak_live_sub_vat_rate') ? ak_live_sub_vat_rate($
 // applicable » (société non assujettie) : le montant affiché est celui de la facture.
 $invoice_vat_rate = (!$live_stripe && !in_array((string)$payment_mode, ['stripe', 'free_grant'], true) && function_exists('ak_manual_invoice_vat_rate'))
     ? (ak_manual_invoice_vat_rate($pdo) ?? 0.0) : null;
-// « 29,99 € HT/mois (35,99 € TTC) » si une TVA s'applique, sinon « 29,99 € HT/mois » (HT = prix payé)
+// « 20,99 € HT/mois (25,19 € TTC) » si une TVA s'applique, sinon « 20,99 € HT/mois » (HT = prix payé)
 $fmt_month = function (int $cents) use ($sub_vat_rate, $invoice_vat_rate): string {
     return ak_pc_price_label($cents, $sub_vat_rate ?? $invoice_vat_rate ?? 0.0);
 };

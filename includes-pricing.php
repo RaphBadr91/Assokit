@@ -58,7 +58,7 @@ if (!function_exists('pricing_org_is_vat_subject')) {
 // si la base ne répond pas, ou tant que la ligne n'a pas reçu les valeurs de la grille
 // (asso_plans.grille_version < 202611 : migrations/2026-11-09-grille-tarifaire.sql) ; le TTC
 // n'est jamais écrit en dur. Aucun prix d'ancienne formule n'est affiché sur le site.
-if (!defined('AK_OFFER_HT_CENTS')) define('AK_OFFER_HT_CENTS', 2999);         // Pro (slug assokit)
+if (!defined('AK_OFFER_HT_CENTS')) define('AK_OFFER_HT_CENTS', 2099);         // Pro (slug assokit) : 20,99 € HT (décision du 02/12/2026 ; 29,99 € avant)
 if (!defined('AK_ADDON_DOMAIN_HT_CENTS')) define('AK_ADDON_DOMAIN_HT_CENTS', 1000); // option domaine : plus vendue (fonction non livrée)
 if (!defined('AK_GRID_VERSION')) define('AK_GRID_VERSION', 202611);
 /** Prix masqué du Sur-mesure : jamais de montant, toujours suivi de « Sur devis — nous contacter ». */
@@ -78,20 +78,20 @@ if (!defined('AK_SITE_TERMS_VERSION')) define('AK_SITE_TERMS_VERSION', '2026-11-
 if (!function_exists('ak_grid_reference')) {
     /**
      * Valeurs de référence de la grille (spécification du 09/11/2026, limites de membres revues
-     * ensuite : Essentiel 50, Équipe 3 000), par slug : prix HT en centimes et limites affichées.
+     * ensuite : Essentiel 50, Équipe 3 000 ; Pro à 20,99 € HT depuis le 02/12/2026), par slug : prix HT en centimes et limites affichées.
      * Servent de repli ; la base fait foi dès que la ligne porte grille_version >= AK_GRID_VERSION.
      */
     function ak_grid_reference(): array {
         return [
             'ak-essentiel' => ['price' => 1999, 'adherents' => 50,   'managers' => 3,  'ai' => 30,  'emails' => 500,  'mail_ai' => 0],
-            'assokit'      => ['price' => 2999, 'adherents' => 500,  'managers' => 10, 'ai' => 300, 'emails' => 3000, 'mail_ai' => 0],
+            'assokit'      => ['price' => 2099, 'adherents' => 500,  'managers' => 10, 'ai' => 300, 'emails' => 3000, 'mail_ai' => 0],
             'ak-equipe'    => ['price' => 5999, 'adherents' => 3000, 'managers' => 25, 'ai' => 500, 'emails' => 8000, 'mail_ai' => 500],
         ];
     }
 }
 
 if (!function_exists('ak_price_eur')) {
-    /** 2999 → « 29,99 € » (espace insécable avant €). */
+    /** 2099 → « 20,99 € » (espace insécable avant €). */
     function ak_price_eur(int $cents): string {
         return number_format($cents / 100, 2, ',', "\u{00A0}") . "\u{00A0}€";
     }
@@ -101,9 +101,9 @@ if (!function_exists('ak_price_split')) {
     /**
      * Montant HT (centimes) → TVA → TTC. $vat_rate en % : 0 = pas de TVA (art. 293 B du CGI),
      * null = taux inconnu (base indisponible : seul le HT est affiché).
-     * Clés : ht_cents, vat_cents, ttc_cents, vat_rate, has_vat, vat_known, ht, vat, ttc (« 29,99 € »),
-     * rate_label (« 20 % »), per_month (« 29,99 € HT/mois », toujours « HT », même sans TVA),
-     * ttc_note (« 35,99 € TTC », « TVA non applicable » ou ''), label (« 29,99 € HT/mois (35,99 € TTC) »).
+     * Clés : ht_cents, vat_cents, ttc_cents, vat_rate, has_vat, vat_known, ht, vat, ttc (« 20,99 € »),
+     * rate_label (« 20 % »), per_month (« 20,99 € HT/mois », toujours « HT », même sans TVA),
+     * ttc_note (« 25,19 € TTC », « TVA non applicable » ou ''), label (« 20,99 € HT/mois (25,19 € TTC) »).
      */
     function ak_price_split(int $ht_cents, ?float $vat_rate): array {
         $known = $vat_rate !== null;
@@ -367,7 +367,7 @@ if (!function_exists('ak_site_option_price')) {
 if (!function_exists('ak_offer_price')) {
     /**
      * Prix de la formule Pro (slug assokit), clés d'ak_price_split. Conservé pour les pages et les
-     * e-mails qui ne citent qu'un prix : « Gardez tout pour 29,99 € HT/mois ».
+     * e-mails qui ne citent qu'un prix : « Gardez tout pour 20,99 € HT/mois ».
      */
     function ak_offer_price(?PDO $pdo = null): array {
         return ak_plan_price('assokit', $pdo);

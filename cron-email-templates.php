@@ -98,7 +98,7 @@ function cron_email_render(string $type, array $vars): array
             $cta = ['label' => 'Régler maintenant', 'url' => $vars['billing_url']];
             break;
 
-        // Fin d'essai (grille 2026) : Pro mis en avant, « Gardez tout pour 29,99 € HT/mois », Essentiel
+        // Fin d'essai (grille 2026) : Pro mis en avant, « Gardez tout pour 20,99 € HT/mois », Essentiel
         // et Équipe proposés, note de TVA. Ces e-mails partent sans adresse de réponse : pas de
         // « répondez-nous ». Bouton vers /mon-asso-plan (site uniquement, jamais dans l'appli).
         case 'essai_j7':
