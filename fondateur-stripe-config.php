@@ -753,7 +753,7 @@ render_sidebar('fondateur-stripe-config');
       <li>Clés de <strong>test</strong> dans le bloc 1, puis <strong>« Configurer Stripe automatiquement »</strong> et <strong>« Activer les paiements »</strong>.</li>
       <li>Essai complet avec une association de test (bloc 3, seules les associations de test voient le paiement) : carte 4242 4242 4242 4242, carte 3-D Secure 4000 0025 0000 3155, carte refusée 4000 0000 0000 9995, IBAN de test.</li>
       <li>Clés du mode <strong>réel</strong> dans le bloc 1, puis de nouveau « Configurer Stripe automatiquement » et « Activer les paiements ».</li>
-      <li>Mentions légales des factures : renseignez <a href="/fondateur-cockpit/societe" style="color:#059669;">Paramètres société</a> (raison sociale, SIREN, adresse) — Assokit les écrit sur chaque client Stripe, avec la mention de TVA. Dans Stripe : e-mails aux clients, relances automatiques (3 semaines).</li>
+      <li>Mentions légales des factures : renseignez <a href="/fondateur-cockpit/societe" style="color:#059669;">Paramètres société</a> (raison sociale, SIREN ou numéro d’immatriculation, adresse) — Assokit les écrit sur chaque client Stripe, avec la mention de TVA. Société pas encore immatriculée : les paiements fonctionnent ; complétez dès que possible, puis relancez la configuration. Dans Stripe : e-mails aux clients, relances automatiques (3 semaines).</li>
     </ol>
     <p style="margin:12px 0 0;font-size:13px;color:#475569;">Guide complet, pas à pas : <code>docs/stripe-mise-en-service.md</code>.</p>
   </div>

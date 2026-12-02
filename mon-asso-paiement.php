@@ -59,6 +59,25 @@ if ($org_id <= 0) { header('Location: /'); exit; }
 
 // [PACK 6.5 - SECURITY] Accès finances obligatoire
 require_once __DIR__ . '/finance-permissions.php';
+// Seul l'administrateur active l'abonnement : les autres membres sont invités à le lui demander, sans
+// aucun prix ni formulaire (même règle que le bandeau d'essai et les cartes d'upsell)
+if (!user_can_view_finances($user)) {
+    http_response_code(403);
+    render_head('Activer l’abonnement');
+    render_sidebar('mon-asso-plan');
+    ?>
+    <main class="main">
+      <div style="max-width:600px;margin:60px auto;padding:32px;background:white;border:1px solid #E2E8F0;border-radius:14px;text-align:center;">
+        <div style="font-size:48px;margin-bottom:12px;">🔑</div>
+        <h1 style="font-size:21px;color:#0F172A;margin:0 0 12px;">Une affaire d’administrateur</h1>
+        <p style="color:#475569;font-size:15px;line-height:1.6;margin:0 0 22px;">Demandez à l’administrateur de votre association d’activer l’abonnement.</p>
+        <a href="/dashboard" style="display:inline-block;background:#0F172A;color:white;padding:11px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">← Retour au tableau de bord</a>
+      </div>
+    </main>
+    <?php
+    render_foot();
+    exit;
+}
 require_finance_access('mon-asso-plan', 'le paiement de l\'abonnement');
 
 // Récupération paramètres
@@ -257,7 +276,16 @@ $setup_mode = $setup_end !== null;
 $first_charge_fr = $setup_mode ? date('d/m/Y', $setup_end) : '';
 $first_charge_str = $total_str . ($price['has_vat'] ? ' TTC' : '');
 // Libellé du bouton (repris par le JavaScript après une erreur)
-$btn_label = $setup_mode ? '✓ Souscrire · 0 € aujourd’hui' : '💳 Payer ' . $total_str . ($price['has_vat'] ? ' TTC' : ' HT') . '/mois';
+$btn_label = $setup_mode ? 'Activer mon abonnement · 0 € aujourd’hui' : '💳 Payer ' . $total_str . ($price['has_vat'] ? ' TTC' : ' HT') . '/mois';
+// Offre d'activation (trial-activation-helpers.php) : état de l'essai (en cours, terminé), rappel J-3 prévu,
+// ce que l'association garde (volumes réels). Lecture seule : les gardes ci-dessus restent seules juges.
+require_once __DIR__ . '/trial-activation-helpers.php';
+$act = (!$live_stripe && !$trial_card) ? ak_trial_activation_offer($pdo, $org_id, $target_plan_slug) : ak_trial_activation_empty($target_plan_slug);
+$act_expired = $act['state'] === 'expired' || !empty($trial_info['trial_expired']);
+$page_title = $act_expired ? 'Réactiver mon abonnement' : (($setup_mode || !empty($trial_info['in_trial'])) ? 'Activer mon abonnement' : 'Finaliser votre abonnement');
+$kept_sentence = (!$live_stripe && !$trial_card) ? ak_trial_kept_sentence($pdo, $org_id) : '';
+// Choix de la formule sur la page même : Essentiel, Pro, Équipe (prix lus en base), formule trop petite grisée
+$offer_plans = (!$live_stripe && !$trial_card) ? (ak_pc_offer_plans($pdo)['paid'] ?? []) : [];
 
 render_head('Paiement de l’abonnement');   // render_head ajoute déjà « — Assokit »
 render_sidebar('mon-asso-paiement');
@@ -373,11 +401,38 @@ render_sidebar('mon-asso-paiement');
       <h1 style="margin:0 0 4px;">🎁 Abonnement offert</h1>
       <p style="color:#64748B;margin:0;">Rien à payer : aucun prélèvement, aucune facture d’abonnement</p>
       <?php else: ?>
-      <h1 style="margin:0 0 4px;">💳 Finaliser votre abonnement</h1>
+      <h1 style="margin:0 0 4px;"><?= $act_expired ? '🔄' : '💳' ?> <?= htmlspecialchars($page_title) ?></h1>
       <p style="color:#64748B;margin:0;">Formule <strong><?= htmlspecialchars($plan_label) ?></strong><?= $stripe_ready ? ' — paiement sécurisé par Stripe' : '' ?></p>
       <?php endif; ?>
     </div>
   </div>
+
+  <?php if ($offer_plans && $stripe_ready && !$refusal && !$pending_until): ?>
+    <!-- Choix de la formule : Essentiel, Pro, Équipe (prix lus en base) ; une formule trop petite est grisée -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;" role="list" aria-label="Choisir la formule">
+      <?php foreach ($offer_plans as $op):
+        $op_slug = (string)$op['slug'];
+        $op_cur = $op_slug === (string)($plan['slug'] ?? '');
+        $op_block = ak_pc_usage_blockers($pdo, $org_id, $op);
+        $op_price = ak_pc_price_label((int)$op['price_cents'], $vat_rate);
+        $op_style = 'flex:1;min-width:150px;display:block;padding:12px 14px;border-radius:12px;text-decoration:none;line-height:1.4;';
+      ?>
+        <?php if ($op_block && !$op_cur): ?>
+          <div role="listitem" style="<?= $op_style ?>background:#F8FAFC;border:1px solid #E2E8F0;color:#94A3B8;" title="<?= htmlspecialchars(implode(' ', $op_block)) ?>">
+            <div style="font-weight:700;font-size:14px;"><?= htmlspecialchars($op['label']) ?></div>
+            <div style="font-size:12.5px;"><?= htmlspecialchars($op_price) ?></div>
+            <div style="font-size:11.5px;margin-top:4px;"><?= htmlspecialchars(implode(' ', $op_block)) ?></div>
+          </div>
+        <?php else: ?>
+          <a role="listitem" href="/mon-asso-paiement?plan=<?= htmlspecialchars(rawurlencode($op_slug)) ?>"<?= $op_cur ? ' aria-current="true"' : '' ?>
+             style="<?= $op_style ?><?= $op_cur ? 'background:#ECFDF5;border:2px solid #059669;color:#065F46;' : 'background:white;border:1px solid #E2E8F0;color:#0F172A;' ?>">
+            <div style="font-weight:700;font-size:14px;"><?= $op_cur ? '✓ ' : '' ?><?= htmlspecialchars($op['label']) ?></div>
+            <div style="font-size:12.5px;color:<?= $op_cur ? '#047857' : '#64748B' ?>;"><?= htmlspecialchars($op_price) ?></div>
+          </a>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
 
   <?php if (!empty($trial_info['in_trial']) || !empty($trial_info['trial_expired'])): ?>
     <?php $trial_over = !empty($trial_info['trial_expired']); ?>
@@ -565,15 +620,27 @@ render_sidebar('mon-asso-paiement');
 
         <?php if ($setup_mode): ?>
         <!-- Essai : rien aujourd'hui, premier prélèvement à la fin de l'essai -->
-        <div style="display:flex; justify-content:space-between; gap:10px; padding:10px 12px; margin-top:12px; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:8px; font-size:13px; color:#047857; line-height:1.5;">
-          <div><strong>Aujourd’hui</strong><br>Premier prélèvement le <?= htmlspecialchars($first_charge_fr) ?></div>
-          <div style="text-align:right; white-space:nowrap;"><strong>0 €</strong><br><?= htmlspecialchars($first_charge_str) ?></div>
+        <div style="padding:10px 12px; margin-top:12px; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:8px; font-size:13px; color:#047857; line-height:1.6;">
+          <div><strong>Aujourd’hui : 0 €</strong></div>
+          <div>Premier prélèvement le <strong><?= htmlspecialchars($first_charge_fr) ?></strong> : <strong style="white-space:nowrap;"><?= htmlspecialchars($first_charge_str) ?></strong></div>
+          <div style="font-size:12px; color:#065F46;">Formule <?= htmlspecialchars($plan_label) ?> active dès cette date ; d’ici là, votre essai continue.</div>
         </div>
+        <?php endif; ?>
+
+        <?php if ($kept_sentence !== ''): ?>
+        <!-- Ce que l'association garde : volumes réels lus en base -->
+        <p style="margin:14px 0 0; font-size:13px; color:#0F172A; line-height:1.5;">💾 <?= htmlspecialchars($kept_sentence) ?></p>
         <?php endif; ?>
 
         <!-- Garanties -->
         <div style="background:#F0FDF4; border:1px solid #A7F3D0; border-radius:8px; padding:12px 14px; margin-top:18px; font-size:12px; color:#047857; line-height:1.55;">
+          <?php if ($setup_mode): ?>
+          ✅ <strong>Sans engagement</strong>, annulable à tout moment depuis Mon abonnement<br>
+          <?php if (!empty($act['reminder_3d'])): ?>✅ <strong>Rappel par e-mail 3 jours avant</strong> le premier prélèvement<br><?php endif; ?>
+          ✅ <strong>Paiement sécurisé par Stripe</strong> : aucune surprise<br>
+          <?php else: ?>
           ✅ <strong>Sans engagement</strong> — résiliable à tout moment, effet en fin de période en cours<br>
+          <?php endif; ?>
           ✅ <strong>Renouvellement automatique</strong> chaque mois<br>
           ✅ <strong>Vos données et réglages</strong> sont conservés
         </div>

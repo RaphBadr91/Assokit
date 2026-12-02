@@ -23,6 +23,10 @@
  * d'examen (ak_billing_hidden) : « Non incluse dans votre formule », sans nom de formule, sans
  * prix, sans bouton (règle Apple 3.1.1). Jamais la classe ak-upsell ni l'attribut data-upsell
  * sur un élément verrouillé : l'appli les masque (APP_ONLY_CSS).
+ * Administrateur d'une association en essai dont l'abonnement peut être activé avec le premier
+ * prélèvement à la fin de l'essai (ak_trial_activation_offer, mode « setup ») : la fenêtre ajoute
+ * sous son bouton « 0 € aujourd’hui · fonction ouverte dès le JJ/MM, à la fin de votre essai »
+ * (masquée sans bouton) : la carte enregistrée n'ouvre la formule choisie qu'au premier prélèvement.
  * ------------------------------------------------------------------
  */
 
@@ -222,6 +226,30 @@ function akc_lock_pill(PDO $pdo, int $org_id, string $feature): string
 }
 
 /**
+ * « 0 € aujourd’hui · fonction ouverte dès le JJ/MM, à la fin de votre essai » pour la fenêtre : administrateur, hors appli, association
+ * de la session en essai sans abonnement souscrit, offre d'activation en mode setup (trial-activation-helpers.php).
+ * '' sinon (fichier absent compris).
+ */
+function akc_upsell_setup_note(): string
+{
+    try {
+        if ((function_exists('ak_billing_hidden') && ak_billing_hidden()) || akc_upsell_role() !== 'admin') return '';
+        $pdo = (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) ? $GLOBALS['pdo'] : null;
+        $u = function_exists('current_user') ? (current_user() ?: []) : [];
+        $org_id = (int)($u['org_id'] ?? 0);
+        if (!$pdo || $org_id <= 0) return '';
+        if (!function_exists('ak_trial_activation_offer') && is_file(__DIR__ . '/trial-activation-helpers.php')) require_once __DIR__ . '/trial-activation-helpers.php';
+        if (!function_exists('ak_trial_activation_offer')) return '';
+        $o = ak_trial_activation_offer($pdo, $org_id);
+        if (empty($o['show']) || ($o['mode'] ?? '') !== 'setup' || ($o['state'] ?? '') !== 'trial' || empty($o['first_charge_ts'])) return '';
+        // La fonction verrouillée s'ouvre au premier prélèvement, pas à l'enregistrement de la carte : on le dit
+        return '0 € aujourd’hui · fonction ouverte dès le ' . date('d/m', (int)$o['first_charge_ts']) . ', à la fin de votre essai';
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+/**
  * Fenêtre unique de la page (appelée par render_foot) : <dialog>, configuration et script.
  * '' si aucune fonction verrouillée n'a été inscrite, ou si elle a déjà été émise.
  */
@@ -236,6 +264,11 @@ function akc_upsell_footer(): string
     $json = json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
     if ($json === false) return '';
     $v = @filemtime(__DIR__ . '/assets/ak-upsell.js') ?: 1;
+    $setup = akc_upsell_setup_note();
+    // Sous le bouton (dernier de la ligne) ; masquée quand la fenêtre n'a pas de bouton (#akUpsellCta[hidden])
+    $setup_html = $setup === '' ? '' : '<p class="ak-lock-dialog__setup" style="order:3;flex-basis:100%;margin:2px 0 0;text-align:center;font-size:13px;font-weight:600;color:#047857;">'
+        . htmlspecialchars($setup, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>'
+        . '<style>#akUpsellCta[hidden]+.ak-lock-dialog__setup{display:none!important;}</style>';
     return "\n" . '<dialog id="akUpsellDialog" class="ak-lock-dialog" aria-labelledby="akUpsellTitle" aria-describedby="akUpsellText">'
          . '<div class="ak-lock-dialog__box">'
          . '<div class="ak-lock-dialog__icon" aria-hidden="true">🔒</div>'
@@ -243,6 +276,7 @@ function akc_upsell_footer(): string
          . '<p id="akUpsellText" class="ak-lock-dialog__text"></p>'
          . '<div class="ak-lock-dialog__actions">'
          . '<a id="akUpsellCta" class="btn btn-primary" hidden></a>'
+         . $setup_html
          . '<button type="button" id="akUpsellClose" class="btn btn-ghost">Fermer</button>'
          . '</div></div></dialog>' . "\n"
          . '<script>window.AK_UPSELL=' . $json . ';</script>' . "\n"

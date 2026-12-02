@@ -571,6 +571,17 @@ function today_collect_context(PDO $pdo, array $user, string $profile): array
                     $d = $sr['d'] ?? null;
                     if ($d !== null && (string)($sr['payment_mode'] ?? '') !== 'free_grant') $sub['days_until'] = (int)$d;
                 }
+                // Activation réellement possible (Stripe prêt, formule vendable, aucun refus à la main) : sinon les
+                // suggestions gardent « choisis une formule », sans promettre une réactivation « en 2 minutes »
+                $sub['activation_ok'] = false;
+                if ($ti['in_trial'] || $ti['trial_expired']) {
+                    if (!function_exists('ak_trial_activation_offer') && is_file(__DIR__ . '/trial-activation-helpers.php')) {
+                        try { require_once __DIR__ . '/trial-activation-helpers.php'; } catch (Throwable $e) {}
+                    }
+                    if (function_exists('ak_trial_activation_offer')) {
+                        try { $sub['activation_ok'] = !empty(ak_trial_activation_offer($pdo, $org_id)['show']); } catch (Throwable $e) {}
+                    }
+                }
                 $ctx['subscription'] = $sub;
             } else {
                 $stmt = $pdo->prepare("
@@ -1695,18 +1706,20 @@ function today_fallback_suggestions(array $ctx): array
                 'title' => ($days_until <= 0 || !empty($sub['ends_today'])) ? 'Ton essai Pro se termine aujourd’hui'
                          : 'Ton essai Pro se termine dans ' . $days_until . ' jour' . ($days_until > 1 ? 's' : ''),
                 'description' => (!empty($sub['trial_ends_fr']) ? 'Fin le ' . $sub['trial_ends_fr'] . ' · ' : '')
-                               . 'choisis ta formule pour continuer à profiter d’Assokit',
+                               . (!empty($sub['activation_ok']) ? 'active ton abonnement pour garder tout ce que tu as construit'
+                                                                : 'choisis ta formule pour continuer à profiter d’Assokit'),
                 'link' => '/mon-asso-plan',
-                'link_label' => 'Voir les formules',
+                'link_label' => !empty($sub['activation_ok']) ? 'Activer mon abonnement' : 'Voir les formules',
                 'priority' => 'urgent',
             ];
         } elseif ($sub_status === 'trial_expired') {
             $out[] = [
                 'icon' => '⏳',
                 'title' => (string)($sub['label'] ?? 'Essai terminé'),
-                'description' => 'Tes données sont conservées · choisis une formule pour continuer',
+                'description' => !empty($sub['activation_ok']) ? 'Tes données sont conservées · réactive ton abonnement en 2 minutes'
+                                                               : 'Tes données sont conservées · choisis une formule pour continuer',
                 'link' => '/mon-asso-plan',
-                'link_label' => 'Choisir une formule',
+                'link_label' => !empty($sub['activation_ok']) ? 'Réactiver mon abonnement' : 'Choisir une formule',
                 'priority' => 'urgent',
             ];
         }

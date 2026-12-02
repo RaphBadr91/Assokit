@@ -182,9 +182,16 @@ if (!function_exists('ak_stripe_invoice_footer')) {
                 $lines[] = $l;
             }
             $ids = [];
-            if (trim((string)($c['rcs_city'] ?? '')) !== '' && trim((string)($c['rcs_number'] ?? '')) !== '') $ids[] = 'RCS ' . trim((string)$c['rcs_city']) . ' ' . trim((string)$c['rcs_number']);
+            $rcs_city = trim((string)($c['rcs_city'] ?? ''));
+            $rcs_num = trim((string)($c['rcs_number'] ?? ''));
+            $country = strtoupper(trim((string)($c['address_country'] ?? '')));
+            $foreign = $country !== '' && $country !== 'FR';
+            if ($rcs_city !== '' && $rcs_num !== '' && !$foreign) $ids[] = 'RCS ' . $rcs_city . ' ' . $rcs_num;
             if (trim((string)($c['siret'] ?? '')) !== '') $ids[] = 'SIRET ' . trim((string)$c['siret']);
             elseif (trim((string)($c['siren'] ?? '')) !== '') $ids[] = 'SIREN ' . trim((string)$c['siren']);
+            // Société non française ou pas (encore) inscrite au RCS : son numéro d'immatriculation tel qu'il est
+            // saisi dans Paramètres société (ex. Companies House), jamais un identifiant inventé
+            elseif ($rcs_num !== '' && ($rcs_city === '' || $foreign)) $ids[] = 'Immatriculation : ' . $rcs_num;
             if ($vat > 0 && trim((string)($c['vat_number'] ?? '')) !== '') $ids[] = 'TVA intracommunautaire ' . trim((string)$c['vat_number']);
             if ($ids) $lines[] = implode(' · ', $ids);
             $addr = trim(implode(', ', array_filter([trim((string)($c['address_street'] ?? '')), trim((string)($c['address_complement'] ?? '')),
@@ -737,6 +744,8 @@ if (!function_exists('ak_stripe_apply_subscription')) {
         $just_paid = $stripe_status === 'active' && ($first_payment || $before === 'overdue');
         if ($local_status === 'active') {
             ak_end_trial_after_payment($pdo, $org_id, $stripe_sub_id, $just_paid);
+            // Premier prélèvement de fin d'essai refusé puis réglé : la conversion date de ce paiement
+            if ($just_paid && $before === 'overdue') ak_stripe_stamp_late_conversion($pdo, $org_id, $sub);
             // Premier paiement, ou premier prélèvement de fin d'essai réglé après un refus (une seule fois par
             // abonnement : un abonnement qui sort d'un retard a déjà eu son e-mail de bienvenue)
             if ($first_payment || $just_paid) ak_stripe_on_first_payment($pdo, $org_id, $plan_id, $sub);
@@ -1371,7 +1380,11 @@ if (!function_exists('ak_stripe_notify_trial_subscribed')) {
                 '<p>Bonjour,</p><p>Merci ! ' . $how . ' pour l’abonnement Assokit de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' ».</p>'
                 . '<p><strong>Aucun prélèvement aujourd’hui</strong> : votre essai gratuit continue' . ($date !== '' ? ' jusqu’au <strong>' . ak_stripe_h($date) . '</strong>' : '') . '. '
                 . 'Le premier prélèvement' . ($amount !== '' ? ' de <strong>' . ak_stripe_h($amount) . '</strong>' : '') . ' aura lieu ' . ($date !== '' ? 'le ' . ak_stripe_h($date) . ', ' : '') . 'à la fin de votre essai, puis chaque mois à la même date.</p>'
-                . '<p>Vous pouvez annuler avant cette date sans frais, depuis la page « Mon abonnement » : aucun montant ne sera prélevé.</p>',
+                // Rappel J-3 : même règle que cron-trial-check (§ 2 bis), qui ne rappelle pas une souscription faite
+                // moins de 3 jours avant le prélèvement
+                . ($charge_ts - time() > 3 * 86400 ? '<p>Nous vous enverrons un rappel par e-mail 3 jours avant ce premier prélèvement.</p>' : '')
+                . '<p><strong>Sans engagement</strong> : annulez à tout moment depuis « Mon abonnement », sans frais'
+                . ($date !== '' ? ' avant le ' . ak_stripe_h($date) : ' avant le premier prélèvement') . '.</p>',
                 'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
             ak_stripe_notify_founder($pdo, '📝 Abonnement souscrit pendant l’essai',
                 '<p>« ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » a souscrit l’abonnement Assokit pendant son essai (' . ak_stripe_h($sid) . ', '
@@ -1464,6 +1477,26 @@ if (!function_exists('ak_handle_invoice_paid')) {
     }
 }
 
+if (!function_exists('ak_stripe_stamp_late_conversion')) {
+    /**
+     * Date de conversion d'un essai dont le premier prélèvement (fin d'essai) a été refusé puis réglé en retard :
+     * notée au paiement, une seule fois. Seulement pour un abonnement Stripe issu d'un essai (trial_end), dont
+     * l'essai a pris fin après la mise en service du suivi (trial_conversion_since) et il y a moins de 60 jours
+     * (relances de Stripe + tolérance) : une ancienne conversion qui sort d'un impayé n'est pas recomptée.
+     */
+    function ak_stripe_stamp_late_conversion(PDO $pdo, int $org_id, array $sub): void {
+        try {
+            if ($org_id <= 0 || !isset(ak_db_columns($pdo, 'organizations')['trial_converted_at'])) return;
+            $trial_end = (int)($sub['trial_end'] ?? 0);
+            if ($trial_end <= 0 || $trial_end < time() - 60 * 86400 || $trial_end > time()) return;
+            $since = function_exists('ak_stripe_config_get') ? (string)ak_stripe_config_get($pdo, 'trial_conversion_since', '') : '';
+            $since_ts = $since !== '' ? strtotime($since) : false;
+            if ($since_ts && $trial_end < $since_ts) return;
+            $pdo->prepare("UPDATE organizations SET trial_converted_at = NOW() WHERE id = ? AND trial_converted_at IS NULL")->execute([$org_id]);
+        } catch (Throwable $e) { error_log('[stripe-sync] conversion après retard: ' . get_class($e)); }
+    }
+}
+
 if (!function_exists('ak_end_trial_after_payment')) {
     /**
      * Fin de l'essai gratuit quand l'association paie : association et abonnement « historique »
@@ -1494,6 +1527,16 @@ if (!function_exists('ak_end_trial_after_payment')) {
                 $pdo->prepare("UPDATE organizations SET status = 'active'
                                WHERE id = ? AND trial_ends_at IS NOT NULL AND status IN ('trial', 'suspended')")
                     ->execute([$org_id]);
+            }
+            // Date de conversion (cockpit fondateur, entonnoir des essais ; migration 2026-12-05) : notée une
+            // fois, avant que la fin d'essai ne soit effacée, et SEULEMENT sur un vrai paiement ($paid) : un premier
+            // prélèvement refusé (impayé) n'est pas une conversion ; s'il est réglé plus tard, la date est notée
+            // à ce moment-là (ak_stripe_stamp_late_conversion). Sans la colonne (migration pas passée) : rien.
+            if ($paid && isset(ak_db_columns($pdo, 'organizations')['trial_converted_at'])) {
+                try {
+                    $pdo->prepare("UPDATE organizations SET trial_converted_at = NOW()
+                                   WHERE id = ? AND trial_ends_at IS NOT NULL AND trial_converted_at IS NULL")->execute([$org_id]);
+                } catch (Throwable $e) { error_log('[stripe-sync] date de conversion org: ' . get_class($e)); }
             }
             // La fin d'essai est effacée quel que soit le statut : c'est le signe « converti ».
             $pdo->prepare("UPDATE organizations SET trial_ends_at = NULL WHERE id = ? AND trial_ends_at IS NOT NULL")->execute([$org_id]);

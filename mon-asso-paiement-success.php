@@ -160,27 +160,37 @@ render_sidebar('mon-asso-paiement');
       $tc_date = $trial_card ? $trial_card['charge_fr'] : '';
       $tc_amount = ak_trial_card_amount($pdo, $trial_card);   // « TTC » d'après l'abonnement souscrit
       $is_sepa_setup = ($trial_card['pm_type'] ?? $setup_pm_type) === 'sepa_debit';
+      // Date du premier prélèvement pour la règle du rappel J-3 (cron-trial-check § 2 bis) : celle de la carte
+      // enregistrée, sinon (webhook pas encore traité, la page se recharge) la fin d'essai de l'association
+      $tc_charge_ts = ($trial_card && $trial_card['charge_at']) ? (int)strtotime((string)$trial_card['charge_at']) : 0;
+      if ($tc_charge_ts <= 0) {
+          try {
+              $q = $pdo->prepare("SELECT trial_ends_at FROM organizations WHERE id = ? LIMIT 1");
+              $q->execute([$org_id]);
+              $te = (string)$q->fetchColumn();
+              $tc_charge_ts = $te !== '' ? (int)strtotime($te) : 0;
+          } catch (Throwable $e) { $tc_charge_ts = 0; }
+      }
     ?>
 
       <!-- ============== SOUSCRIT PENDANT L'ESSAI ============== -->
       <div style="background:linear-gradient(135deg, #F0FDF4 0%, #FAF8F5 100%); border:2px solid #A7F3D0; border-radius:18px; padding:48px 32px; text-align:center;">
         <div style="font-size:72px; margin-bottom:16px; line-height:1;">🎉</div>
-        <h1 style="margin:0 0 14px; font-size:28px; color:#047857;">Abonnement souscrit !</h1>
+        <h1 style="margin:0 0 14px; font-size:28px; color:#047857;">C’est fait : <?= $is_sepa_setup ? 'mandat SEPA enregistré' : 'carte enregistrée' ?>.</h1>
         <p style="color:#475569; line-height:1.65; font-size:16px; margin:0 0 28px;">
-          <?= $is_sepa_setup ? 'Votre mandat de prélèvement SEPA est enregistré.' : 'Votre carte est enregistrée.' ?><br>
-          <strong>Aucun prélèvement aujourd’hui</strong> : votre essai gratuit continue<?= $tc_date !== '' ? ' jusqu’au <strong>' . htmlspecialchars($tc_date) . '</strong>' : '' ?>.
+          <strong>0 € aujourd’hui</strong> : votre essai gratuit continue<?= $tc_date !== '' ? ' jusqu’au <strong>' . htmlspecialchars($tc_date) . '</strong>' : '' ?>.
         </p>
 
         <div style="background:white; border:1px solid #E2E8F0; border-radius:12px; padding:20px; margin:0 0 28px; text-align:left;">
           <div style="font-weight:700; font-size:14px; color:#0F172A; margin-bottom:12px;">📋 La suite</div>
           <ul style="margin:0; padding-left:22px; color:#475569; line-height:1.85; font-size:13.5px;">
-            <li>📅 Premier prélèvement<?= $tc_amount !== '' ? ' de <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?><?= $tc_date !== '' ? ' le <strong>' . htmlspecialchars($tc_date) . '</strong>' : '' ?>, à la fin de votre essai, puis chaque mois à la même date</li>
-            <?php if ($trial_card && $trial_card['charge_at'] && strtotime($trial_card['charge_at']) <= time() + 3 * 86400): ?>
+            <li>📅 Premier prélèvement<?= $tc_date !== '' ? ' le <strong>' . htmlspecialchars($tc_date) . '</strong>' : '' ?><?= $tc_amount !== '' ? ' : <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?>, puis chaque mois à la même date</li>
+            <?php if ($tc_charge_ts > 0 && $tc_charge_ts - time() > 3 * 86400): // même règle que cron-trial-check (§ 2 bis) ?>
+            <li>✉️ Rappel par e-mail 3 jours avant</li>
+            <?php elseif ($trial_card): ?>
             <li>✉️ L’e-mail de confirmation qui vient de vous être envoyé rappelle cette date et ce montant</li>
-            <?php else: ?>
-            <li>✉️ Un e-mail de rappel vous est envoyé 3 jours avant le premier prélèvement</li>
             <?php endif; ?>
-            <li>✅ Vous pouvez <strong>annuler avant sans frais</strong> depuis <em>Mon abonnement</em> : aucun montant ne sera prélevé</li>
+            <li>✅ Annulable à tout moment depuis <em>Mon abonnement</em>, sans frais avant le premier prélèvement</li>
           </ul>
         </div>
 

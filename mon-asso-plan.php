@@ -50,12 +50,21 @@ $can_view_finances = (
 
 if (!$can_view_finances) {
     http_response_code(403);
+    // Essai à activer (en cours sans abonnement souscrit, ou terminé) : la phrase commune aux non-administrateurs
+    $deny_trial = false;
+    try {
+        if (function_exists('ak_org_plan_state')) {
+            $deny_ps = ak_org_plan_state($pdo, $org_id);
+            $deny_trial = in_array((string)($deny_ps['badge_tone'] ?? ''), ['trial', 'expired'], true) && empty($deny_ps['trial_subscribed']);
+        }
+    } catch (Throwable $e) {}
     render_head('Accès refusé');
     render_sidebar('mon-asso-plan');
     echo '<main class="main"><div style="max-width:600px;margin:60px auto;padding:32px;background:white;border:1px solid #FECACA;border-radius:14px;text-align:center;">';
     echo '<div style="color:#64748B;margin-bottom:14px;">'.ak_icon('lock',44,'1.5').'</div>';
-    echo '<h1 style="font-size:22px;color:#0F172A;margin:0 0 12px;">Accès réservé</h1>';
-    echo '<p style="color:#64748B;font-size:14px;line-height:1.6;margin:0 0 22px;">L\'abonnement et les factures sont strictement réservés aux <strong>Administrateurs</strong> de l\'association.</p>';
+    echo '<h1 style="font-size:22px;color:#0F172A;margin:0 0 12px;">Géré par l’administrateur</h1>';
+    echo '<p style="color:#64748B;font-size:14px;line-height:1.6;margin:0 0 22px;">L’abonnement et les factures sont gérés par l’administrateur de votre association. '
+        . ($deny_trial ? 'Demandez à l’administrateur de votre association d’activer l’abonnement.' : 'Pour toute question sur l’abonnement, adressez-vous à lui.') . '</p>';
     echo '<a href="/dashboard" style="display:inline-block;background:#0F172A;color:white;padding:11px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">← Retour au dashboard</a>';
     echo '</div></main>';
     render_foot();
@@ -114,6 +123,24 @@ $pc = ak_pc_context($pdo, $org_id);
 $pending = $pc['pending'];
 $locked_until_fr = $pc['locked_until_fr'];
 $offer_vat = $pc['mode'] === 'manual' ? ak_manual_invoice_vat_rate_safe($pdo) : $vat_rate;
+
+// Offre d'activation de l'abonnement (trial-activation-helpers.php, même calcul que /mon-asso-paiement) : bloc
+// « Activer mon abonnement » pendant l'essai sans carte, « Réactivez » après l'essai, note « 0 € aujourd’hui »
+// sous les formules (mode setup). Fichier absent ou offre non affichable (show = false) : page d'avant.
+if (!function_exists('ak_trial_activation_offer') && is_file(__DIR__ . '/trial-activation-helpers.php')) require_once __DIR__ . '/trial-activation-helpers.php';
+$act_offer = null;
+$act_kept = '';
+if (function_exists('ak_trial_activation_offer')) {
+    try {
+        $act_slug = (isset($_GET['plan']) && is_string($_GET['plan']) && preg_match('/^[a-z0-9-]{1,40}$/', $_GET['plan'])) ? $_GET['plan'] : 'assokit';
+        $o = ak_trial_activation_offer($pdo, $org_id, $act_slug);
+        if (empty($o['show']) && $act_slug !== 'assokit') $o = ak_trial_activation_offer($pdo, $org_id, 'assokit');
+        if (!empty($o['show']) && in_array((string)($o['mode'] ?? ''), ['setup', 'payment'], true)) $act_offer = $o;
+        if ($act_offer && function_exists('ak_trial_kept_sentence')) $act_kept = (string)ak_trial_kept_sentence($pdo, $org_id);
+    } catch (Throwable $e) {
+        $act_offer = null;
+    }
+}
 
 // Lignée d'essai (essai jamais converti, ak_org_is_trial) : une association rétrogradée en Démarrage à la
 // fin de son essai voit « Essai terminé — choisissez votre formule », jamais « Plan gratuit ». Les anciens
@@ -372,6 +399,46 @@ render_sidebar('mon-asso-plan');
     </div>
   </div>
 
+  <?php if ($act_offer && $act_offer['state'] === 'trial' && $is_trial && !$trial_card && !$sepa_pending_until):
+      $act_days = $act_offer['days_left'] !== null ? (int)$act_offer['days_left'] : null;
+      $act_setup = $act_offer['mode'] === 'setup';
+  ?>
+  <div class="akp-activate">
+    <div style="flex:1;min-width:240px;">
+      <div class="akp-activate-kicker"><?= $act_days === null ? 'Votre essai' : ($act_days <= 0 ? 'Dernier jour d’essai' : 'Plus que ' . $act_days . ' jour' . ($act_days > 1 ? 's' : '') . ' d’essai') ?></div>
+      <div class="akp-activate-title">Activer mon abonnement</div>
+      <?php if ($act_kept !== ''): ?><p class="akp-activate-kept"><?= htmlspecialchars($act_kept) ?> Tout continue, sans rien ressaisir.</p><?php endif; ?>
+      <ul class="akp-activate-list">
+        <?php if ($act_setup && $act_offer['first_charge_fr'] !== ''): ?><li><strong>0 € aujourd’hui</strong> — premier prélèvement le <?= htmlspecialchars($act_offer['first_charge_fr']) ?><?= $act_offer['price_label'] !== '' ? ' : ' . htmlspecialchars($act_offer['plan_label'] . ', ' . $act_offer['price_label']) : '' ?></li><?php endif; ?>
+        <li>Sans engagement, annulable à tout moment</li>
+        <?php if (!empty($act_offer['reminder_3d'])): ?><li>Rappel par e-mail 3 jours avant le premier prélèvement</li><?php endif; ?>
+        <li>Paiement sécurisé par Stripe</li>
+      </ul>
+    </div>
+    <div class="akp-activate-cta">
+      <a href="<?= htmlspecialchars($act_offer['url']) ?>" class="akp-activate-btn"><?= ak_icon('credit-card',14) ?><?= $act_setup ? 'Activer mon abonnement · 0 € aujourd’hui' : 'Activer mon abonnement' ?></a>
+      <?php if (!$act_setup && $act_offer['price_label'] !== ''): ?><div class="akp-activate-note"><?= htmlspecialchars($act_offer['plan_label'] . ' : ' . $act_offer['price_label']) ?></div><?php endif; ?>
+      <a href="#formules" class="akp-activate-link">Comparer les formules</a>
+    </div>
+  </div>
+  <?php elseif ($act_offer && $act_offer['state'] === 'expired' && $trial_over && !$sepa_pending_until): ?>
+  <div class="akp-activate">
+    <div style="flex:1;min-width:240px;">
+      <div class="akp-activate-kicker">Essai terminé</div>
+      <div class="akp-activate-title">Réactivez votre abonnement en 2 minutes : vos données sont intactes</div>
+      <?php if ($act_kept !== ''): ?><p class="akp-activate-kept"><?= htmlspecialchars($act_kept) ?></p><?php endif; ?>
+      <ul class="akp-activate-list">
+        <li>Vous reprenez exactement où vous en étiez</li>
+        <li>Sans engagement, annulable à tout moment</li>
+        <li>Paiement sécurisé par Stripe</li>
+      </ul>
+    </div>
+    <div class="akp-activate-cta">
+      <a href="#formules" class="akp-activate-btn"><?= ak_icon('credit-card',14) ?>Réactiver mon abonnement</a>
+    </div>
+  </div>
+  <?php endif; ?>
+
   <?php if ($cur_slug === 'fondateur'): ?>
   <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:14px 18px;margin:-8px 0 24px;color:#1E3A8A;font-size:14px;line-height:1.55;">
     🤝 <strong>Offre fondateur</strong> — toutes vos fonctions actuelles, sans changement<?= $locked_until_fr !== '' ? '. Prix et fonctions garantis jusqu’au <strong>' . htmlspecialchars($locked_until_fr) . '</strong>' : '' ?>.
@@ -430,7 +497,10 @@ render_sidebar('mon-asso-plan');
 // Ordre : ordinateur Essentiel · Pro · Équipe ; téléphone Pro · Équipe · Essentiel (propriété CSS order).
 $offers = ak_pc_offer_plans($pdo);
 $choose_first = in_array($pc['mode'], ['subscribe'], true) && !$sepa_pending_until;
-$render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_vat, $trial_card, $is_trial, $trial_over, $trial_paused, $after_paid, $sepa_pending_until, $is_quote_client, $target_slug, $is_offered): string {
+$render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_vat, $trial_card, $is_trial, $trial_over, $trial_paused, $after_paid, $sepa_pending_until, $is_quote_client, $target_slug, $is_offered, $act_offer): string {
+    // Essai en cours, souscription avec premier prélèvement à la fin de l'essai (mode setup) : « 0 € aujourd’hui · 1er prélèvement le JJ/MM »
+    $setup_note = ($act_offer && $act_offer['mode'] === 'setup' && $is_trial && !$trial_card && !empty($act_offer['first_charge_ts']))
+        ? '0 € aujourd’hui · 1er prélèvement le ' . date('d/m', (int)$act_offer['first_charge_ts']) : '';
     if (!$offers['paid'] && !$offers['quote'] && empty($offers['pending_pro'])) return '';
     $h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     $csrf = function_exists('csrf_token') ? csrf_token() : ($_SESSION['csrf_token'] ?? '');
@@ -486,6 +556,7 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
               <div class="akp-state akp-state-wait">Indisponible pour l’instant</div>
             <?php elseif ($subscribe): ?>
               <a href="/mon-asso-paiement?plan=<?= $h(rawurlencode($slug)) ?>" class="<?= $featured ? 'akp-btn akp-btn-main' : ($slug === 'ak-essentiel' ? 'akp-link' : 'akp-btn') ?>">Choisir <?= $h($p['label']) ?></a>
+              <?php if ($setup_note !== ''): ?><div class="akp-note akp-note-setup"><?= $h($setup_note) ?></div><?php endif; ?>
               <?php if ($slug === 'ak-equipe' && ($is_trial || $trial_paused)): ?><div class="akp-note">L’essai porte sur les fonctions Pro ; les fonctions et les volumes Équipe s’activent à l’abonnement.</div><?php endif; ?>
             <?php else: ?>
               <a href="/stripe-change-plan?plan=<?= $h(rawurlencode($slug)) ?>" class="<?= $kind === 'upgrade' ? 'akp-btn akp-btn-main' : 'akp-btn' ?>">Passer à <?= $h($p['label']) ?></a>
@@ -569,6 +640,18 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
 .akp-btn-main { background:linear-gradient(180deg,#059669 0%,#047857 100%); color:white; border:none; }
 .akp-link { display:block; text-align:center; color:#047857; font-size:13px; font-weight:700; text-decoration:underline; padding:8px 0; }
 .akp-note { font-size:11.5px; color:#64748B; margin-top:6px; text-align:center; line-height:1.45; }
+.akp-note-setup { color:#047857; font-weight:700; }
+.akp-activate { background:linear-gradient(135deg,#ECFDF5 0%,#fff 75%); border:1px solid #A7F3D0; border-radius:14px; padding:20px 24px; margin:-8px 0 24px; display:flex; gap:16px 24px; align-items:center; flex-wrap:wrap; color:#065F46; }
+.akp-activate-kicker { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#047857; margin-bottom:2px; }
+.akp-activate-title { font-size:19px; font-weight:800; color:#064E3B; line-height:1.3; margin-bottom:6px; }
+.akp-activate-kept { font-size:14px; font-weight:600; color:#065F46; margin:0 0 8px; line-height:1.5; }
+.akp-activate-list { list-style:none; padding:0; margin:0; display:grid; gap:3px; font-size:13.5px; color:#334155; line-height:1.5; }
+.akp-activate-list li::before { content:"✓ "; color:#059669; font-weight:700; }
+.akp-activate-cta { display:flex; flex-direction:column; align-items:center; gap:8px; }
+.akp-activate-btn { display:inline-flex; align-items:center; gap:8px; background:linear-gradient(180deg,#059669 0%,#047857 100%); color:white; padding:12px 22px; border-radius:10px; text-decoration:none; font-weight:700; font-size:14.5px; }
+.akp-activate-note { font-size:12.5px; color:#475569; }
+.akp-activate-link { font-size:13px; font-weight:600; color:#047857; }
+@media (max-width:640px) { .akp-activate { padding:16px; } .akp-activate-cta { width:100%; } .akp-activate-btn { width:100%; justify-content:center; } }
 .akp-state { padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; text-align:center; line-height:1.4; }
 .akp-state-ok { background:#0F172A; color:white; }
 .akp-state-wait { background:#FEF3C7; color:#92400E; }

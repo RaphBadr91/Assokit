@@ -489,6 +489,11 @@ function send_demo_welcome_email(string $email, string $first_name, string $org_
              . '<p>L’espace de <strong>' . ak_signup_h($org_name) . '</strong> est prêt&nbsp;: ' . $features . '&hellip; '
              . 'Vous profitez de toutes les fonctions de la formule <strong>Pro</strong> pendant <strong>' . (int)$days . ' jours</strong>'
              . ($trial_end_label !== '' ? ', jusqu’au <strong>' . ak_signup_h($trial_end_label) . '</strong>' : '') . ', sans carte bancaire.</p>'
+             // Hors appli et compte d'examen (Apple 3.1.1) : l'activation, sans prix ni lien d'achat
+             . ((function_exists('ak_billing_hidden') && ak_billing_hidden()) ? ''
+                // « 0 € » seulement tant que le premier prélèvement peut tomber à la fin de l'essai (au plus tard
+                // 2 jours avant la fin, AK_STRIPE_TRIAL_MIN_HOURS) ; ensuite le premier mois est payé à l'activation
+                : '<p>Activez votre abonnement depuis <strong>Mon abonnement</strong> jusqu’à 2&nbsp;jours avant la fin de l’essai&nbsp;: 0&nbsp;€ aujourd’hui, premier prélèvement à la fin de l’essai. Sans engagement.</p>')
              . '<p>Confirmez votre adresse e-mail pour sécuriser votre accès&nbsp;:</p>'
              . '<div style="background:#ECFDF5;border-left:3px solid #059669;padding:12px 16px;border-radius:6px;margin:16px 0;font-size:13px;color:#065F46;line-height:1.6;">'
              . '&#128172; Une question&nbsp;? Répondez simplement à cet e-mail&nbsp;: l’équipe Assokit vous accompagne pour bien démarrer.'

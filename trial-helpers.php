@@ -1031,6 +1031,29 @@ if (!function_exists('ak_org_set_plan')) {
             // le statut et la fin d'essai AVANT leur mise à jour.
             $unsuspend = "status = 'trial' OR (status = 'suspended' AND trial_ends_at IS NOT NULL)";
             $reason = isset(ak_db_columns($pdo, 'organizations')['suspended_reason']) ? "suspended_reason = IF($unsuspend, NULL, suspended_reason), " : "";
+            // Date de conversion (cockpit fondateur, entonnoir des essais ; migration 2026-12-05) : passage à la
+            // main d'un essai vers une formule payante ou Sur-mesure, notée une fois, avant que la fin d'essai ne
+            // soit effacée. Jamais pour Démarrage (gratuit) ni pour un abonnement resté « Offert » (free_grant).
+            if ($paid_plan && isset(ak_db_columns($pdo, 'organizations')['trial_converted_at'])) {
+                try {
+                    $offered = false;
+                    if (isset($cols['payment_mode'])) {
+                        $cur->execute([$org_id]);
+                        $sid_now = (int)(($cur->fetch(PDO::FETCH_ASSOC) ?: [])['id'] ?? 0);
+                        if ($sid_now > 0) {
+                            $pm = $pdo->prepare("SELECT COALESCE(payment_mode, '') FROM asso_subscriptions WHERE id = ?");
+                            $pm->execute([$sid_now]);
+                            $offered = (string)$pm->fetchColumn() === 'free_grant';
+                        }
+                    }
+                    if (!$offered) {
+                        $pdo->prepare("UPDATE organizations SET trial_converted_at = NOW()
+                                       WHERE id = ? AND trial_ends_at IS NOT NULL AND trial_converted_at IS NULL")->execute([$org_id]);
+                    }
+                } catch (Throwable $e) {
+                    error_log('[ak_org_set_plan] date de conversion : ' . get_class($e));
+                }
+            }
             $pdo->prepare("UPDATE organizations SET " . ($set_label ? "plan = ?, " : "") . $reason . "status = IF($unsuspend, 'active', status), trial_ends_at = NULL WHERE id = ?")
                 ->execute($set_label ? [$plan['slug'], $org_id] : [$org_id]);
             try { $pdo->prepare("UPDATE subscriptions SET status = 'active' WHERE org_id = ? AND status IN ('trial', 'suspended')")->execute([$org_id]); } catch (Throwable $e) {}

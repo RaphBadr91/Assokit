@@ -159,8 +159,9 @@ sa_render_sidebar('dashboard');
             <input type="text" name="rcs_city" value="<?= h($c['rcs_city'] ?? '') ?>" placeholder="ex: Paris">
         </div>
         <div class="field">
-            <label>Numéro RCS</label>
+            <label>Numéro RCS ou d’immatriculation</label>
             <input type="text" name="rcs_number" value="<?= h($c['rcs_number'] ?? '') ?>" placeholder="ex: 123 456 789">
+            <small style="color:var(--sa-ink-3); margin-top:4px; display:block;">SIREN ou numéro d’immatriculation (société étrangère : sans ville RCS, il est écrit « Immatriculation : … » sur les factures). Société pas encore immatriculée : les paiements fonctionnent ; complétez dès que vous l’avez, puis relancez « Configurer Stripe automatiquement ».</small>
         </div>
     </div>
 </details>

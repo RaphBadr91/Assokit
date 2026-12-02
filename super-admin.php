@@ -127,6 +127,8 @@ foreach ($org_states as $oid => $ps) {
 }
 usort($expiring, fn($a, $b) => strcmp((string) $a['trial_ends_at'], (string) $b['trial_ends_at']));
 usort($trials_ended, fn($a, $b) => strcmp((string) $b['trial_ends_at'], (string) $a['trial_ends_at']));
+// Conversion des essais (entonnoir, sans nom ni montant par association ; démos exclues) : sa_trial_funnel
+$trial_funnel = function_exists('sa_trial_funnel') ? sa_trial_funnel($pdo, $org_states) : null;
 
 // Notifs non lues (tout super-admin en reçoit : tickets de support…)
 $nb_unread_notifs = sa_count_unread_notifications((int) $user['id']);
@@ -558,6 +560,44 @@ foreach ($trials_ended as $e) {
       </div>
     </div>
   </section>
+
+  <?php if ($trial_funnel):
+      $tf_migr = $trial_funnel['converted_month'] === null;
+      $tf_since = $trial_funnel['since'] !== '' ? date('d/m/Y', strtotime($trial_funnel['since'])) : '';
+  ?>
+  <!-- ===== Conversion des essais ===== -->
+  <div class="fc-sech"><div class="fc-sect">🎯 Conversion des essais</div><?php if ($tf_since !== '' && !$tf_migr): ?><span class="fc-kpi-sub">Suivi depuis le <?= h($tf_since) ?> · démos exclues</span><?php endif; ?></div>
+  <section class="fc-kpis">
+    <div class="panel fc-kpi k-violet">
+      <div class="fc-kpi-top"><span class="fc-kpi-lab">Essais en cours</span><span class="fc-kpi-ic">🚀</span></div>
+      <div class="fc-kpi-val num"><?= (int) $trial_funnel['in_trial'] ?></div>
+      <div class="fc-kpi-foot"><span class="fc-kpi-sub">0 € tant qu’ils ne sont pas convertis</span></div>
+    </div>
+    <div class="panel fc-kpi k-blue">
+      <div class="fc-kpi-top"><span class="fc-kpi-lab">Dont carte enregistrée</span><span class="fc-kpi-ic">💳</span></div>
+      <div class="fc-kpi-val num"><?= (int) $trial_funnel['with_card'] ?></div>
+      <div class="fc-kpi-foot"><span class="fc-kpi-sub">premier prélèvement à la fin de l’essai</span></div>
+    </div>
+    <?php if ($tf_migr): ?>
+    <div class="panel fc-kpi k-gold" style="grid-column:span 2">
+      <div class="fc-kpi-top"><span class="fc-kpi-lab">Convertis et taux du mois</span><span class="fc-kpi-ic">🛠️</span></div>
+      <div class="fc-kpi-val" style="font-size:16px;line-height:1.4">Lancez la migration 2026-12-05</div>
+      <div class="fc-kpi-foot"><span class="fc-kpi-sub">migrations/2026-12-05-conversion-essais.sql : le suivi des conversions commence à son passage</span></div>
+    </div>
+    <?php else: ?>
+    <div class="panel fc-kpi k-green">
+      <div class="fc-kpi-top"><span class="fc-kpi-lab">Convertis ce mois-ci</span><span class="fc-kpi-ic">✅</span></div>
+      <div class="fc-kpi-val num"><?= (int) $trial_funnel['converted_month'] ?></div>
+      <div class="fc-kpi-foot"><span class="fc-kpi-sub"><?= (int) $trial_funnel['ended_month'] ?> essai<?= (int) $trial_funnel['ended_month'] > 1 ? 's' : '' ?> terminé<?= (int) $trial_funnel['ended_month'] > 1 ? 's' : '' ?> sans conversion</span></div>
+    </div>
+    <div class="panel fc-kpi k-gold">
+      <div class="fc-kpi-top"><span class="fc-kpi-lab">Taux de conversion du mois</span><span class="fc-kpi-ic">🎯</span></div>
+      <div class="fc-kpi-val num"><?= $trial_funnel['rate'] === null ? '—' : h(number_format($trial_funnel['rate'] * 100, 0, ',', ' ')) . ' <small>%</small>' ?></div>
+      <div class="fc-kpi-foot"><span class="fc-kpi-sub">convertis ÷ (convertis + terminés sans conversion)</span></div>
+    </div>
+    <?php endif; ?>
+  </section>
+  <?php endif; ?>
 
   <!-- ===== MRR par formule ===== -->
   <div class="fc-sech"><div class="fc-sect">💶 MRR par formule</div><?php if (!empty($ctx['can_view_platform_stats'])): ?><a href="/super-admin/stats" class="fc-plink">Stats approfondies →</a><?php endif; ?></div>

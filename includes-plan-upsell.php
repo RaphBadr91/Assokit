@@ -8,6 +8,8 @@
  *       · carte d'essai (« Il vous reste X jours d'essai Pro ») : grille en service, essai en cours,
  *         aucun abonnement souscrit pendant l'essai ; masquable 14 jours, réaffichée quand il reste
  *         3 jours ou moins (clé de masquage distincte) ;
+ *       · OU carte « Votre essai est terminé : vos données vous attendent » (ADMINISTRATEUR, essai terminé
+ *         sans formule) : ce qu'il garde (volumes réels) et « Réactiver mon abonnement » ; masquable 7 jours ;
  *       · OU carte « Ce que Pro vous apporterait » : grille en service, formule courante Essentiel ;
  *         masquable 30 jours ;
  *   - la carte de l'option « Site internet » (indépendante de la grille) :
@@ -21,7 +23,10 @@
  *     compte plateforme hors incarnation (akc_is_platform ; en incarnation, le fondateur voit les
  *     cartes du client), rien pour un rôle qui n'est pas gestionnaire ;
  *   - prix LUS EN BASE (asso_plans, asso_options via ak_site_option_price) et montrés à
- *     l'administrateur seulement ; jamais de promesse sur la date du premier prélèvement ;
+ *     l'administrateur seulement ; la date du premier prélèvement (« 0 € aujourd’hui · premier
+ *     prélèvement le … ») n'est annoncée que si ak_trial_activation_offer (trial-activation-helpers.php,
+ *     même calcul que la page de paiement) la donne en mode « setup » ; les autres rôles lisent
+ *     « Demandez à l’administrateur de votre association d’activer l’abonnement. », sans prix ;
  *   - fonctions des autres chantiers (option site : site-helpers.php, site-billing-helpers.php,
  *     ak_site_option_price d'includes-pricing.php) appelées seulement si elles existent : sinon la
  *     carte correspondante n'est pas émise ;
@@ -35,6 +40,8 @@ if (!function_exists('ak_render_dashboard_upsell')) {
 
 if (!function_exists('ak_get_current_plan') && is_file(__DIR__ . '/plan-helpers.php')) require_once __DIR__ . '/plan-helpers.php';
 if (!function_exists('ak_price_eur') && is_file(__DIR__ . '/includes-pricing.php')) require_once __DIR__ . '/includes-pricing.php';
+// Offre d'activation de l'abonnement (« 0 € aujourd’hui », date du premier prélèvement, volumes gardés) : si absente, cartes d'avant
+if (!function_exists('ak_trial_activation_offer') && is_file(__DIR__ . '/trial-activation-helpers.php')) require_once __DIR__ . '/trial-activation-helpers.php';
 
 /** Échappement HTML de la maison. */
 function ak_upsell_e($s): string {
@@ -284,6 +291,58 @@ function ak_upsell_pro_foot(PDO $pdo, string $role, string $btn_label): string {
     return $h . '</div>';
 }
 
+/** Phrase commune aux rôles qui ne paient pas (essai à activer). */
+function ak_upsell_ask_admin(): string {
+    return 'Demandez à l’administrateur de votre association d’activer l’abonnement.';
+}
+
+/**
+ * Offre d'activation affichable (ak_trial_activation_offer, show et mode connus), sinon null :
+ * fichier du lot absent, Stripe non prêt, formule non vendable… → les cartes gardent leur pied d'avant.
+ */
+function ak_upsell_activation_offer(PDO $pdo, int $org_id): ?array {
+    if (!function_exists('ak_trial_activation_offer')) return null;
+    try {
+        $o = ak_trial_activation_offer($pdo, $org_id);
+    } catch (Throwable $e) {
+        return null;
+    }
+    if (empty($o['show']) || !in_array((string)($o['mode'] ?? ''), ['setup', 'payment'], true)) return null;
+    return $o;
+}
+
+/** « Vous gardez vos 42 membres, 7 factures et 3 devis. » (volumes réels), '' si rien ou fonction absente. */
+function ak_upsell_kept_sentence(PDO $pdo, int $org_id): string {
+    if (!function_exists('ak_trial_kept_sentence')) return '';
+    try {
+        return (string)ak_trial_kept_sentence($pdo, $org_id);
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+/**
+ * Pied de la carte d'essai quand l'abonnement peut être activé (administrateur) : prix lu en base,
+ * « 0 € aujourd’hui · premier prélèvement le … » (mode setup seulement), bouton « Activer mon
+ * abonnement » vers la page de paiement, volumes gardés et réassurance.
+ */
+function ak_upsell_activation_foot(PDO $pdo, int $org_id, array $o): string {
+    $h = '';
+    $kept = ak_upsell_kept_sentence($pdo, $org_id);
+    if ($kept !== '') $h .= '<p class="ak-upsell-vol"><strong>' . ak_upsell_e($kept) . '</strong></p>';
+    $h .= '<div class="ak-upsell-foot">';
+    $price = trim((string)($o['plan_label'] ?? '') . ' : ' . (string)($o['price_label'] ?? ''), ' :');
+    if ((string)($o['price_label'] ?? '') !== '') $h .= '<span class="ak-upsell-price">' . ak_upsell_e($price) . '</span>';
+    if ($o['mode'] === 'setup' && (string)($o['first_charge_fr'] ?? '') !== '') {
+        $h .= '<span class="ak-upsell-note"><strong>' . ak_upsell_e('0 € aujourd’hui') . '</strong> · '
+            . ak_upsell_e('premier prélèvement le ' . $o['first_charge_fr']) . '</span>';
+    }
+    $h .= '<a class="ak-upsell-btn" href="' . ak_upsell_e((string)$o['url']) . '">Activer mon abonnement</a>';
+    $h .= '</div><p class="ak-upsell-note" style="margin:8px 0 0;">'
+        . ak_upsell_e('🔒 Paiement sécurisé par Stripe · Sans engagement · Annulable à tout moment') . '</p>';
+    return $h;
+}
+
 /**
  * Carte d'essai : grille en service, essai en cours, aucun abonnement souscrit pendant l'essai.
  * '' sinon (ou si rien ne distingue Pro d'Essentiel en base).
@@ -317,10 +376,53 @@ function ak_render_trial_upsell_card(PDO $pdo, int $org_id, string $role): strin
         $h .= '<div class="ak-upsell-kicker">Votre essai</div>';
         $h .= '<div class="ak-upsell-title">' . ak_upsell_e($title) . '</div>';
         $h .= ak_upsell_diff_html($diff, 'Avec Essentiel, vous n’auriez plus :', 'Volumes de ' . $pro_label . ' :');
-        $h .= ak_upsell_pro_foot($pdo, $role, 'Passer à ' . $pro_label . ' dès maintenant');
+        $offer = $role === 'admin' ? ak_upsell_activation_offer($pdo, $org_id) : null;
+        if ($offer) {
+            $h .= ak_upsell_activation_foot($pdo, $org_id, $offer);
+        } elseif ($role !== 'admin') {
+            $h .= '<div class="ak-upsell-foot"><span class="ak-upsell-note">' . ak_upsell_e(ak_upsell_ask_admin()) . '</span></div>';
+        } else {
+            $h .= ak_upsell_pro_foot($pdo, $role, 'Passer à ' . $pro_label . ' dès maintenant');
+        }
         return $h . '</section>';
     } catch (Throwable $e) {
         error_log('[ak_render_trial_upsell_card] org #' . $org_id . ' : ' . get_class($e));
+        return '';
+    }
+}
+
+/**
+ * Carte de fin d'essai, ADMINISTRATEUR seulement : essai terminé sans formule (ak_plan_trial_info
+ * trial_expired, ou Démarrage après un essai selon ak_trial_activation_offer). Ce qu'il garde (volumes
+ * réels) et « Réactiver mon abonnement » vers le choix des formules. Masquable 7 jours. '' sinon.
+ */
+function ak_render_trial_ended_card(PDO $pdo, int $org_id, string $role): string {
+    try {
+        if (!ak_upsell_viewer_ok($org_id, $role) || $role !== 'admin') return '';
+        if (!function_exists('ak_plan_trial_info')) return '';
+        $ti = ak_plan_trial_info($pdo, $org_id);
+        $ended = !empty($ti['trial_expired']);
+        if (!$ended && empty($ti['in_trial']) && empty($ti['trial_paused']) && function_exists('ak_trial_activation_offer')) {
+            $o = ak_trial_activation_offer($pdo, $org_id);
+            $ended = ($o['state'] ?? '') === 'expired';
+        }
+        if (!$ended) return '';
+        // « Réactivez en 2 minutes » seulement si la réactivation est vraiment possible (même règle que le bandeau) :
+        // Stripe prêt, formule vendable, association ni suspendue ni refusée à la main (ak_stripe_payment_refusal)
+        if (!function_exists('ak_trial_activation_offer')) return '';
+        $o = ak_trial_activation_offer($pdo, $org_id);
+        if (empty($o['show']) || ($o['state'] ?? '') !== 'expired') return '';
+        $key = 'ak_upsell_hide_trial_ended_' . $org_id . '_' . ak_upsell_user_id();
+        $h = ak_upsell_card_open('trial-ended', 'ak-upsell-card--pro', $key, 7);
+        $h .= '<div class="ak-upsell-kicker">Votre essai</div>';
+        $h .= '<div class="ak-upsell-title">Votre essai est terminé : vos données vous attendent</div>';
+        $kept = ak_upsell_kept_sentence($pdo, $org_id);
+        $h .= '<p class="ak-upsell-lead">' . ak_upsell_e(($kept !== '' ? $kept . ' ' : '') . 'Réactivez en 2 minutes et reprenez où vous en étiez.') . '</p>';
+        $h .= '<div class="ak-upsell-foot"><a class="ak-upsell-btn" href="/mon-asso-plan#formules">Réactiver mon abonnement</a>'
+            . '<span class="ak-upsell-note">' . ak_upsell_e('Paiement sécurisé par Stripe · Sans engagement') . '</span></div>';
+        return $h . '</section>';
+    } catch (Throwable $e) {
+        error_log('[ak_render_trial_ended_card] org #' . $org_id . ' : ' . get_class($e));
         return '';
     }
 }
@@ -450,12 +552,13 @@ function ak_render_site_option_card(PDO $pdo, int $org_id, string $role): string
 }
 
 /**
- * Orchestration du tableau de bord : une seule carte de formule (essai, sinon Essentiel), puis la
+ * Orchestration du tableau de bord : une seule carte de formule (essai, fin d'essai, sinon Essentiel), puis la
  * carte de l'option site ; styles et script de masquage émis une fois, seulement s'il y a une carte.
  */
 function ak_render_dashboard_upsell(PDO $pdo, int $org_id, string $role): string {
     if (!ak_upsell_viewer_ok($org_id, $role)) return '';
     $plan_card = ak_render_trial_upsell_card($pdo, $org_id, $role);
+    if ($plan_card === '') $plan_card = ak_render_trial_ended_card($pdo, $org_id, $role);
     if ($plan_card === '') $plan_card = ak_render_essentiel_upsell_card($pdo, $org_id, $role);
     $site_card = ak_render_site_option_card($pdo, $org_id, $role);
     $cards = $plan_card . $site_card;

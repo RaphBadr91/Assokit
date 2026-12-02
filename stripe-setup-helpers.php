@@ -495,12 +495,15 @@ if (!function_exists('ak_stripe_auto_setup')) {
             if (function_exists('ak_stripe_refresh_customer_footers')) {
                 $ft = ak_stripe_refresh_customer_footers($pdo);
                 $co = function_exists('ak_company') ? (ak_company() ?: []) : [];
-                $who = trim((string)($co['legal_name'] ?? '')) !== '' && (trim((string)($co['siren'] ?? '')) !== '' || trim((string)($co['siret'] ?? '')) !== '');
+                // Raison sociale + un identifiant : SIREN, SIRET ou numéro d'immatriculation (société pas encore
+                // inscrite en France, ou étrangère). Jamais bloquant : les paiements fonctionnent sans.
+                $who = trim((string)($co['legal_name'] ?? '')) !== '' && (trim((string)($co['siren'] ?? '')) !== '' || trim((string)($co['siret'] ?? '')) !== ''
+                    || trim((string)($co['rcs_number'] ?? '')) !== '');
                 if ($ft['failed']) {
                     $add('Mentions des factures', 'warn', $ft['failed'] . ' client(s) Stripe n’ont pas pu être mis à jour.', 'Relancez la configuration dans quelques minutes.');
                 } elseif (!$who) {
-                    $add('Mentions des factures', 'warn', 'Raison sociale ou SIREN de RBPS absents des Paramètres société : ils manquent sur les factures Stripe.',
-                         'Renseignez Paramètres société (raison sociale, forme, SIREN, adresse), puis relancez la configuration.');
+                    $add('Mentions des factures', 'warn', 'Raison sociale ou numéro d’immatriculation absents : les paiements fonctionnent quand même ; les factures portent ce qui est renseigné.',
+                         'Complétez Paramètres société dès que la société est immatriculée, puis relancez.');
                 } else {
                     $add('Mentions des factures', 'ok', 'Identité de ' . $co['legal_name'] . ', mention de TVA, conditions de paiement et pénalités de retard écrites sur les factures'
                         . ($ft['ok'] ? ' (' . $ft['ok'] . ' client(s) Stripe mis à jour)' : '') . '.');

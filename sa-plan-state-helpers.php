@@ -636,3 +636,64 @@ if (!function_exists('sa_stripe_still_billing_message')) {
              . ' dans le tableau de bord Stripe (Abonnements).';
     }
 }
+
+if (!function_exists('sa_trial_funnel')) {
+    /**
+     * Entonnoir des essais pour le cockpit (super-admin.php, carte « Conversion des essais »), sans aucune
+     * donnée personnelle ni montant par association :
+     *   in_trial        : essais en cours (badge « trial » d'ak_org_plan_state) ;
+     *   with_card       : parmi eux, abonnement déjà souscrit pendant l'essai (carte ou mandat enregistré) ;
+     *   converted_month : essais devenus abonnement payé ce mois-ci (organizations.trial_converted_at) ;
+     *   ended_month     : essais terminés ce mois-ci sans conversion ;
+     *   rate            : converted / (converted + ended), null si le dénominateur vaut 0 ;
+     *   since           : début du suivi (asso_stripe_config « trial_conversion_since », 'Y-m-d H:i:s' ou '').
+     * Démos exclues (slug « demo-… »), associations supprimées exclues. Le mois compte à partir du début du
+     * suivi s'il est plus récent (une conversion d'avant la migration n'est pas datée). Colonne
+     * trial_converted_at absente (migration 2026-12-05 pas encore passée) : converted_month, ended_month et
+     * rate valent null.
+     * @param array $org_states sa_org_plan_states() (associations non supprimées)
+     * @return array{in_trial:int, with_card:int, converted_month:?int, ended_month:?int, rate:?float, since:string}
+     */
+    function sa_trial_funnel(PDO $pdo, array $org_states): array {
+        $out = ['in_trial' => 0, 'with_card' => 0, 'converted_month' => null, 'ended_month' => null, 'rate' => null, 'since' => ''];
+        $ocols = ak_db_columns($pdo, 'organizations');
+        $not_demo = isset($ocols['slug']) ? "(slug IS NULL OR slug NOT LIKE 'demo-%')" : "1";
+        $alive = isset($ocols['deleted_at']) ? "deleted_at IS NULL" : "1";
+        $demo_ids = [];
+        if (isset($ocols['slug'])) {
+            try {
+                $demo_ids = array_flip(array_map('intval', $pdo->query("SELECT id FROM organizations WHERE slug LIKE 'demo-%'")->fetchAll(PDO::FETCH_COLUMN)));
+            } catch (Throwable $e) {}
+        }
+        foreach ($org_states as $oid => $ps) {
+            if (isset($demo_ids[(int)$oid]) || ($ps['badge_tone'] ?? '') !== 'trial') continue;
+            $out['in_trial']++;
+            if (!empty($ps['trial_subscribed'])) $out['with_card']++;
+        }
+        if (!function_exists('ak_stripe_config_get') && is_file(__DIR__ . '/stripe-config-helpers.php')) {
+            try { require_once __DIR__ . '/stripe-config-helpers.php'; } catch (Throwable $e) {}
+        }
+        $since = function_exists('ak_stripe_config_get') ? (string)ak_stripe_config_get($pdo, 'trial_conversion_since', '') : '';
+        $since_ts = $since !== '' ? strtotime($since) : false;
+        $out['since'] = $since_ts ? date('Y-m-d H:i:s', $since_ts) : '';
+        if (!isset($ocols['trial_converted_at'])) return $out;
+        $from = date('Y-m-01 00:00:00');
+        if ($since_ts && $since_ts > strtotime($from)) $from = date('Y-m-d H:i:s', $since_ts);
+        try {
+            $q = $pdo->prepare("SELECT COUNT(*) FROM organizations WHERE trial_converted_at >= ? AND $alive AND $not_demo");
+            $q->execute([$from]);
+            $conv = (int)$q->fetchColumn();
+            $q = $pdo->prepare("SELECT COUNT(*) FROM organizations
+                                WHERE trial_ends_at >= ? AND trial_ends_at < NOW() AND trial_converted_at IS NULL AND $alive AND $not_demo");
+            $q->execute([$from]);
+            $ended = (int)$q->fetchColumn();
+        } catch (Throwable $e) {
+            error_log('[sa_trial_funnel] ' . get_class($e));
+            return $out;
+        }
+        $out['converted_month'] = $conv;
+        $out['ended_month'] = $ended;
+        $out['rate'] = ($conv + $ended) > 0 ? $conv / ($conv + $ended) : null;
+        return $out;
+    }
+}

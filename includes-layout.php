@@ -222,7 +222,7 @@ function render_trial_banner() {
             $msg = ($days_left === 0 ? "dernier jour" : $days_left . " jour" . ($days_left > 1 ? "s restants" : " restant"))
                  . " &middot; abonnement souscrit, premier prélèvement le " . $charge_fr;
         } elseif ($expired && !$can_pay) {
-            $msg = "terminé le " . $end_fr . " &middot; vos données sont conservées, l’administrateur de votre association peut choisir une formule pour continuer";
+            $msg = "terminé le " . $end_fr . " &middot; vos données sont conservées";
         } elseif ($expired) {
             $msg = "terminé le " . $end_fr . " &middot; vos données sont conservées, choisissez une formule pour continuer";
         } elseif ($days_left === 0) {
@@ -248,6 +248,20 @@ function render_trial_banner() {
             $pro_now = $pro_row && !empty($pro_row['is_visible']) && (int)($pro_row['price_cents'] ?? 0) > 0
                        && (int)($pro_row['grille_version'] ?? 0) >= $pro_v;
         }
+        // Offre d'activation (trial-activation-helpers.php : même calcul que la page de paiement). Administrateur,
+        // essai en cours non souscrit ou essai terminé : « Activer mon abonnement · 0 € aujourd’hui » (premier
+        // prélèvement à la fin de l'essai), « Activer mon abonnement » (paiement immédiat, moins de 48 h), ou
+        // « Réactiver mon abonnement ». Fichier ou offre absents (show = false) : boutons d'avant.
+        $offer = null;
+        if ($can_pay && !$subscribed) {
+            if (!function_exists('ak_trial_activation_offer') && is_file(__DIR__ . '/trial-activation-helpers.php')) require_once __DIR__ . '/trial-activation-helpers.php';
+            if (function_exists('ak_trial_activation_offer')) {
+                $o = ak_trial_activation_offer($pdo, $org_id);
+                if (!empty($o['show']) && in_array((string)($o['mode'] ?? ''), ['setup', 'payment'], true)) $offer = $o;
+            }
+        }
+        if ($offer && $expired) $msg = "terminé le " . $end_fr . " &middot; vos données sont intactes, réactivez en 2 minutes";
+        $ghost = ' style="background:transparent;color:#92400E !important;border:1px solid #92400E;"';
         ?>
 <style id="ak-trial-banner-css">
 .ak-trial-banner { grid-column: 1 / -1; background: linear-gradient(135deg,#FEF3C7,#FDE68A); border-bottom: 2px solid #F59E0B; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; }
@@ -273,11 +287,16 @@ function render_trial_banner() {
   <?php if ($subscribed && $can_pay): ?>
   <a href="/mon-asso-plan" class="ak-trial-banner-btn">Mon abonnement</a>
   <?php elseif ($subscribed): ?>
+  <?php elseif ($can_pay && $offer && $expired): ?>
+  <a href="/mon-asso-plan#formules" class="ak-trial-banner-btn">Réactiver mon abonnement</a>
+  <?php elseif ($can_pay && $offer): ?>
+  <a href="<?= htmlspecialchars((string)$offer['url'], ENT_QUOTES, 'UTF-8') ?>" class="ak-trial-banner-btn"><?= $offer['mode'] === 'setup' ? 'Activer mon abonnement · 0 € aujourd’hui' : 'Activer mon abonnement' ?></a>
+  <a href="/mon-asso-plan#formules" class="ak-trial-banner-btn"<?= $ghost ?>>Voir les formules</a>
   <?php elseif ($can_pay): if ($pro_now): ?><a href="/mon-asso-plan?plan=assokit#formules" class="ak-trial-banner-btn">Passer à Pro dès maintenant</a>
   <?php endif; ?>
-  <a href="/mon-asso-plan#formules" class="ak-trial-banner-btn"<?= $pro_now ? ' style="background:transparent;color:#92400E !important;border:1px solid #92400E;"' : '' ?>><?= $expired ? 'Choisir ma formule' : 'Voir les formules' ?></a>
-  <?php elseif (!$expired): ?>
-  <span class="ak-trial-banner-note">Pour vous abonner, parlez-en à l’administrateur de votre association.</span>
+  <a href="/mon-asso-plan#formules" class="ak-trial-banner-btn"<?= $pro_now ? $ghost : '' ?>><?= $expired ? 'Choisir ma formule' : 'Voir les formules' ?></a>
+  <?php else: ?>
+  <span class="ak-trial-banner-note">Demandez à l’administrateur de votre association d’activer l’abonnement.</span>
   <?php endif; ?>
 </div>
         <?php
