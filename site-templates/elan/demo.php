@@ -1,0 +1,275 @@
+<?php
+/**
+ * Démonstration du modèle « Élan » — utilisée UNIQUEMENT par la page de démonstration (site-demo.php),
+ * sous le bandeau « Démonstration — contenu fictif ». Jamais écrite dans le site d'une association.
+ * Tout est fictif : noms, chiffres, événements, témoignages et partenaires servent d'illustration.
+ * Images : illustrations vectorielles originales embarquées (ids négatifs, /assets/sites/demo/).
+ */
+return [
+    'org_name' => 'Votre association',
+    'content' => [
+        'v' => 2,
+        'design' => [
+            'template' => 'elan',
+            'palette' => 'stade',
+            'primary' => '#1D4ED8',
+            'accent' => '#FACC15',
+            'font' => 'moderne',
+            'logo_image_id' => null,
+            'hide_logo' => false,
+        ],
+        'hero' => [
+            'kicker' => 'Club sportif · Tous niveaux, dès 6 ans',
+            'title' => 'Bougez. Progressez. Gagnez ensemble.',
+            'subtitle' => 'Entraînements encadrés, compétitions et sport loisir dans une ambiance conviviale. Venez essayer : la première séance est offerte.',
+            'image_id' => -1,
+            'cta' => 'adhesion',
+            'cta_label' => 'Prendre ma licence',
+            'cta_url' => '',
+            'cta2' => 'evenements',
+            'cta2_label' => 'Prochains matchs',
+        ],
+        'sections' => [
+            [
+                'id' => 'presentation-1',
+                'type' => 'presentation',
+                'title' => 'Le club',
+                'intro' => '',
+                'visible' => true,
+                'text' => 'Depuis sa création, le club accueille petits et grands pour pratiquer dans de bonnes conditions, du loisir à la compétition.
+
+Nos entraîneurs, diplômés et bénévoles, accompagnent chaque adhérent selon son niveau et ses objectifs. Ici, la performance compte, mais le plaisir de jouer ensemble passe avant tout.',
+                'image_id' => -2,
+                'points' => ['Encadrement diplômé', 'Tous niveaux, dès 6 ans', 'Matériel prêté pour débuter', 'Loisir et compétition'],
+            ],
+            [
+                'id' => 'chiffres-1',
+                'type' => 'chiffres',
+                'title' => 'Le club en chiffres',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['value' => '320', 'label' => 'licenciés'],
+                    ['value' => '14', 'label' => 'entraîneurs bénévoles'],
+                    ['value' => '9', 'label' => 'créneaux par semaine'],
+                    ['value' => '12', 'label' => 'équipes engagées'],
+                ],
+            ],
+            [
+                'id' => 'activites-1',
+                'type' => 'activites',
+                'title' => 'Nos disciplines',
+                'intro' => 'Choisissez la formule qui vous ressemble : chaque groupe a son entraîneur et son créneau.',
+                'visible' => true,
+                'items' => [
+                    [
+                        'title' => 'École de sport',
+                        'text' => 'Découverte et apprentissage des fondamentaux par le jeu, pour les 6-11 ans.',
+                        'image_id' => -3,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                    [
+                        'title' => 'Compétition',
+                        'text' => 'Équipes engagées en championnat départemental et régional, entraînements deux fois par semaine.',
+                        'image_id' => -4,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                    [
+                        'title' => 'Sport loisir adultes',
+                        'text' => 'Pour reprendre ou garder la forme sans pression, en soirée et le week-end.',
+                        'image_id' => -5,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'horaires-1',
+                'type' => 'horaires',
+                'title' => 'Planning des entraînements',
+                'intro' => 'Gymnase municipal, sauf mention contraire.',
+                'visible' => true,
+                'items' => [
+                    [
+                        'label' => 'École de sport (6-11 ans)',
+                        'jours' => 'Mercredi',
+                        'heures' => '14 h 00 – 15 h 30',
+                        'lieu' => 'Gymnase municipal',
+                    ],
+                    [
+                        'label' => 'Jeunes (12-17 ans)',
+                        'jours' => 'Mardi et jeudi',
+                        'heures' => '18 h 00 – 19 h 30',
+                        'lieu' => 'Gymnase municipal',
+                    ],
+                    [
+                        'label' => 'Seniors compétition',
+                        'jours' => 'Lundi et mercredi',
+                        'heures' => '19 h 30 – 21 h 30',
+                        'lieu' => 'Gymnase municipal',
+                    ],
+                    [
+                        'label' => 'Loisir adultes',
+                        'jours' => 'Vendredi',
+                        'heures' => '19 h 00 – 21 h 00',
+                        'lieu' => 'Salle annexe',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'evenements-1',
+                'type' => 'evenements',
+                'title' => 'Prochains rendez-vous',
+                'intro' => '',
+                'visible' => true,
+                'limit' => 4,
+            ],
+            [
+                'id' => 'equipe-1',
+                'type' => 'equipe',
+                'title' => 'Le bureau',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'name' => 'Camille',
+                        'role' => 'Présidente',
+                        'text' => 'Ancienne joueuse, au club depuis quinze ans.',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Karim',
+                        'role' => 'Trésorier',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Léa',
+                        'role' => 'Secrétaire',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Thomas',
+                        'role' => 'Responsable technique',
+                        'text' => 'Entraîneur diplômé d’État.',
+                        'image_id' => null,
+                    ],
+                ],
+            ],
+            [
+                'id' => 'galerie-1',
+                'type' => 'galerie',
+                'title' => 'En images',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['image_id' => -6, 'caption' => 'Séance de basket des jeunes'],
+                    ['image_id' => -7, 'caption' => 'Match de championnat'],
+                    ['image_id' => -8, 'caption' => 'Entraînement chronométré'],
+                    ['image_id' => -9, 'caption' => 'Les maillots de la nouvelle saison'],
+                ],
+            ],
+            [
+                'id' => 'partenaires-1',
+                'type' => 'partenaires',
+                'title' => 'Ils nous soutiennent',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['name' => 'Ville partenaire', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Commerce local', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Comité départemental', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Entreprise partenaire', 'image_id' => null, 'url' => ''],
+                ],
+            ],
+            [
+                'id' => 'adhesion-1',
+                'type' => 'adhesion',
+                'title' => 'Rejoindre le club',
+                'intro' => '',
+                'visible' => true,
+                'campaign_id' => null,
+                'text' => 'Licence, assurance et accès à tous les entraînements de votre groupe : tout est compris. Inscription et paiement en ligne en quelques minutes.',
+            ],
+            [
+                'id' => 'faq-1',
+                'type' => 'faq',
+                'title' => 'Questions fréquentes',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'q' => 'Puis-je faire un essai avant de m’inscrire ?',
+                        'a' => 'Oui, la première séance est offerte. Présentez-vous au créneau de votre groupe avec une tenue de sport.',
+                    ],
+                    [
+                        'q' => 'Faut-il un certificat médical ?',
+                        'a' => 'Selon votre âge et votre pratique, un questionnaire de santé ou un certificat peut être demandé. Nous vous l’indiquons à l’inscription.',
+                    ],
+                    [
+                        'q' => 'Le matériel est-il fourni ?',
+                        'a' => 'Le matériel collectif est fourni. Pour débuter, nous prêtons aussi l’équipement individuel.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'contact-1',
+                'type' => 'contact',
+                'title' => 'Nous contacter',
+                'intro' => '',
+                'visible' => true,
+                'email' => 'contact@example.org',
+                'phone' => '01 23 45 67 89',
+                'adresse' => '12 rue de l’Exemple
+00000 Votre-Ville',
+                'map' => true,
+            ],
+        ],
+        'reseaux' => [
+            'facebook' => 'https://www.facebook.com/',
+            'instagram' => 'https://www.instagram.com/',
+            'youtube' => 'https://www.youtube.com/',
+        ],
+        'legal' => ['directeur_publication' => '', 'email_contact' => ''],
+        'seo' => ['title' => '', 'description' => ''],
+    ],
+    'images' => [
+        -1 => ['path' => '/assets/sites/demo/elan-hero.svg', 'width' => 1600, 'height' => 900, 'alt' => 'Joueurs en pleine course sur un terrain, illustration'],
+        -2 => ['path' => '/assets/sites/demo/elan-a.svg', 'width' => 800, 'height' => 600, 'alt' => 'Équipe réunie au bord du terrain, illustration'],
+        -3 => ['path' => '/assets/sites/demo/elan-b.svg', 'width' => 800, 'height' => 600, 'alt' => 'Jeune coureur sur la piste d’athlétisme, illustration'],
+        -4 => ['path' => '/assets/sites/demo/elan-e.svg', 'width' => 800, 'height' => 600, 'alt' => 'Podium et étoile de la victoire, illustration'],
+        -5 => ['path' => '/assets/sites/demo/elan-g.svg', 'width' => 800, 'height' => 600, 'alt' => 'Raquette et balle de tennis, illustration'],
+        -6 => ['path' => '/assets/sites/demo/elan-c.svg', 'width' => 800, 'height' => 600, 'alt' => 'Panier de basket et ballon, illustration'],
+        -7 => ['path' => '/assets/sites/demo/elan-d.svg', 'width' => 800, 'height' => 600, 'alt' => 'But de football et ballon, illustration'],
+        -8 => ['path' => '/assets/sites/demo/elan-f.svg', 'width' => 800, 'height' => 600, 'alt' => 'Chronomètre d’entraînement, illustration'],
+        -9 => ['path' => '/assets/sites/demo/elan-h.svg', 'width' => 800, 'height' => 600, 'alt' => 'Maillots du club alignés, illustration'],
+    ],
+    'events' => [
+        [
+            'title' => 'Journée portes ouvertes du club',
+            'days' => 9,
+            'time' => '14:00',
+            'location' => 'Gymnase municipal',
+        ],
+        [
+            'title' => 'Match de championnat — équipe seniors',
+            'days' => 16,
+            'time' => '20:30',
+            'location' => 'Gymnase municipal',
+        ],
+        [
+            'title' => 'Tournoi interclubs des jeunes',
+            'days' => 30,
+            'time' => '09:30',
+            'location' => 'Complexe sportif',
+        ],
+        ['title' => 'Assemblée générale du club', 'days' => 45, 'time' => '18:30', 'location' => 'Club-house'],
+    ],
+    'campaigns' => [
+        'adhesion' => ['name' => 'Licence de la saison', 'description' => 'Licence, assurance et accès aux entraînements.'],
+        'don' => ['name' => 'Soutenir le club', 'description' => 'Aidez-nous à équiper nos jeunes.'],
+    ],
+];

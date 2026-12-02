@@ -1,0 +1,86 @@
+/* ============================================================
+ * assets/sites/horizon.css — Modèle « Horizon » (professionnel, fédération, TPE)
+ * Sobre et institutionnel : en-tête blanc, bandeau en couleur principale (ou image sous voile
+ * sombre) tramé de filets fins, sections alternées blanc / gris clair, cartes arrondies,
+ * bouton du bandeau en couleur d'accent, pied #111827. Modèle par défaut des sites existants.
+ * ============================================================ */
+body.t-horizon{
+  --s-bg:#FFFFFF;--s-bg-alt:#F7F7F5;--s-surface:#FFFFFF;--s-ink:#1F2933;--s-ink-2:#4B5563;--s-line:#E5E7EB;
+  --s-radius:14px;--s-radius-lg:18px;--s-shadow:0 1px 2px rgba(17,24,39,.05),0 10px 28px rgba(17,24,39,.07);
+  --s-maxw:1120px;--s-gap:20px;
+}
+
+/* En-tête */
+.t-horizon .s-header{background:#FFFFFF}
+.t-horizon .s-header-in{min-height:76px}
+.t-horizon .s-brand{font-weight:700}
+.t-horizon .s-nav a,.t-horizon .s-nav-more summary{font-weight:500;color:var(--s-ink-2);position:relative}
+.t-horizon .s-nav a:hover,.t-horizon .s-nav-more summary:hover{color:var(--s-ink);background:var(--s-bg-alt)}
+
+/* Bandeau : couleur principale ou image voilée, trame de filets fins */
+.t-horizon .h-hero{padding-block:clamp(64px,11vw,132px)}
+.t-horizon .h-hero-grid{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.14;
+  background-image:linear-gradient(currentColor 1px,transparent 1px),linear-gradient(90deg,currentColor 1px,transparent 1px);
+  background-size:72px 72px;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 55%);mask-image:linear-gradient(90deg,transparent 0,#000 55%)}
+.t-horizon .s-hero--img .h-hero-grid{opacity:.08}
+.t-horizon .s-hero-in{z-index:1}
+.t-horizon .h-kicker{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.12em}
+.t-horizon .h-kicker::before{content:"";width:32px;height:2px;background:var(--s-accent);flex:none}
+.t-horizon .s-hero-title{font-weight:800;letter-spacing:-.015em;max-width:20ch}
+.t-horizon .s-btn{border-radius:10px;font-weight:700}
+.t-horizon .s-hero .s-btn--primary{box-shadow:0 1px 0 rgba(0,0,0,.08),0 8px 20px rgba(0,0,0,.14)}
+
+/* Titres de section : filet d'accent */
+.t-horizon .s-sec-head h2{font-weight:800;letter-spacing:-.01em}
+.t-horizon .s-sec-head::before{content:"";display:block;width:40px;height:3px;border-radius:2px;background:var(--s-accent);margin-bottom:18px}
+.t-horizon .h-head-center{margin-inline:auto;text-align:center}
+.t-horizon .h-head-center::before{margin-inline:auto}
+.t-horizon .h-head-center .s-sec-intro{margin-inline:auto}
+
+/* Cartes */
+.t-horizon .s-card{box-shadow:0 1px 2px rgba(17,24,39,.04);transition:box-shadow .2s ease,transform .2s ease}
+.t-horizon .s-card:hover{box-shadow:var(--s-shadow);transform:translateY(-2px)}
+.t-horizon .s-card-title{font-weight:700}
+
+/* Chiffres : titre à gauche, chiffres séparés de filets */
+.t-horizon .h-split{display:grid;gap:28px}
+.t-horizon .h-split .s-sec-head{margin-bottom:0}
+.t-horizon .h-stats{gap:0;border-top:1px solid var(--s-line)}
+.t-horizon .h-stats .s-stat{background:none;border:0;border-bottom:1px solid var(--s-line);border-radius:0;padding:22px 4px}
+.t-horizon .h-stats dd{font-size:clamp(2.1rem,4.6vw,2.8rem);letter-spacing:-.02em}
+@media (min-width:880px){
+  .t-horizon .h-split{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:56px;align-items:start}
+  .t-horizon .h-stats{grid-template-columns:1fr 1fr;border-top:0}
+  .t-horizon .h-stats .s-stat{padding:24px 28px;border-bottom:1px solid var(--s-line);border-left:1px solid var(--s-line)}
+}
+
+/* Équipe en annuaire */
+/* Filets portés par chaque case (fusionnés entre voisines) : aucun trait ne dépasse une rangée incomplète */
+.t-horizon .h-team{--g:0px}
+@media (min-width:1100px){.t-horizon .h-team{--cols:3}}
+.t-horizon .h-team .s-member{display:flex;gap:16px;align-items:flex-start;text-align:left;background:none;border:0;border-radius:0;padding:18px 12px;box-shadow:inset 0 1px 0 var(--s-line),0 1px 0 var(--s-line)}
+.t-horizon .h-team .s-member-img,.t-horizon .h-team .s-member-ini{width:64px;height:64px;margin:0;flex:none;font-size:1.25rem}
+.t-horizon .h-team .s-member-body{min-width:0}
+.t-horizon .h-team .s-member-name{font-size:1.05rem}
+.t-horizon .h-team .s-member-text{margin-top:.3em!important}
+
+/* Partenaires : grille à filets */
+.t-horizon .h-partners{--g:0px}
+.t-horizon .h-partners .s-partner{border:0;border-radius:0;background:var(--s-surface);min-height:112px;box-shadow:inset 1px 0 0 var(--s-line),inset 0 1px 0 var(--s-line),1px 0 0 var(--s-line),0 1px 0 var(--s-line),1px 1px 0 var(--s-line)}
+.t-horizon .h-partners .s-partner-img{filter:grayscale(1);opacity:.8;transition:filter .2s ease,opacity .2s ease}
+.t-horizon .h-partners a:hover .s-partner-img{filter:none;opacity:1}
+.t-horizon .h-partners .s-partner-name{color:var(--s-ink-2);font-weight:700}
+
+/* Événements, adhésion */
+.t-horizon .s-event{box-shadow:0 1px 2px rgba(17,24,39,.04)}
+.t-horizon .s-cta-box{box-shadow:var(--s-shadow)}
+
+/* Pied */
+.t-horizon .s-footer{background:#111827}
+
+/* Contact : tableau à filets */
+.t-horizon .s-contact{gap:0;border-block:1px solid var(--s-line)}
+.t-horizon .s-contact-row{background:none;border:0;border-radius:0;padding:22px 8px}
+.t-horizon .s-contact-row + .s-contact-row{border-top:1px solid var(--s-line)}
+@media (min-width:600px){.t-horizon .s-contact-row + .s-contact-row{border-top:0;border-left:1px solid var(--s-line);padding-left:24px}}
+@media (min-width:880px){.t-horizon .h-team:has(> :nth-child(4):last-child){--cols:2}}

@@ -9,11 +9,14 @@
  *   <adresse>.assokit.fr               → site.php?host_slug=<adresse> (seulement si AK_SITE_SUBDOMAINS_LIVE)
  *   ?apercu=1                          → brouillon, pour l'administrateur ou le coordinateur de CETTE
  *                                        association et l'équipe Assokit ; ignoré pour tout autre visiteur.
+ *   ?apercu=1&modele=<id>              → brouillon rendu dans un autre modèle (essai, rien n'est enregistré) ;
+ *                                        « modele » n'est lu QU'EN APERÇU AUTORISÉ et validé contre le registre.
  *
  * Ce que la page garantit :
  *   - seule la version PUBLIÉE (content_live) est montrée au public ; un brouillon ne l'est jamais ;
  *   - aucun JavaScript, aucune police externe, aucune mesure d'audience, aucun formulaire ; CSP stricte
  *     envoyée par PHP ; tous les textes sont échappés (texte brut, nl2br(htmlspecialchars(...))) ;
+ *   - rendu par le modèle choisi (site-render.php : vue + AkSiteRender ; gabarits site-templates/) ;
  *   - codes de réponse : 404 (adresse inconnue, site en préparation), 503 + Retry-After (suspendu,
  *     impayé, association suspendue par l'équipe), 410 (option terminée, association fermée) ; textes au
  *     nom de l'association, sans aucun prix ni invitation à acheter Assokit ;
@@ -28,6 +31,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/site-helpers.php';
+require_once __DIR__ . '/site-render.php';
 
 /** Politique de cache selon la présence d'une session ou d'un cookie en attente (K11). */
 function aksp_cache_control(int $max_age): string
@@ -74,7 +78,7 @@ function aksp_error(int $code, string $kind, ?string $org_name = null): void
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . $h($name !== '' ? $title . ' · ' . $name : $title) . '</title>'
-       . '<link rel="stylesheet" href="/assets/site.css?v=1">'
+       . '<link rel="stylesheet" href="/assets/site.css?v=' . (int)@filemtime(__DIR__ . '/assets/site.css') . '">'
        . '</head><body class="s-error"><main class="s-error-box">'
        . ($name !== '' ? '<p class="s-error-org">' . $h($name) . '</p>' : '')
        . '<h1>' . $h($title) . '</h1><p>' . $h($text) . '</p>'
@@ -127,13 +131,20 @@ if (isset($_GET['apercu']) && $_GET['apercu'] !== '0' && session_status() === PH
     }
 }
 
+// Essai d'un autre modèle : seulement en aperçu autorisé, identifiant validé contre le registre.
+$preview_tpl = null;
+if ($is_preview && is_string($_GET['modele'] ?? null) && in_array($_GET['modele'], AK_SITE_TEMPLATE_IDS, true)) {
+    $preview_tpl = (string)$_GET['modele'];
+}
+$preview_qs = $is_preview ? '?apercu=1' . ($preview_tpl !== null ? '&modele=' . $preview_tpl : '') : '';
+
 $canonical = ak_site_public_url($site);
 $mentions_canonical = ak_site_mentions_url($site);
 $suffix = $page === 'mentions' ? 'mentions' : 'home';
 
 // Ancienne adresse : 301 vers l'adresse actuelle.
 if (!empty($site['_redirect'])) {
-    aksp_redirect(($suffix === 'mentions' ? $mentions_canonical : $canonical) . ($is_preview ? '?apercu=1' : ''));
+    aksp_redirect(($suffix === 'mentions' ? $mentions_canonical : $canonical) . $preview_qs);
 }
 // Domaine personnel (ou sous-domaine) en service : une seule adresse publique (hors aperçu, servi sur assokit.fr).
 $canon_host = strtolower((string)parse_url($canonical, PHP_URL_HOST));
@@ -145,7 +156,6 @@ if (!$is_preview && $canon_host !== aksite_base_host() && $req_host !== '' && $r
 // Contenu servi
 if ($is_preview) {
     $content = aksite_decode($site['content_draft'] ?? null);
-    $robots = 'noindex, nofollow';
     $cache = 'private, no-store';
     $code = 200;
 } else {
@@ -155,14 +165,14 @@ if ($is_preview) {
     }
     $content = aksite_decode($site['content_live'] ?? null);
     if (!$content) aksp_error(404, 'draft', (string)($org['name'] ?? ''));
-    $robots = $page === 'mentions' ? 'noindex, follow' : (!empty($site['seo_indexable']) ? '' : 'noindex, nofollow');
     // Demande d'aperçu sans droit : version publiée, jamais gardée par un cache partagé (sinon un
     // responsable connecté pourrait recevoir cette copie au lieu de son brouillon).
     $cache = isset($_GET['apercu']) ? 'private, no-store' : aksp_cache_control(300);
     $code = 200;
 }
 // Défense en profondeur : le contenu est réassaini au rendu (liste blanche, images de l'association).
-$content = ak_site_sanitize_content($content, $pdo, $org_id);
+// (Un contenu v1 est converti ici en v2 : modèle Horizon, couleurs actuelles du site, sans republication.)
+$content = ak_site_sanitize_content($content, $pdo, $org_id, $sanitize_errors, ['site' => $site, 'org' => $org]);
 
 // Liens internes du site (chemins sur l'hôte qui sert la page)
 if ($canon_host !== aksite_base_host() && !$is_preview) {
@@ -173,8 +183,8 @@ if ($canon_host !== aksite_base_host() && !$is_preview) {
     $mentions_href = $home_href . '/mentions-legales';
 }
 if ($is_preview) {
-    $home_href .= '?apercu=1';
-    $mentions_href .= '?apercu=1';
+    $home_href .= $preview_qs;
+    $mentions_href .= $preview_qs;
 }
 
 $in_app = function_exists('ak_is_mobile_app') ? ak_is_mobile_app()
@@ -185,5 +195,13 @@ if (!$is_preview && $page === 'home' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') ==
     try { $pdo->prepare('UPDATE org_sites SET view_count = view_count + 1 WHERE id = ?')->execute([(int)$site['id']]); } catch (Throwable $e) {}
 }
 
-aksp_headers($code, $cache, $robots);
+$base_abs = rtrim($canon_host !== aksite_base_host() && $canon_host !== '' ? 'https://' . $canon_host : AK_SITE_BASE_URL, '/');
+$V = ak_site_view_model($pdo, $site, $org, $content, [
+    'page' => $page, 'is_preview' => $is_preview, 'is_demo' => false, 'in_app' => $in_app,
+    'template_override' => $preview_tpl, 'home_href' => $home_href, 'mentions_href' => $mentions_href,
+    'canonical' => $canonical, 'mentions_canonical' => $mentions_canonical, 'base_abs' => $base_abs,
+]);
+$R = new AkSiteRender($V);
+
+aksp_headers($code, $cache, $V['seo']['robots']);
 require __DIR__ . '/_site-template.php';

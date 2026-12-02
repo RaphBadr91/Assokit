@@ -1,0 +1,266 @@
+<?php
+/**
+ * Démonstration du modèle « Scène » — utilisée UNIQUEMENT par la page de démonstration (site-demo.php),
+ * sous le bandeau « Démonstration — contenu fictif ». Jamais écrite dans le site d'une association.
+ * Tout est fictif : noms, chiffres, événements, témoignages et partenaires servent d'illustration.
+ * Images : illustrations vectorielles originales embarquées (ids négatifs, /assets/sites/demo/).
+ */
+return [
+    'org_name' => 'Votre association',
+    'content' => [
+        'v' => 2,
+        'design' => [
+            'template' => 'scene',
+            'palette' => 'velours',
+            'primary' => '#8B1E3F',
+            'accent' => '#D4A72C',
+            'font' => 'classique',
+            'logo_image_id' => null,
+            'hide_logo' => false,
+        ],
+        'hero' => [
+            'kicker' => 'Compagnie & festival · Spectacle vivant',
+            'title' => 'La culture se vit ensemble.',
+            'subtitle' => 'Spectacles, concerts, ateliers et rencontres toute l’année. Découvrez le programme et venez partager un moment d’émotion.',
+            'image_id' => -1,
+            'cta' => 'evenements',
+            'cta_label' => 'Voir le programme',
+            'cta_url' => '',
+            'cta2' => 'don',
+            'cta2_label' => 'Nous soutenir',
+        ],
+        'sections' => [
+            [
+                'id' => 'presentation-1',
+                'type' => 'presentation',
+                'title' => 'Notre projet',
+                'intro' => '',
+                'visible' => true,
+                'text' => 'Nous défendons une création exigeante et accessible, au plus près des habitants : dans les salles, mais aussi dans les écoles, les jardins et les places de village.
+
+Chaque saison, artistes invités et bénévoles construisent un programme qui fait la part belle aux découvertes, aux rencontres et à la pratique artistique pour tous.',
+                'image_id' => -2,
+                'points' => ['Création et diffusion', 'Tarifs accessibles', 'Ateliers ouverts à tous', 'Rencontres avec les artistes'],
+            ],
+            [
+                'id' => 'evenements-1',
+                'type' => 'evenements',
+                'title' => 'Au programme',
+                'intro' => 'Toutes les dates de la saison, mises à jour automatiquement.',
+                'visible' => true,
+                'limit' => 6,
+            ],
+            [
+                'id' => 'galerie-1',
+                'type' => 'galerie',
+                'title' => 'En images',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['image_id' => -6, 'caption' => 'Soirée d’ouverture de la saison'],
+                    ['image_id' => -7, 'caption' => 'Répétition sur le plateau'],
+                    ['image_id' => -8, 'caption' => 'Atelier musique'],
+                    ['image_id' => -9, 'caption' => 'Scène ouverte'],
+                    ['image_id' => -10, 'caption' => 'Billetterie de la nouvelle saison'],
+                ],
+            ],
+            [
+                'id' => 'activites-1',
+                'type' => 'activites',
+                'title' => 'Ce que nous proposons',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'title' => 'Spectacles',
+                        'text' => 'Théâtre, danse, musique : une programmation pluridisciplinaire tout au long de l’année.',
+                        'image_id' => -3,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                    [
+                        'title' => 'Ateliers de pratique',
+                        'text' => 'Pour les enfants, les adolescents et les adultes, encadrés par des artistes professionnels.',
+                        'image_id' => -4,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                    [
+                        'title' => 'Actions culturelles',
+                        'text' => 'Interventions dans les écoles, les médiathèques et les structures sociales du territoire.',
+                        'image_id' => -5,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'temoignages-1',
+                'type' => 'temoignages',
+                'title' => 'Paroles de public',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'quote' => 'Un lieu où l’on se sent accueilli, et des spectacles qui donnent envie de revenir. Mes enfants attendent chaque nouvelle saison.',
+                        'author' => 'Une spectatrice',
+                        'role' => 'Abonnée',
+                    ],
+                    [
+                        'quote' => 'L’atelier théâtre m’a redonné confiance. On y apprend autant sur soi que sur la scène.',
+                        'author' => 'Un participant',
+                        'role' => 'Atelier adultes',
+                    ],
+                    [
+                        'quote' => 'Une programmation audacieuse et une équipe toujours disponible pour échanger après le spectacle.',
+                        'author' => 'Un spectateur',
+                        'role' => 'Public fidèle',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'equipe-1',
+                'type' => 'equipe',
+                'title' => 'L’équipe',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'name' => 'Sarah',
+                        'role' => 'Direction artistique',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Hugo',
+                        'role' => 'Administration',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Inès',
+                        'role' => 'Médiation culturelle',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Paul',
+                        'role' => 'Régie technique',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                ],
+            ],
+            [
+                'id' => 'partenaires-1',
+                'type' => 'partenaires',
+                'title' => 'Ils nous accompagnent',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['name' => 'Ville partenaire', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Département', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Région', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Médiathèque', 'image_id' => null, 'url' => ''],
+                ],
+            ],
+            [
+                'id' => 'adhesion-1',
+                'type' => 'adhesion',
+                'title' => 'Devenir membre',
+                'intro' => '',
+                'visible' => true,
+                'campaign_id' => null,
+                'text' => 'Tarif réduit sur tous les spectacles, invitations aux répétitions publiques et à la vie de l’association.',
+            ],
+            [
+                'id' => 'don-1',
+                'type' => 'don',
+                'title' => 'Soutenir la création',
+                'intro' => '',
+                'visible' => true,
+                'campaign_id' => null,
+                'text' => 'Votre don aide de jeunes artistes à créer et permet d’offrir des places aux publics qui en sont éloignés.',
+            ],
+            [
+                'id' => 'faq-1',
+                'type' => 'faq',
+                'title' => 'Infos pratiques',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'q' => 'Comment réserver mes places ?',
+                        'a' => 'Les réservations ouvrent un mois avant chaque date. Vous pouvez aussi venir directement à la billetterie, dans la limite des places disponibles.',
+                    ],
+                    [
+                        'q' => 'Le lieu est-il accessible ?',
+                        'a' => 'La salle est accessible aux personnes à mobilité réduite. Prévenez-nous à la réservation pour un accueil adapté.',
+                    ],
+                    [
+                        'q' => 'Les spectacles conviennent-ils aux enfants ?',
+                        'a' => 'Chaque spectacle indique un âge conseillé. Les représentations « en famille » sont repérées dans le programme.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'contact-1',
+                'type' => 'contact',
+                'title' => 'Billetterie & contact',
+                'intro' => '',
+                'visible' => true,
+                'email' => 'contact@example.org',
+                'phone' => '01 23 45 67 89',
+                'adresse' => '12 rue de l’Exemple
+00000 Votre-Ville',
+                'map' => true,
+            ],
+        ],
+        'reseaux' => [
+            'facebook' => 'https://www.facebook.com/',
+            'instagram' => 'https://www.instagram.com/',
+            'youtube' => 'https://www.youtube.com/',
+        ],
+        'legal' => ['directeur_publication' => '', 'email_contact' => ''],
+        'seo' => ['title' => '', 'description' => ''],
+    ],
+    'images' => [
+        -1 => ['path' => '/assets/sites/demo/scene-hero.svg', 'width' => 1600, 'height' => 900, 'alt' => 'Scène éclairée par des projecteurs, illustration'],
+        -2 => ['path' => '/assets/sites/demo/scene-a.svg', 'width' => 800, 'height' => 600, 'alt' => 'Public réuni autour d’artistes, illustration'],
+        -3 => ['path' => '/assets/sites/demo/scene-i.svg', 'width' => 800, 'height' => 600, 'alt' => 'Danseuse sous un projecteur, illustration'],
+        -4 => ['path' => '/assets/sites/demo/scene-b.svg', 'width' => 800, 'height' => 600, 'alt' => 'Clavier de piano, illustration'],
+        -5 => ['path' => '/assets/sites/demo/scene-c.svg', 'width' => 800, 'height' => 600, 'alt' => 'Pellicule de cinéma, illustration'],
+        -6 => ['path' => '/assets/sites/demo/scene-g.svg', 'width' => 800, 'height' => 600, 'alt' => 'Salle de spectacle aux fauteuils rouges, illustration'],
+        -7 => ['path' => '/assets/sites/demo/scene-e.svg', 'width' => 800, 'height' => 600, 'alt' => 'Masques de théâtre, illustration'],
+        -8 => ['path' => '/assets/sites/demo/scene-f.svg', 'width' => 800, 'height' => 600, 'alt' => 'Guitare sous un projecteur, illustration'],
+        -9 => ['path' => '/assets/sites/demo/scene-d.svg', 'width' => 800, 'height' => 600, 'alt' => 'Micro sur pied, illustration'],
+        -10 => ['path' => '/assets/sites/demo/scene-h.svg', 'width' => 800, 'height' => 600, 'alt' => 'Billet de spectacle, illustration'],
+    ],
+    'events' => [
+        ['title' => 'Soirée d’ouverture de saison', 'days' => 8, 'time' => '20:00', 'location' => 'Grande salle'],
+        [
+            'title' => 'Concert : voix et cordes du monde',
+            'days' => 15,
+            'time' => '20:30',
+            'location' => 'Église Saint-Exemple',
+        ],
+        [
+            'title' => 'Atelier théâtre parents-enfants',
+            'days' => 22,
+            'time' => '10:00',
+            'location' => 'Studio de répétition',
+        ],
+        ['title' => 'Lecture musicale au jardin', 'days' => 29, 'time' => '18:00', 'location' => 'Jardin public'],
+        [
+            'title' => 'Spectacle de danse contemporaine',
+            'days' => 41,
+            'time' => '20:30',
+            'location' => 'Grande salle',
+        ],
+        ['title' => 'Festival — journée de clôture', 'days' => 55, 'time' => '', 'location' => 'Centre-ville'],
+    ],
+    'campaigns' => [
+        'adhesion' => ['name' => 'Carte de membre', 'description' => 'Tarif réduit et vie associative.'],
+        'don' => ['name' => 'Fonds de soutien à la création', 'description' => 'Aidez la création et l’accès de tous à la culture.'],
+    ],
+];

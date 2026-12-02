@@ -1,0 +1,120 @@
+/* ============================================================
+ * assets/sites/lien.css — Modèle « Lien » (solidarité & humanitaire)
+ * Chaleureux : fond crème, formes arrondies et organiques en CSS, chiffres d'impact,
+ * appel au don / à l'adhésion très visible (rappel dans l'en-tête, bandes pleines),
+ * témoignages mis en avant.
+ * ============================================================ */
+body.t-lien{
+  --s-bg:#FFFCF7;--s-bg-alt:#F7EFE5;--s-surface:#FFFFFF;--s-ink:#2A211C;--s-ink-2:#5F5148;--s-line:#EADFD2;
+  --s-radius:20px;--s-radius-lg:32px;--s-shadow:0 2px 4px rgba(42,33,28,.04),0 16px 40px rgba(42,33,28,.08);
+  --s-maxw:1160px;--s-gap:22px;
+}
+.t-lien h1,.t-lien h2,.t-lien h3{font-weight:800;letter-spacing:-.015em}
+
+/* En-tête avec rappel du bouton principal */
+.t-lien .s-header{background:var(--s-bg);border-bottom:0;box-shadow:0 1px 0 var(--s-line)}
+.t-lien .s-header-in{min-height:80px}
+.t-lien .s-nav a,.t-lien .s-nav-more summary{border-radius:999px;font-weight:600}
+.t-lien .s-nav a:hover,.t-lien .s-nav-more summary:hover{background:var(--s-primary-soft)}
+.t-lien .s-menu summary{border-radius:999px}
+.t-lien .s-menu nav{border-radius:22px}
+.t-lien .l-head-cta{display:none;min-height:44px;padding:8px 18px;font-size:.95rem;margin-left:auto;flex:none}
+.t-lien .s-header-in > .s-nav{margin-left:0}
+@media (min-width:600px){.t-lien .l-head-cta{display:inline-flex}}
+@media (min-width:1100px){.t-lien .s-header-in{gap:12px}.t-lien .l-head-cta{order:3;margin-left:0}.t-lien .s-nav{margin-left:auto}
+  /* Nom long : marque sur la 1re rangée ; menu ET bouton sur la 2de */
+  .t-lien .s-header--long .s-brand{flex:1 0 100%;max-width:none}
+  .t-lien .s-header--long .s-nav{flex:1 1 0;margin-left:0;border-top:0;order:2}
+  .t-lien .s-header--long .l-head-cta{order:3;margin:6px 0 10px auto}}
+
+/* Formes organiques réutilisables */
+.t-lien .l-shape{position:absolute;z-index:-1;pointer-events:none;border-radius:58% 42% 55% 45% / 48% 58% 42% 52%}
+
+/* Bandeau clair */
+.t-lien .l-hero,.t-lien .l-hero.s-hero--img{background:var(--s-bg);color:var(--s-ink);padding-block:clamp(48px,8vw,104px) clamp(56px,9vw,112px)}
+.t-lien .l-hero :focus-visible{outline-color:var(--s-ink);box-shadow:0 0 0 3px var(--s-bg)}
+.t-lien .l-shape--a{width:min(70vw,720px);aspect-ratio:1;right:-18%;top:-140px;background:var(--s-primary-soft)}
+.t-lien .l-shape--b{width:min(32vw,300px);aspect-ratio:1;left:-9%;bottom:7%;background:var(--s-accent-soft);border-radius:44% 56% 38% 62% / 55% 40% 60% 45%}
+@media (max-width:599px){.t-lien .l-shape--a{width:300px;right:-140px;top:-120px}.t-lien .l-shape--b{display:none}}
+.t-lien .l-hero-grid{display:grid;gap:clamp(32px,6vw,72px);align-items:center}
+.t-lien .l-kicker{display:inline-flex;align-items:center;gap:8px;background:var(--s-surface);color:var(--s-primary-ink);padding:8px 16px;border-radius:999px;box-shadow:var(--s-shadow);letter-spacing:.06em}
+.t-lien .s-hero .s-hero-title{font-size:clamp(2.2rem,6vw,4rem);line-height:1.06;max-width:15ch}
+.t-lien.s-hero-long .s-hero .s-hero-title{font-size:clamp(1.95rem,4.3vw,3rem);max-width:22ch}
+.t-lien.s-hero-xlong .s-hero .s-hero-title{font-size:clamp(1.75rem,3.4vw,2.5rem);max-width:28ch;line-height:1.14}
+.t-lien .s-hero-sub{color:var(--s-ink-2);opacity:1}
+.t-lien .s-btn{border-radius:999px;padding-inline:26px}
+.t-lien .s-hero .s-btn--primary,.t-lien .l-head-cta{background:var(--s-primary);color:var(--s-on-primary)!important;box-shadow:0 10px 24px rgba(42,33,28,.16)}
+.t-lien .s-hero .s-btn--secondary{color:var(--s-primary-ink)!important;background:var(--s-surface)}
+.t-lien .l-hero-fig{position:relative;max-width:560px;width:100%;justify-self:center}
+.t-lien .l-hero-fig::before{content:"";position:absolute;inset:-4% -6% -6% 6%;background:var(--s-accent);border-radius:44% 56% 58% 42% / 52% 45% 55% 48%;opacity:.9}
+.t-lien .l-hero-img{position:relative;width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:58% 42% 55% 45% / 48% 58% 42% 52%}
+.t-lien .l-hero-badge{position:absolute;left:2%;bottom:6%;display:flex;align-items:center;justify-content:center;width:76px;height:76px;border-radius:50%;background:var(--s-surface);color:var(--s-primary-ink);box-shadow:var(--s-shadow)}
+.t-lien .l-hero-badge .s-ico{width:36px;height:36px}
+@media (min-width:900px){.t-lien .s-hero--img .l-hero-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}}
+
+/* Sections */
+.t-lien .s-sec-head h2{font-size:clamp(1.75rem,4vw,2.7rem)}
+.t-lien .s-section{position:relative;isolation:isolate;overflow:hidden}
+.t-lien .s-pres-img{border-radius:var(--s-radius-lg) var(--s-radius-lg) var(--s-radius-lg) 6px}
+.t-lien .s-points li{background:var(--s-surface);border-radius:999px;padding:10px 16px 10px 10px;box-shadow:0 1px 2px rgba(42,33,28,.06)}
+.t-lien .s-points .s-ico{background:var(--s-primary-soft);border-radius:50%;padding:3px;width:1.6em;height:1.6em;margin-top:-.05em}
+.t-lien .s-pres--aside .s-points{background:none;border:0;padding:0}
+.t-lien .s-card,.t-lien .s-place,.t-lien .s-event,.t-lien .s-member,.t-lien .s-faq-item,.t-lien .s-contact-row,.t-lien .s-partner{border:0;box-shadow:var(--s-shadow)}
+.t-lien .s-card-media{border-radius:0 0 var(--s-radius-lg) 0}
+.t-lien .s-card-title{font-size:1.25rem}
+
+/* Chiffres d'impact */
+.t-lien .l-impact{position:relative;padding:clamp(28px,5vw,56px);border-radius:var(--s-radius-lg);background:var(--s-primary-soft)}
+.t-lien .l-impact .s-sec-head{text-align:center;margin-inline:auto}
+.t-lien .l-eyebrow{display:flex;justify-content:center;color:var(--s-primary-ink);margin-bottom:8px!important}
+.t-lien .l-eyebrow .s-ico{width:32px;height:32px}
+.t-lien .l-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.t-lien .l-stats .s-stat{align-items:center;text-align:center;border:0;background:var(--s-surface);border-radius:50% 50% 46% 54% / 55% 45% 55% 45%;padding:30px 22px 34px;box-shadow:var(--s-shadow)}
+.t-lien .l-stats dd{font-size:clamp(2.3rem,5.4vw,3.2rem)}
+.t-lien .l-stats dt{color:var(--s-ink)}
+
+/* Témoignages mis en avant */
+@media (min-width:760px){.t-lien .l-quotes:is(:has(> :nth-child(3):last-child),:has(> :nth-child(5):last-child)){--cols:2}}
+.t-lien .l-quotes:has(> :nth-child(2):last-child) > :last-child{flex-basis:min(100%,760px)}
+.t-lien .s-quote{border:0;box-shadow:var(--s-shadow);border-radius:var(--s-radius-lg) var(--s-radius-lg) var(--s-radius-lg) 6px;position:relative}
+.t-lien .l-quote-mark{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:var(--s-accent);color:var(--s-on-accent)}
+.t-lien .l-quote-mark .s-ico{width:26px;height:26px}
+.t-lien .l-quote--lead{flex-basis:100%!important;background:var(--s-primary);color:var(--s-on-primary);padding:clamp(28px,5vw,56px)}
+.t-lien .l-quote--lead .l-quote-mark{background:transparent;color:var(--s-on-primary);border:2px solid currentColor}
+.t-lien .l-quote--lead blockquote{font-size:clamp(1.3rem,3vw,1.9rem);font-weight:700;line-height:1.35;max-width:40ch}
+.t-lien .l-quote--lead .s-quote-role{color:var(--s-on-primary)}
+
+/* Bandes d'appel au don / à l'adhésion */
+.t-lien .l-band{background:var(--s-primary);color:var(--s-on-primary)}
+.t-lien .l-band :focus-visible{outline-color:var(--s-on-primary);box-shadow:0 0 0 3px var(--s-primary)}
+.t-lien .l-shape--c{width:min(60vw,560px);aspect-ratio:1;right:-12%;top:-40%;background:var(--s-on-primary);opacity:.08}
+.t-lien .l-cta{background:none;border:0;padding:0;border-radius:0;gap:24px}
+.t-lien .l-cta .s-sec-head{margin-bottom:14px}
+.t-lien .l-cta .s-sec-head h2{font-size:clamp(2rem,5vw,3.2rem)}
+.t-lien .l-band .s-sec-intro,.t-lien .l-band .s-cta-text p{color:inherit}
+.t-lien .l-cta .s-cta-title{font-size:1.2rem;opacity:1}
+.t-lien .l-cta-ico{display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:var(--s-accent);color:var(--s-on-accent)}
+.t-lien .l-cta-ico .s-ico{width:32px;height:32px}
+.t-lien .l-band .s-btn--primary{background:var(--s-accent);color:var(--s-on-accent)!important;font-size:1.1rem;min-height:56px;padding-inline:32px;box-shadow:0 12px 28px rgba(0,0,0,.22)}
+@media (min-width:760px){.t-lien .l-cta{grid-template-columns:auto minmax(0,1fr) auto}}
+.t-lien .s-sec-adhesion.l-band{background:var(--s-primary-soft);color:var(--s-ink)}
+.t-lien .s-sec-adhesion.l-band :focus-visible{outline-color:var(--s-ink);box-shadow:0 0 0 3px var(--s-bg)}
+.t-lien .s-sec-adhesion .l-shape--c{background:var(--s-primary)}
+.t-lien .s-sec-adhesion .l-cta-ico{background:var(--s-primary);color:var(--s-on-primary)}
+.t-lien .s-sec-adhesion.l-band .s-btn--primary{background:var(--s-primary);color:var(--s-on-primary)!important}
+
+/* Équipe, événements, FAQ */
+.t-lien .s-member-ini{border-radius:58% 42% 55% 45% / 48% 58% 42% 52%;background:var(--s-accent-soft);color:var(--s-ink)}
+.t-lien .s-member-img{border-radius:58% 42% 55% 45% / 48% 58% 42% 52%}
+.t-lien .s-event-date{border-radius:18px}
+.t-lien .s-faq-item[open]{background:var(--s-surface);box-shadow:var(--s-shadow),inset 4px 0 0 var(--s-primary)}
+
+/* Pied */
+.t-lien .s-footer{background:#2A211C;color:#EDE3D9}
+.t-lien .s-footer-addr,.t-lien .s-footer-bottom{color:#E0D4C7}
+
+/* Contact : cartes arrondies, icône dans une pastille */
+.t-lien .s-contact-row{border-radius:var(--s-radius-lg) var(--s-radius-lg) var(--s-radius-lg) 6px;padding:22px 24px}
+.t-lien .s-contact-ico{width:44px;height:44px;padding:9px;border-radius:50%;background:var(--s-primary-soft);flex:none}
+
+@media print{.t-lien .l-shape,.t-lien .l-hero-fig::before,.t-lien .l-head-cta{display:none!important}.t-lien .l-band,.t-lien .l-quote--lead,.t-lien .l-impact{background:none!important;color:#000!important}}

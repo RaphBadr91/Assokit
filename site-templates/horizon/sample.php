@@ -1,0 +1,106 @@
+<?php
+/**
+ * Contenu d'exemple du modèle « Horizon » : textes NEUTRES et INSTRUCTIFS, ajoutés au brouillon d'un site
+ * par ak_site_add_suggested_sections() (sans rien écraser). Aucun chiffre, nom, date, témoignage ni
+ * partenaire inventé : les sections chiffres, équipe, galerie, témoignages et partenaires restent vides
+ * (donc non affichées) tant que l'association ne les remplit pas.
+ */
+return [
+    'hero' => [
+        'kicker' => 'Votre activité · votre territoire',
+        'subtitle' => 'Résumez votre structure en une ou deux phrases : votre mission, vos publics et votre valeur ajoutée.',
+    ],
+    'sections' => [
+        [
+            'type' => 'presentation',
+            'title' => 'Qui sommes-nous ?',
+            'intro' => '',
+            'visible' => true,
+            'text' => 'Présentez ici votre structure en quelques phrases : sa mission, son histoire et ce qui la distingue.
+
+Indiquez aussi à qui s’adressent vos services et comment vous contacter.',
+            'image_id' => null,
+            'points' => [],
+        ],
+        [
+            'type' => 'activites',
+            'title' => 'Nos services',
+            'intro' => 'Présentez chacun de vos services ou missions dans une carte.',
+            'visible' => true,
+            'items' => [
+                [
+                    'title' => 'Nom du service',
+                    'text' => 'Décrivez-le en deux ou trois phrases : pour qui, comment et avec quels résultats.',
+                    'image_id' => null,
+                    'link' => '',
+                    'link_label' => '',
+                ],
+                [
+                    'title' => 'Deuxième service',
+                    'text' => 'Ajoutez ou retirez des cartes selon vos besoins.',
+                    'image_id' => null,
+                    'link' => '',
+                    'link_label' => '',
+                ],
+            ],
+        ],
+        [
+            'type' => 'chiffres',
+            'title' => 'Chiffres clés',
+            'intro' => '',
+            'visible' => true,
+            'items' => [],
+        ],
+        [
+            'type' => 'equipe',
+            'title' => 'L’équipe',
+            'intro' => '',
+            'visible' => true,
+            'items' => [],
+        ],
+        [
+            'type' => 'evenements',
+            'title' => 'Prochains événements',
+            'intro' => '',
+            'visible' => true,
+            'limit' => 6,
+        ],
+        [
+            'type' => 'partenaires',
+            'title' => 'Nos partenaires',
+            'intro' => '',
+            'visible' => true,
+            'items' => [],
+        ],
+        [
+            'type' => 'adhesion',
+            'title' => 'Adhérer',
+            'intro' => '',
+            'visible' => true,
+            'campaign_id' => null,
+            'text' => '',
+        ],
+        [
+            'type' => 'faq',
+            'title' => 'Questions fréquentes',
+            'intro' => 'Répondez ici aux questions que l’on vous pose le plus souvent.',
+            'visible' => true,
+            'items' => [
+                [
+                    'q' => 'Écrivez ici une question fréquente',
+                    'a' => 'Rédigez la réponse en quelques phrases claires. Ajoutez ou retirez des questions selon vos besoins.',
+                ],
+            ],
+        ],
+        [
+            'type' => 'contact',
+            'title' => 'Nous contacter',
+            'intro' => '',
+            'visible' => true,
+            'email' => '',
+            'phone' => '',
+            'adresse' => '',
+            'map' => true,
+        ],
+    ],
+];

@@ -1,0 +1,125 @@
+/* ============================================================
+ * assets/sites/elan.css — Modèle « Élan » (sport & club)
+ * Dynamique : titres en capitales très grasses, découpes obliques (clip-path), bandes d'accent,
+ * chiffres façon tableau d'affichage, cartes à fort contraste, planning très lisible.
+ * ============================================================ */
+body.t-elan{
+  --s-bg:#FFFFFF;--s-bg-alt:#EEF1F5;--s-surface:#FFFFFF;--s-ink:#0B1220;--s-ink-2:#475467;--s-line:#D5DBE3;
+  --s-radius:6px;--s-radius-lg:10px;--s-shadow:0 2px 0 rgba(11,18,32,.06),0 14px 30px rgba(11,18,32,.10);
+  --s-maxw:1200px;--s-gap:22px;
+}
+.t-elan h1,.t-elan h2,.t-elan h3{text-transform:uppercase;font-weight:800;letter-spacing:-.005em}
+
+/* En-tête */
+.t-elan .s-header{border-bottom:0;box-shadow:inset 0 -4px 0 var(--s-primary)}
+.t-elan .s-brand{text-transform:uppercase;letter-spacing:.01em;font-weight:900}
+.t-elan .s-nav a,.t-elan .s-nav-more summary{text-transform:uppercase;font-size:.82rem;font-weight:800;letter-spacing:.05em}
+.t-elan .s-nav a:hover,.t-elan .s-nav-more summary:hover{background:var(--s-ink);color:#FFFFFF}
+.t-elan .s-menu summary{border-radius:4px;border-width:2px;border-color:var(--s-ink);text-transform:uppercase;font-size:.9rem;letter-spacing:.04em}
+.t-elan .s-menu nav{border-radius:6px;border-top:4px solid var(--s-primary)}
+.t-elan .s-menu nav a{text-transform:uppercase;font-weight:800;font-size:.95rem}
+
+/* Bandeau : découpe oblique et bandes d'accent */
+.t-elan .e-hero{clip-path:polygon(0 0,100% 0,100% calc(100% - 5vw),0 100%);padding-bottom:calc(clamp(56px,10vw,120px) + 5vw)}
+.t-elan .e-hero.s-hero--img .s-hero-media::after{background:linear-gradient(100deg,rgba(11,18,32,.9) 0%,rgba(11,18,32,.78) 50%,rgba(11,18,32,.6) 100%)}
+.t-elan .e-stripes{display:none}
+.t-elan .e-tag{display:inline-block;background:var(--s-accent);color:var(--s-on-accent);padding:7px 18px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);letter-spacing:.1em}
+.t-elan .s-hero .s-hero-title{font-size:clamp(2.2rem,7vw,4.6rem);line-height:1.05;max-width:16ch;font-weight:900;letter-spacing:-.02em}
+.t-elan.s-hero-long .s-hero .s-hero-title{font-size:clamp(2rem,4.6vw,3.4rem);max-width:22ch;line-height:1.08}
+.t-elan.s-hero-xlong .s-hero .s-hero-title{font-size:clamp(1.75rem,3.6vw,2.7rem);max-width:28ch;line-height:1.1}
+.t-elan .s-hero-sub{font-weight:500}
+@media (min-width:900px){
+  .t-elan .e-stripes{display:block;position:absolute;top:0;bottom:0;right:4%;width:22%;pointer-events:none}
+  .t-elan .e-stripes span{position:absolute;top:-10%;bottom:-10%;transform:skewX(-16deg)}
+  .t-elan .e-stripes span:first-child{right:34%;width:38%;background:var(--s-accent);opacity:.95}
+  .t-elan .e-stripes span:last-child{right:0;width:14%;background:currentColor;opacity:.14}
+  .t-elan .s-hero-in{padding-right:28%}
+}
+
+/* Boutons */
+.t-elan .s-btn{border-radius:4px;text-transform:uppercase;letter-spacing:.05em;font-size:.95rem;font-weight:900;padding-inline:26px}
+.t-elan .s-btn--primary{box-shadow:4px 4px 0 var(--s-ink)}
+.t-elan .s-hero .s-btn--primary{box-shadow:4px 4px 0 rgba(0,0,0,.35)}
+.t-elan .s-btn:hover{transform:translate(-1px,-2px)}
+
+/* Titres de section : barre oblique d'accent */
+.t-elan .s-sec-head h2{font-size:clamp(1.8rem,4.6vw,3rem);font-weight:900;line-height:1}
+.t-elan .s-sec-head::before{content:"";display:block;width:64px;height:8px;margin:0 0 18px 4px;background:var(--s-accent);transform:skewX(-20deg)}
+.t-elan .s-more{text-transform:uppercase;font-size:.88rem;letter-spacing:.05em;font-weight:900}
+
+/* Présentation */
+.t-elan .s-pres-img{border-radius:0;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
+.t-elan .s-points li{text-transform:uppercase;font-size:.92rem;font-weight:800;letter-spacing:.02em}
+.t-elan .s-points .s-ico{background:var(--s-primary);color:var(--s-on-primary);border-radius:3px;padding:2px}
+
+/* Cartes contrastées */
+.t-elan .e-cards .s-card{position:relative;border:0;border-top:5px solid var(--s-primary);box-shadow:var(--s-shadow);transition:transform .2s ease,box-shadow .2s ease}
+.t-elan .e-cards .s-card:hover{transform:translateY(-4px)}
+.t-elan .e-cards .s-card-media{clip-path:polygon(0 0,100% 0,100% 84%,0 100%)}
+.t-elan .e-num{position:absolute;top:12px;left:12px;z-index:1;min-width:44px;padding:4px 8px;background:var(--s-ink);color:#FFFFFF;font-family:var(--s-font-head,inherit);font-weight:900;font-size:1.05rem;text-align:center;font-variant-numeric:tabular-nums;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.t-elan .e-cards .s-card:not(.s-card--img) .s-card-body{padding-top:60px}
+.t-elan .s-card-title{font-size:1.25rem;line-height:1.1}
+
+/* Tableau d'affichage */
+.t-elan .e-board{position:relative;background:#0B1220;color:#FFFFFF;clip-path:polygon(0 4vw,100% 0,100% 100%,0 100%);padding-top:calc(clamp(56px,9vw,104px) + 4vw);margin-top:-1px}
+.t-elan .e-board .s-sec-intro{color:#C3CCDA}
+.t-elan .e-stats{gap:14px}
+.t-elan .e-stats .s-stat{background:#131C2E;border:1px solid #2A3750;border-top:6px solid var(--s-accent);border-radius:4px;padding:22px 22px 20px}
+.t-elan .e-stats dd{color:#FFFFFF;font-size:clamp(2.6rem,7vw,4rem);font-weight:900;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.t-elan .e-stats dt{color:#C3CCDA;text-transform:uppercase;font-size:.85rem;letter-spacing:.08em;font-weight:800}
+
+/* Planning */
+.t-elan .s-table{border:0;border-radius:6px;box-shadow:var(--s-shadow)}
+.t-elan .s-table thead th{background:var(--s-ink);color:#FFFFFF;letter-spacing:.1em}
+.t-elan .s-table tbody th{text-transform:uppercase;font-weight:900;letter-spacing:.02em;box-shadow:inset 5px 0 0 var(--s-primary)}
+.t-elan .s-table tbody tr:nth-child(even) > *{background:var(--s-bg-alt)}
+.t-elan .s-alt .s-table tbody tr:nth-child(even) > *{background:#F6F8FB}
+.t-elan .e-time{font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:640px){.t-elan .e-time{white-space:normal}.t-elan .s-table tbody th{box-shadow:none}.t-elan .s-table tr{border-left:5px solid var(--s-primary)}}
+
+/* Événements */
+.t-elan .s-event{border:0;border-left:5px solid var(--s-ink);border-radius:4px;box-shadow:var(--s-shadow)}
+.t-elan .s-event-date{border-radius:0;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);padding-inline:14px;min-width:84px}
+.t-elan .s-event-day{font-size:2.1rem;font-weight:900}
+.t-elan .s-events .s-event-title{font-size:1.1rem}
+
+/* Équipe */
+.t-elan .s-member{border:0;border-bottom:5px solid var(--s-primary);border-radius:4px;box-shadow:var(--s-shadow)}
+.t-elan .s-member-img,.t-elan .s-member-ini{border-radius:6px}
+.t-elan .s-member-ini{background:var(--s-ink);color:#FFFFFF}
+.t-elan .s-member-name{text-transform:uppercase}
+
+/* Galerie, partenaires, témoignages */
+.t-elan .s-gallery a,.t-elan .s-gallery-img{border-radius:4px}
+.t-elan .s-partner{border-radius:4px;border-width:2px}
+.t-elan .s-partner-name{text-transform:uppercase;letter-spacing:.03em}
+.t-elan .s-quote{border:0;border-left:5px solid var(--s-accent);box-shadow:var(--s-shadow)}
+.t-elan .s-quote-ico{color:var(--s-primary-ink)}
+
+/* Adhésion / don : encart sombre */
+.t-elan .s-cta-box{background:#0B1220;color:#FFFFFF;border:0;border-radius:6px;box-shadow:8px 8px 0 var(--s-accent)}
+.t-elan .s-cta-text p{color:#C3CCDA}
+.t-elan .s-cta-box .s-btn--primary{background:var(--s-accent);color:var(--s-on-accent)!important;box-shadow:none}
+.t-elan .s-cta-box :focus-visible{outline-color:#FFFFFF;box-shadow:0 0 0 3px #000000}
+
+/* FAQ, contact */
+.t-elan .s-faq-item{border-radius:4px;border-left:5px solid var(--s-primary)}
+.t-elan .s-faq-item summary{text-transform:uppercase;font-size:.95rem;letter-spacing:.02em;font-weight:800}
+
+/* Pied */
+.t-elan .s-footer{background:#0B1220;box-shadow:inset 0 6px 0 var(--s-accent)}
+.t-elan .s-footer-name{text-transform:uppercase;letter-spacing:.02em}
+.t-elan .s-social a{border-radius:4px}
+
+/* Contact : bloc sombre, coordonnées en grand */
+.t-elan .s-contact{gap:0;background:#0B1220;color:#FFFFFF;border-radius:6px;box-shadow:8px 8px 0 var(--s-accent);overflow:hidden}
+.t-elan .s-contact-row{background:none;border:0;border-radius:0;padding:26px 26px 24px;box-shadow:inset 0 5px 0 var(--s-primary)}
+.t-elan .s-contact-row + .s-contact-row{border-top:1px solid #2A3750}
+@media (min-width:600px){.t-elan .s-contact-row + .s-contact-row{border-top:0;border-left:1px solid #2A3750}}
+.t-elan .s-contact-ico{color:var(--s-accent)}
+.t-elan .s-contact-l{color:#C3CCDA}
+.t-elan .s-contact a{color:#FFFFFF;font-size:1.1rem;font-weight:800}
+.t-elan .s-contact .s-more{color:#FFFFFF;font-size:.85rem}
+.t-elan .s-contact :focus-visible{outline-color:#FFFFFF;box-shadow:0 0 0 3px #000000}
+
+@media print{.t-elan .e-hero,.t-elan .e-board,.t-elan .e-cards .s-card-media{clip-path:none!important}.t-elan .e-stats dd,.t-elan .e-stats dt,.t-elan .e-board{color:#000!important}.t-elan .e-stripes{display:none!important}}

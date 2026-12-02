@@ -11,6 +11,8 @@
  * par écriture directe dans les tables de l'option :
  *   - émettre les factures (ak_site_issue_manual_invoices) ; marquer payé (ak_site_mark_paid, date saisie) ;
  *   - préparer le site : incarner l'administrateur (/super-admin-impersonate), remplir /mon-asso-site (K23) ;
+ *     le modèle du site (Élan, Scène, Lien, Éveil, Horizon : ak_site_template) est affiché dans la liste et la
+ *     fiche, avec les liens « Démo du modèle » (page de démonstration publique) et « Aperçu » (brouillon) ;
  *   - mettre en ligne : seulement si ak_site_billing_allows_online, puis ak_site_founder_go_live ;
  *   - suspendre (ak_site_set_offline founder) ; rétablir (ak_site_set_online) ;
  *   - arrêter l'option (ak_site_billing_end founder, avec confirmation) ;
@@ -243,7 +245,7 @@ if ($tables_ok) {
                    " . (isset($oc['deleted_at']) ? "o.deleted_at" : "NULL") . " AS org_deleted_at,
                    st.id AS site_row_id, st.slug AS site_slug, st.status AS site_status, st.offline_reason AS site_offline_reason,
                    st.first_online_at AS site_first_online_at, st.custom_domain AS site_custom_domain,
-                   st.custom_domain_active AS site_custom_domain_active, st.view_count AS site_view_count,
+                   st.custom_domain_active AS site_custom_domain_active, st.view_count AS site_view_count, st.theme AS site_theme,
                    $inv_sql
             FROM asso_site_subscriptions s
             JOIN organizations o ON o.id = s.org_id
@@ -358,6 +360,10 @@ $site_url = static function (array $site): string {
     return function_exists('ak_site_public_url') ? ak_site_public_url($site) : '';
 };
 $short_url = static fn(string $u): string => preg_replace('#^https?://#', '', rtrim($u, '/'));
+// Modèle du site (registre des 5 modèles ; identifiant inconnu ⇒ Horizon)
+$tpl_name = static function ($theme): string {
+    return function_exists('ak_site_template') ? (string)(ak_site_template(is_string($theme) ? $theme : null)['name'] ?? '') : '';
+};
 $log_labels = [
     'ordered' => 'Commande', 'terms_accepted' => 'Conditions acceptées', 'invoices_issued' => 'Factures émises',
     'paid_marked' => 'Paiement enregistré', 'stripe_paid' => 'Paiement par carte', 'go_live' => 'Mise en ligne',
@@ -494,7 +500,8 @@ sa_render_sidebar('fondateur-sites');
             </td>
             <td><?= $H($plan_labels[$oid] ?? '—') ?></td>
             <td><?= $u !== '' ? $H($short_url($u)) : '—' ?></td>
-            <td><span class="sa-badge <?= $site_badge($r['site_status']) ?>"><?= $H($site_label($r['site_status'], $r['site_offline_reason'])) ?></span></td>
+            <td><span class="sa-badge <?= $site_badge($r['site_status']) ?>"><?= $H($site_label($r['site_status'], $r['site_offline_reason'])) ?></span>
+              <?php if ($r['site_row_id'] !== null && $tpl_name($r['site_theme'] ?? null) !== ''): ?><div class="fs-muted">Modèle : <?= $H($tpl_name($r['site_theme'] ?? null)) ?></div><?php endif; ?></td>
             <td class="fs-wrapcell"><span class="sa-badge <?= $bill_badge($r) ?>"><?= $H($bill_label($r)) ?></span></td>
             <td><?= ($r['payment_mode'] ?? '') === 'stripe' ? 'Carte' : 'Virement' ?><?= ($r['payment_mode'] ?? '') === 'manual' && (int)$r['n_inv_open'] > 0 ? ' <span class="fs-muted">· ' . (int)$r['n_inv_open'] . ' fact. ouverte' . ((int)$r['n_inv_open'] > 1 ? 's' : '') . '</span>' : '' ?></td>
             <td><?= $H($fr_date($r['ordered_at'])) ?></td>
@@ -542,6 +549,9 @@ sa_render_sidebar('fondateur-sites');
             <div>Adresse</div>
             <div style="word-break:break-all;"><?php if ($p_status === 'online' && $p_url !== ''): ?><a href="<?= $H($p_url) ?>" target="_blank" rel="noopener" style="color:#C4B5FD;"><?= $H($short_url($p_url)) ?></a><?php else: ?><?= $H($short_url($p_url)) ?><?php endif; ?></div>
             <?php if (!empty($ps['previous_slug'])): ?><div>Ancienne adresse</div><div><?= $H($ps['previous_slug']) ?> <span class="fs-muted">(redirigée)</span></div><?php endif; ?>
+            <?php if ($tpl_name($ps['theme'] ?? null) !== ''): $ptpl = ak_site_template($ps['theme'] ?? null); ?>
+              <div>Modèle</div><div><?= $H($ptpl['name']) ?> <span class="fs-muted">(<?= $H($ptpl['target']) ?>)</span></div>
+            <?php endif; ?>
             <div>Domaine personnel</div>
             <div><?= !empty($ps['custom_domain']) ? $H($ps['custom_domain']) . (!empty($ps['custom_domain_active']) ? ' <span class="sa-badge sa-badge-green">actif</span>' : ' <span class="sa-badge sa-badge-gray">inactif</span>') : '—' ?></div>
             <div>Première mise en ligne</div><div><?= $H($fr_date($ps['first_online_at'] ?? null)) ?></div>
@@ -556,6 +566,9 @@ sa_render_sidebar('fondateur-sites');
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
           <?php if ($ps && function_exists('ak_site_preview_url')): ?>
             <a href="<?= $H(ak_site_preview_url($ps)) ?>" target="_blank" rel="noopener" class="sa-btn sa-btn-ghost sa-btn-sm">👁️ Aperçu</a>
+          <?php endif; ?>
+          <?php if ($ps && function_exists('ak_site_demo_url')): ?>
+            <a href="<?= $H(ak_site_demo_url((string)($ps['theme'] ?? ''))) ?>" target="_blank" rel="noopener" class="sa-btn sa-btn-ghost sa-btn-sm">🎨 Démo du modèle</a>
           <?php endif; ?>
           <a href="<?= $H($imp_url) ?>" class="sa-btn sa-btn-ghost sa-btn-sm" title="Incarnez l’administrateur, puis remplissez le brouillon dans « Site internet » (/mon-asso-site)">✏️ Préparer le site (incarner l’administrateur)</a>
         </div>

@@ -1,0 +1,270 @@
+<?php
+/**
+ * Démonstration du modèle « Lien » — utilisée UNIQUEMENT par la page de démonstration (site-demo.php),
+ * sous le bandeau « Démonstration — contenu fictif ». Jamais écrite dans le site d'une association.
+ * Tout est fictif : noms, chiffres, événements, témoignages et partenaires servent d'illustration.
+ * Images : illustrations vectorielles originales embarquées (ids négatifs, /assets/sites/demo/).
+ */
+return [
+    'org_name' => 'Votre association',
+    'content' => [
+        'v' => 2,
+        'design' => [
+            'template' => 'lien',
+            'palette' => 'terre',
+            'primary' => '#A63D1C',
+            'accent' => '#2F6F5E',
+            'font' => 'moderne',
+            'logo_image_id' => null,
+            'hide_logo' => false,
+        ],
+        'hero' => [
+            'kicker' => 'Solidarité de proximité',
+            'title' => 'Agir ensemble, ici et maintenant.',
+            'subtitle' => 'Aide alimentaire, accompagnement et lien social : chaque semaine, des bénévoles se mobilisent auprès des personnes qui en ont besoin. Rejoignez le mouvement.',
+            'image_id' => -1,
+            'cta' => 'don',
+            'cta_label' => 'Faire un don',
+            'cta_url' => '',
+            'cta2' => 'adhesion',
+            'cta2_label' => 'Devenir membre',
+        ],
+        'sections' => [
+            [
+                'id' => 'presentation-1',
+                'type' => 'presentation',
+                'title' => 'Notre mission',
+                'intro' => '',
+                'visible' => true,
+                'text' => 'Nous accompagnons les personnes et les familles en difficulté, sans jugement et dans le respect de chacun.
+
+Notre action repose sur l’engagement de bénévoles, le soutien de donateurs et la confiance de nos partenaires. Ensemble, nous répondons aux besoins essentiels et recréons du lien.',
+                'image_id' => -2,
+                'points' => ['Accueil inconditionnel', 'Aide alimentaire et matérielle', 'Accompagnement personnalisé', 'Actions de lien social'],
+            ],
+            [
+                'id' => 'chiffres-1',
+                'type' => 'chiffres',
+                'title' => 'Notre impact cette année',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['value' => '12 400', 'label' => 'repas distribués'],
+                    ['value' => '85', 'label' => 'bénévoles engagés'],
+                    ['value' => '640', 'label' => 'familles accompagnées'],
+                    ['value' => '3', 'label' => 'lieux d’accueil'],
+                ],
+            ],
+            [
+                'id' => 'activites-1',
+                'type' => 'activites',
+                'title' => 'Nos actions',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'title' => 'Aide alimentaire',
+                        'text' => 'Distributions hebdomadaires de colis et épicerie solidaire à petits prix.',
+                        'image_id' => -3,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                    [
+                        'title' => 'Accompagnement',
+                        'text' => 'Aide aux démarches, orientation vers les services adaptés, écoute.',
+                        'image_id' => -4,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                    [
+                        'title' => 'Lien social',
+                        'text' => 'Cafés solidaires, sorties et ateliers pour rompre l’isolement.',
+                        'image_id' => -5,
+                        'link' => '',
+                        'link_label' => '',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'temoignages-1',
+                'type' => 'temoignages',
+                'title' => 'Ils témoignent',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'quote' => 'Quand je suis arrivée, je ne connaissais personne. Ici, on m’a écoutée et aidée à reprendre pied.',
+                        'author' => 'Une bénéficiaire',
+                        'role' => 'Accompagnée depuis l’an dernier',
+                    ],
+                    [
+                        'quote' => 'Donner deux heures par semaine, c’est peu, et pourtant ça change tout pour les familles que nous rencontrons.',
+                        'author' => 'Un bénévole',
+                        'role' => 'Distribution du mardi',
+                    ],
+                    [
+                        'quote' => 'Une équipe sérieuse et à l’écoute : nous savons exactement à quoi servent nos dons.',
+                        'author' => 'Un donateur',
+                        'role' => 'Soutien régulier',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'don-1',
+                'type' => 'don',
+                'title' => 'Faire un don',
+                'intro' => '',
+                'visible' => true,
+                'campaign_id' => null,
+                'text' => 'Chaque don, même modeste, permet d’agir concrètement auprès des familles. Le paiement est sécurisé.',
+            ],
+            [
+                'id' => 'adhesion-1',
+                'type' => 'adhesion',
+                'title' => 'Devenir membre',
+                'intro' => '',
+                'visible' => true,
+                'campaign_id' => null,
+                'text' => 'Adhérer, c’est soutenir notre projet et participer aux décisions de l’association.',
+            ],
+            [
+                'id' => 'evenements-1',
+                'type' => 'evenements',
+                'title' => 'Prochains rendez-vous',
+                'intro' => '',
+                'visible' => true,
+                'limit' => 4,
+            ],
+            [
+                'id' => 'equipe-1',
+                'type' => 'equipe',
+                'title' => 'L’équipe',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'name' => 'Nadia',
+                        'role' => 'Présidente',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Jean',
+                        'role' => 'Coordinateur des bénévoles',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Aïcha',
+                        'role' => 'Trésorière',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                    [
+                        'name' => 'Marc',
+                        'role' => 'Responsable logistique',
+                        'text' => '',
+                        'image_id' => null,
+                    ],
+                ],
+            ],
+            [
+                'id' => 'galerie-1',
+                'type' => 'galerie',
+                'title' => 'En images',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['image_id' => -6, 'caption' => 'Accueil des familles'],
+                    ['image_id' => -7, 'caption' => 'Jardin partagé'],
+                    ['image_id' => -8, 'caption' => 'Distribution de produits frais'],
+                    ['image_id' => -9, 'caption' => 'Nos bénévoles mobilisés'],
+                ],
+            ],
+            [
+                'id' => 'partenaires-1',
+                'type' => 'partenaires',
+                'title' => 'Nos partenaires',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    ['name' => 'Banque alimentaire', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Ville partenaire', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Centre social', 'image_id' => null, 'url' => ''],
+                    ['name' => 'Commerces solidaires', 'image_id' => null, 'url' => ''],
+                ],
+            ],
+            [
+                'id' => 'faq-1',
+                'type' => 'faq',
+                'title' => 'Questions fréquentes',
+                'intro' => '',
+                'visible' => true,
+                'items' => [
+                    [
+                        'q' => 'Comment devenir bénévole ?',
+                        'a' => 'Écrivez-nous ou passez lors d’une permanence : nous vous présenterons les missions possibles selon vos disponibilités.',
+                    ],
+                    [
+                        'q' => 'À quoi sert mon don ?',
+                        'a' => 'Les dons financent l’achat de denrées, le fonctionnement des lieux d’accueil et les actions d’accompagnement. Le rapport annuel est disponible sur demande.',
+                    ],
+                    [
+                        'q' => 'Qui peut être aidé ?',
+                        'a' => 'Toute personne en difficulté peut être reçue lors de nos permanences. Nous l’orientons ensuite vers l’aide la plus adaptée.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'contact-1',
+                'type' => 'contact',
+                'title' => 'Nous contacter',
+                'intro' => '',
+                'visible' => true,
+                'email' => 'contact@example.org',
+                'phone' => '01 23 45 67 89',
+                'adresse' => '12 rue de l’Exemple
+00000 Votre-Ville',
+                'map' => true,
+            ],
+        ],
+        'reseaux' => [
+            'facebook' => 'https://www.facebook.com/',
+            'instagram' => 'https://www.instagram.com/',
+            'youtube' => 'https://www.youtube.com/',
+        ],
+        'legal' => ['directeur_publication' => '', 'email_contact' => ''],
+        'seo' => ['title' => '', 'description' => ''],
+    ],
+    'images' => [
+        -1 => ['path' => '/assets/sites/demo/lien-hero.svg', 'width' => 1600, 'height' => 900, 'alt' => 'Mains réunies autour d’un cœur, illustration'],
+        -2 => ['path' => '/assets/sites/demo/lien-a.svg', 'width' => 800, 'height' => 600, 'alt' => 'Bénévoles accueillant des familles, illustration'],
+        -3 => ['path' => '/assets/sites/demo/lien-b.svg', 'width' => 800, 'height' => 600, 'alt' => 'Colis solidaire, illustration'],
+        -4 => ['path' => '/assets/sites/demo/lien-g.svg', 'width' => 800, 'height' => 600, 'alt' => 'Deux personnes en discussion, illustration'],
+        -5 => ['path' => '/assets/sites/demo/lien-d.svg', 'width' => 800, 'height' => 600, 'alt' => 'Tablée conviviale vue de dessus, illustration'],
+        -6 => ['path' => '/assets/sites/demo/lien-c.svg', 'width' => 800, 'height' => 600, 'alt' => 'Maison accueillante, illustration'],
+        -7 => ['path' => '/assets/sites/demo/lien-e.svg', 'width' => 800, 'height' => 600, 'alt' => 'Mains autour d’une jeune plante, illustration'],
+        -8 => ['path' => '/assets/sites/demo/lien-f.svg', 'width' => 800, 'height' => 600, 'alt' => 'Panier de produits frais, illustration'],
+        -9 => ['path' => '/assets/sites/demo/lien-h.svg', 'width' => 800, 'height' => 600, 'alt' => 'Chaîne de bénévoles, illustration'],
+    ],
+    'events' => [
+        [
+            'title' => 'Grande collecte solidaire',
+            'days' => 6,
+            'time' => '09:00',
+            'location' => 'Supermarchés partenaires',
+        ],
+        ['title' => 'Café solidaire', 'days' => 13, 'time' => '15:00', 'location' => 'Local de l’association'],
+        [
+            'title' => 'Réunion d’accueil des nouveaux bénévoles',
+            'days' => 20,
+            'time' => '18:30',
+            'location' => 'Local de l’association',
+        ],
+        ['title' => 'Repas partagé de fin d’année', 'days' => 34, 'time' => '12:00', 'location' => 'Salle des fêtes'],
+    ],
+    'campaigns' => [
+        'adhesion' => ['name' => 'Adhésion annuelle', 'description' => 'Soutenez notre projet associatif.'],
+        'don' => ['name' => 'Soutenir nos actions', 'description' => 'Chaque don compte.'],
+    ],
+];

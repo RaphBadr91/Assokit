@@ -7,12 +7,15 @@
  *
  * Contrôles, dans l'ordre : méthode POST, jeton CSRF, quota d'envois (30 par heure), site existant,
  * accès limité, erreur d'envoi, 5 Mo au plus, type réel (finfo) PUIS lecture de l'image (getimagesize) :
- * JPEG, PNG ou WebP seulement (ni GIF ni SVG), 40 mégapixels au plus ; quota de 40 images ou 40 Mo par site.
+ * JPEG, PNG ou WebP seulement (ni GIF ni SVG), 40 mégapixels au plus ; quota de 80 images ou 80 Mo par site.
  *
  * L'original n'est JAMAIS stocké : l'image est décodée puis ré-encodée par GD (métadonnées EXIF, GPS et
- * tout contenu caché supprimés) : 1600 px de large au plus pour l'image principale, 800 px sinon ; WebP
- * qualité 82 si le serveur sait l'écrire, sinon JPEG qualité 85 ; PNG seulement si l'image a de la
- * transparence. Nom aléatoire de 32 caractères hexadécimaux dans uploads/sites/<org_id>/ (dossier qui ne
+ * tout contenu caché supprimés). Largeur maximale selon l'usage choisi : hero (bandeau) 1600 px, galerie
+ * 1200 px, other (illustration) 800 px, equipe (portrait) 600 px, logo 512 px, partenaire 400 px ; WebP
+ * qualité 82 si le serveur sait l'écrire, sinon JPEG qualité 85. La transparence n'est gardée (PNG) que
+ * pour un logo ou un logo de partenaire ; les autres images sont posées sur fond blanc. L'usage est
+ * enregistré (colonne usage_kind) seulement si la colonne existe (migration 2026-12-06-site-modeles.sql).
+ * Nom aléatoire de 32 caractères hexadécimaux dans uploads/sites/<org_id>/ (dossier qui ne
  * sert que des images : uploads/sites/.htaccess). Sans GD : refus avec message.
  * Réponse : redirection 303 vers /mon-asso-site#images avec un message.
  * ------------------------------------------------------------------------------------------------
@@ -46,8 +49,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Location: /mon-asso-site', true, 303);
     exit;
 }
+$csrf_expected = (string)(function_exists('csrf_token') ? csrf_token() : ($_SESSION['csrf_token'] ?? ''));
 $csrf_ok = function_exists('check_csrf') ? check_csrf($_POST['csrf_token'] ?? '')
-    : (is_string($_POST['csrf_token'] ?? null) && hash_equals((string)($_SESSION['csrf_token'] ?? ''), (string)$_POST['csrf_token']));
+    : (is_string($_POST['csrf_token'] ?? null) && $csrf_expected !== '' && hash_equals($csrf_expected, (string)$_POST['csrf_token']));
 if (!$csrf_ok) {
     // Fichier trop gros pour PHP (post_max_size) : $_POST est vide, le jeton aussi.
     if (empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) aksi_back('Image trop lourde : 5 Mo au plus.');
@@ -96,7 +100,7 @@ if ($w <= 0 || $h <= 0) aksi_back('Ce fichier n’est pas une image lisible.');
 if ($w * $h > 40000000) aksi_back('Image trop grande : 40 mégapixels au plus.');
 if ($mime === 'image/webp' && !function_exists('imagecreatefromwebp')) aksi_back('Le format WebP n’est pas pris en charge sur le serveur : envoyez un JPEG ou un PNG.');
 
-// Quota : 40 images ou 40 Mo par site
+// Quota : 80 images ou 80 Mo par site
 try {
     $st = $pdo->prepare('SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM org_site_images WHERE org_id = ? AND deleted_at IS NULL');
     $st->execute([$org_id]);
@@ -104,8 +108,8 @@ try {
 } catch (Throwable $e) {
     aksi_back('Cette option n’est pas encore disponible.');
 }
-if ((int)$q['n'] >= 40) aksi_back('Votre site compte déjà 40 images : supprimez-en une avant d’en ajouter une autre.');
-if ((int)$q['b'] >= 40 * 1024 * 1024) aksi_back('Les images de votre site occupent déjà 40 Mo : supprimez-en avant d’en ajouter.');
+if ((int)$q['n'] >= 80) aksi_back('Votre site compte déjà 80 images : supprimez-en une avant d’en ajouter une autre.');
+if ((int)$q['b'] >= 80 * 1024 * 1024) aksi_back('Les images de votre site occupent déjà 80 Mo : supprimez-en avant d’en ajouter.');
 
 // Décodage
 @ini_set('memory_limit', '512M');
@@ -130,9 +134,11 @@ if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
     }
 }
 
-// Redimensionnement (jamais agrandie) et ré-encodage
-$usage = (($_POST['usage'] ?? '') === 'hero') ? 'hero' : 'other';
-$max_w = $usage === 'hero' ? 1600 : 800;
+// Redimensionnement selon l'usage (jamais agrandie) et ré-encodage
+$usages = ['hero' => 1600, 'galerie' => 1200, 'other' => 800, 'equipe' => 600, 'logo' => 512, 'partenaire' => 400];
+$usage = is_string($_POST['usage'] ?? null) && isset($usages[$_POST['usage']]) ? (string)$_POST['usage'] : 'other';
+$max_w = $usages[$usage];
+$keep_alpha = in_array($usage, ['logo', 'partenaire'], true);
 $nw = min($w, $max_w);
 $nh = max(1, (int)round($h * $nw / $w));
 $dst = imagecreatetruecolor($nw, $nh);
@@ -142,9 +148,9 @@ imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
 imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
 imagedestroy($src);
 
-// Transparence ? (PNG ou WebP avec canal alpha) : échantillonnage de l'image réduite
+// Transparence ? (logo ou partenaire, PNG ou WebP avec canal alpha) : échantillonnage de l'image réduite
 $has_alpha = false;
-if ($mime !== 'image/jpeg') {
+if ($keep_alpha && $mime !== 'image/jpeg') {
     $step = max(1, (int)floor(sqrt(($nw * $nh) / 40000)));
     for ($y = 0; $y < $nh && !$has_alpha; $y += $step) {
         for ($x = 0; $x < $nw; $x += $step) {
@@ -188,14 +194,30 @@ if (!$ok || !is_file($dest)) {
 $bytes = (int)filesize($dest);
 $alt = aksite_text($_POST['alt'] ?? '', 200);
 $path = '/uploads/sites/' . $org_id . '/' . $name;
+// Colonne usage_kind (migration 2026-12-06) : écrite seulement si elle existe ; aucune erreur sinon.
+$has_usage_col = false;
 try {
-    $pdo->prepare('INSERT INTO org_site_images (org_id, site_id, path, width, height, bytes, mime, alt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())')
-        ->execute([$org_id, (int)$site['id'], $path, $nw, $nh, $bytes, $out_mime, $alt !== '' ? $alt : null]);
+    $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'org_site_images' AND COLUMN_NAME = 'usage_kind'");
+    $st->execute();
+    $has_usage_col = (int)$st->fetchColumn() > 0;
+} catch (Throwable $e) {
+    $has_usage_col = false;
+}
+try {
+    if ($has_usage_col) {
+        $pdo->prepare('INSERT INTO org_site_images (org_id, site_id, path, width, height, bytes, mime, alt, usage_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())')
+            ->execute([$org_id, (int)$site['id'], $path, $nw, $nh, $bytes, $out_mime, $alt !== '' ? $alt : null, $usage]);
+    } else {
+        $pdo->prepare('INSERT INTO org_site_images (org_id, site_id, path, width, height, bytes, mime, alt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())')
+            ->execute([$org_id, (int)$site['id'], $path, $nw, $nh, $bytes, $out_mime, $alt !== '' ? $alt : null]);
+    }
     $img_id = (int)$pdo->lastInsertId();
 } catch (Throwable $e) {
     @unlink($dest);
     error_log('[site] image : ' . $e->getMessage());
     aksi_back('L’image n’a pas pu être enregistrée. Réessayez dans un instant.');
 }
-ak_site_log($pdo, (int)$site['id'], $org_id, $uid, 'image_added', ['image_id' => $img_id, 'bytes' => $bytes]);
-aksi_back('Image n° ' . $img_id . ' ajoutée. Choisissez-la dans le bandeau ou une activité, puis enregistrez.', true);
+ak_site_log($pdo, (int)$site['id'], $org_id, $uid, 'image_added', ['image_id' => $img_id, 'bytes' => $bytes, 'usage' => $usage]);
+$where = ['hero' => 'dans le bandeau', 'galerie' => 'dans la section Galerie', 'equipe' => 'dans la section Équipe', 'logo' => 'dans Apparence › Logo',
+          'partenaire' => 'dans la section Partenaires', 'other' => 'dans une section (présentation, activités…)'][$usage];
+aksi_back('Image n° ' . $img_id . ' ajoutée. Choisissez-la ' . $where . ', puis enregistrez.', true);

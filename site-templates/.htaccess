@@ -1,0 +1,8 @@
+# ============================================================
+# site-templates/ — Gabarits des 5 modèles de site (Élan, Scène, Lien, Éveil, Horizon)
+# ============================================================
+# Ces fichiers ne sont jamais servis au web : ils sont inclus par le moteur de rendu
+# (site-render.php) depuis site.php et site-demo.php. Chaque gabarit vérifie aussi la
+# constante AK_SITE_RENDER et répond 404 s'il est appelé directement.
+Require all denied
+Options -Indexes
