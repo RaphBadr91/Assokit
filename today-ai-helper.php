@@ -562,11 +562,14 @@ function today_collect_context(PDO $pdo, array $user, string $profile): array
                 } elseif ((int)$ps['price_cents'] > 0) {
                     // Formule payante : prochaine échéance = fin de période de la ligne courante
                     // (même ligne qu'ak_org_plan_state / ak_get_current_plan)
-                    $st = $pdo->prepare("SELECT DATEDIFF(current_period_end, NOW()) FROM asso_subscriptions
+                    // Abonnement offert (payment_mode « free_grant ») : rien à renouveler ni à payer, aucune
+                    // « prochaine échéance » donnée à l'IA (elle inviterait à « renouveler l'abonnement »)
+                    $st = $pdo->prepare("SELECT DATEDIFF(current_period_end, NOW()) AS d, s.* FROM asso_subscriptions s
                                          WHERE org_id = ? ORDER BY (status = 'active') DESC, id DESC LIMIT 1");
                     $st->execute([$org_id]);
-                    $d = $st->fetchColumn();
-                    if ($d !== false && $d !== null) $sub['days_until'] = (int)$d;
+                    $sr = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                    $d = $sr['d'] ?? null;
+                    if ($d !== null && (string)($sr['payment_mode'] ?? '') !== 'free_grant') $sub['days_until'] = (int)$d;
                 }
                 $ctx['subscription'] = $sub;
             } else {

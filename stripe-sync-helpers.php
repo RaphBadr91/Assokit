@@ -136,13 +136,18 @@ if (!function_exists('ak_stripe_payment_refusal')) {
         if (isset($scols['payment_mode'])) {
             try {
                 $end = isset($scols['current_period_end']) ? " AND (s.current_period_end IS NULL OR s.current_period_end > NOW())" : "";
-                $m = $pdo->prepare("SELECT 1 FROM asso_subscriptions s JOIN asso_plans p ON p.id = s.plan_id
+                $m = $pdo->prepare("SELECT COALESCE(s.payment_mode, 'manual') FROM asso_subscriptions s JOIN asso_plans p ON p.id = s.plan_id
                                     WHERE s.org_id = ? AND s.status = 'active' AND COALESCE(s.payment_mode, 'manual') <> 'stripe'
                                       AND NOT (" . ak_plan_trial_sql($pdo) . ") AND (COALESCE(p.price_cents, 0) > 0 OR p.slug = 'sur-mesure')$end
-                                    LIMIT 1");
+                                    ORDER BY (COALESCE(s.payment_mode, 'manual') = 'free_grant') ASC LIMIT 1");
                 $m->execute([$org_id]);
-                if ($m->fetchColumn()) {
-                    return ['code' => 409, 'kind' => 'manual', 'message' => 'Votre abonnement en cours est réglé sur facture : contactez-nous pour passer au paiement par carte, sans double facturation.'];
+                $m_mode = $m->fetchColumn();
+                if ($m_mode !== false) {
+                    // Même refus pour un abonnement offert ; seul le message change (rien n'est facturé, rien à payer)
+                    return ['code' => 409, 'kind' => 'manual', 'offered' => $m_mode === 'free_grant',
+                            'message' => $m_mode === 'free_grant'
+                                ? 'Votre abonnement est offert : il n’y a rien à payer. Pour changer de formule, choisissez-la dans « Mon abonnement » ou contactez-nous.'
+                                : 'Votre abonnement en cours est réglé sur facture : contactez-nous pour passer au paiement par carte, sans double facturation.'];
                 }
             } catch (Throwable $e) {
                 error_log('[stripe-sync] abonnement sur facture org #' . $org_id . ' : ' . get_class($e));
@@ -1836,15 +1841,17 @@ if (!function_exists('ak_stripe_notify_resiliation')) {
      * Résiliation programmée (page « Annuler mon abonnement », portail Stripe, ou résiliation d'un abonnement
      * payé hors Stripe) : confirmation à l'association sur un support durable (e-mail, avec la date de fin)
      * et alerte au Fondateur. Une seule fois par abonnement et par échéance. $ref : identifiant Stripe
-     * (sub_…) ou « manuel-<ligne> » ; $end : fin d'accès 'Y-m-d H:i:s'.
+     * (sub_…) ou « manuel-<ligne> » ; $end : fin d'accès 'Y-m-d H:i:s'. $offered : abonnement offert (rien n'a
+     * jamais été facturé) : ni « période payée » ni « aucun nouveau prélèvement » dans l'e-mail.
      */
-    function ak_stripe_notify_resiliation(PDO $pdo, int $org_id, string $ref, ?string $end): void {
+    function ak_stripe_notify_resiliation(PDO $pdo, int $org_id, string $ref, ?string $end, bool $offered = false): void {
         $end_fr = $end && strtotime($end) ? date('d/m/Y', strtotime($end)) : '';
-        ak_stripe_once($pdo, $org_id, 'resil:' . $ref . ':' . ($end ? date('Ymd', strtotime($end)) : '-'), function () use ($pdo, $org_id, $ref, $end_fr) {
+        ak_stripe_once($pdo, $org_id, 'resil:' . $ref . ':' . ($end ? date('Ymd', strtotime($end)) : '-'), function () use ($pdo, $org_id, $ref, $end_fr, $offered) {
             $sent = ak_stripe_notify_org($pdo, $org_id, 'Résiliation de votre abonnement Assokit enregistrée',
                 '<p>Bonjour,</p><p>Nous confirmons la résiliation de l’abonnement Assokit de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' ».</p>'
-                . '<p>Vous gardez votre formule et toutes ses fonctionnalités ' . ($end_fr !== '' ? 'jusqu’au <strong>' . ak_stripe_h($end_fr) . '</strong>' : 'jusqu’à la fin de la période payée')
-                . ' : aucun nouveau prélèvement n’aura lieu. Ensuite, votre association passe en accès limité (plan Démarrage) ; vos données sont conservées.</p>'
+                . '<p>Vous gardez votre formule' . ($offered ? ' offerte' : '') . ' et toutes ses fonctionnalités '
+                . ($end_fr !== '' ? 'jusqu’au <strong>' . ak_stripe_h($end_fr) . '</strong>' : ($offered ? 'jusqu’à la fin de la période en cours' : 'jusqu’à la fin de la période payée'))
+                . ($offered ? '. ' : ' : aucun nouveau prélèvement n’aura lieu. ') . 'Ensuite, votre association passe en accès limité (plan Démarrage) ; vos données sont conservées.</p>'
                 . '<p>Vous pouvez reprendre Assokit à tout moment depuis la page « Mon abonnement ».</p>',
                 'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
             ak_stripe_notify_founder($pdo, '🛑 Résiliation programmée',

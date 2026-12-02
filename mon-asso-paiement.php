@@ -219,6 +219,8 @@ $pending_until = function_exists('ak_stripe_payment_pending_until') ? ak_stripe_
 // ouverts : le bloc « bientôt disponible » plus bas suffit.
 $refusal = ak_stripe_payment_refusal($pdo, $org_id);
 if ($refusal && $refusal['kind'] === 'test_mode' && !$stripe_ready) $refusal = null;
+// Abonnement offert en cours (même refus) : « Abonnement offert, rien à payer », jamais « Finaliser votre abonnement »
+$refusal_offered = $refusal && !empty($refusal['offered']);
 $test_mode = $stripe_ready && ak_stripe_get_mode($pdo) === 'test';
 
 // Option domaine : seulement si elle est vendue pour cette formule (aujourd'hui : jamais)
@@ -367,8 +369,13 @@ render_sidebar('mon-asso-paiement');
 
   <div class="main-head" style="margin-bottom:24px;">
     <div>
+      <?php if ($refusal_offered): ?>
+      <h1 style="margin:0 0 4px;">🎁 Abonnement offert</h1>
+      <p style="color:#64748B;margin:0;">Rien à payer : aucun prélèvement, aucune facture d’abonnement</p>
+      <?php else: ?>
       <h1 style="margin:0 0 4px;">💳 Finaliser votre abonnement</h1>
       <p style="color:#64748B;margin:0;">Formule <strong><?= htmlspecialchars($plan_label) ?></strong><?= $stripe_ready ? ' — paiement sécurisé par Stripe' : '' ?></p>
+      <?php endif; ?>
     </div>
   </div>
 
@@ -424,8 +431,8 @@ render_sidebar('mon-asso-paiement');
     <!-- Paiement impossible pour cette association   -->
     <!-- ============================================ -->
     <div style="background:<?= $refusal['kind'] === 'test_mode' ? 'linear-gradient(135deg, #FAF8F5 0%, #F0FDF4 100%)' : '#FFFBEB' ?>; border:1px solid <?= $refusal['kind'] === 'test_mode' ? '#A7F3D0' : '#FCD34D' ?>; border-radius:14px; padding:32px; text-align:center;">
-      <div style="font-size:48px; margin-bottom:12px;"><?= $refusal['kind'] === 'test_mode' ? '🚧' : '📞' ?></div>
-      <h2 style="margin:0 0 12px; font-size:21px; color:<?= $refusal['kind'] === 'test_mode' ? '#047857' : '#92400E' ?>;"><?= $refusal['kind'] === 'test_mode' ? 'Paiement en ligne bientôt disponible' : 'Paiement en ligne indisponible pour votre espace' ?></h2>
+      <div style="font-size:48px; margin-bottom:12px;"><?= $refusal['kind'] === 'test_mode' ? '🚧' : ($refusal_offered ? '🎁' : '📞') ?></div>
+      <h2 style="margin:0 0 12px; font-size:21px; color:<?= $refusal['kind'] === 'test_mode' ? '#047857' : '#92400E' ?>;"><?= $refusal['kind'] === 'test_mode' ? 'Paiement en ligne bientôt disponible' : ($refusal_offered ? 'Rien à payer : votre abonnement est offert' : 'Paiement en ligne indisponible pour votre espace') ?></h2>
       <p style="color:#475569; line-height:1.65; max-width:560px; margin:0 auto 20px; font-size:15px;"><?= htmlspecialchars($refusal['message']) ?></p>
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
         <a href="/contact?subject=billing" style="background:linear-gradient(180deg,#059669 0%,#047857 100%); color:white; padding:12px 24px; border-radius:10px; text-decoration:none; font-weight:600; font-size:14px;">📞 Nous contacter</a>

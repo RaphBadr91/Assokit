@@ -124,6 +124,9 @@ $is_overdue = $sub_status === 'overdue';
 // Formule gratuite sans prélèvement par carte en cours : rien à annuler
 $is_free_sub = !$is_trial_sub && !$is_stripe_sub && (int)($active_sub['price_cents_monthly'] ?? 0) <= 0
     && ($active_sub['plan_slug'] ?? '') !== 'sur-mesure' && empty($active_sub['plan_is_custom_quote']);
+// Abonnement offert (« Offert », hors essai et hors carte) : « Formule actuelle : … · offert », jamais de
+// « période payée » ni de prélèvement annoncé (rien n'est facturé) ; la résiliation elle-même ne change pas
+$is_offered_sub = !$is_trial_sub && !$is_stripe_sub && function_exists('ak_sub_is_offered') && ak_sub_is_offered($active_sub);
 // Date jusqu'à laquelle la formule reste acquise (annoncée avant la confirmation, puis appliquée)
 if ($is_already_cancelled) {
     $access_until = ak_sub_row_access_end($pdo, $org_id, $active_sub);
@@ -216,7 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Annulation manuelle (mode manual / wire_transfer / free_grant) : la formule reste jusqu'à
                 // la fin de la période, puis Démarrage (ak_sub_expire_cancelled)
                 $end = ak_sub_cancel_manual($pdo, $active_sub, $org_id);
-                ak_stripe_notify_resiliation($pdo, $org_id, 'manuel-' . (int)$active_sub['id'], $end);
+                ak_stripe_notify_resiliation($pdo, $org_id, 'manuel-' . (int)$active_sub['id'], $end, $is_offered_sub);
                 $flash_msg = 'Résiliation enregistrée. Vous gardez ' . $plan_phrase . ' jusqu’au ' . date('d/m/Y', strtotime($end))
                            . ', puis votre association passe en accès limité (Démarrage).';
             }
@@ -405,7 +408,7 @@ render_sidebar('mon-asso-plan');
         <div style="text-align:center;margin-bottom:22px;">
           <div style="font-size:54px;margin-bottom:10px;">😢</div>
           <h1 style="margin:0 0 8px;font-size:22px;color:#0F172A;">Annuler mon abonnement</h1>
-          <p style="color:#64748B;font-size:14px;margin:0;"><?= $plan_named ? 'Formule actuelle : <strong>' . h($plan_label) . '</strong>' : 'Votre formule actuelle' ?></p>
+          <p style="color:#64748B;font-size:14px;margin:0;"><?= $plan_named ? 'Formule actuelle : <strong>' . h($plan_label) . '</strong>' : 'Votre formule actuelle' ?><?= $is_offered_sub ? ' · offert' : '' ?></p>
         </div>
 
         <!-- Conséquences -->
@@ -438,7 +441,7 @@ render_sidebar('mon-asso-plan');
         <div style="background:#F0FDF4;border:1px solid #A7F3D0;border-radius:12px;padding:18px 20px;margin-bottom:22px;">
           <div style="font-weight:700;color:#047857;margin-bottom:10px;font-size:14px;">✅ Vos garanties :</div>
           <ul style="margin:0;padding-left:20px;color:#065F46;line-height:1.85;font-size:13.5px;">
-            <li><strong>Vous gardez l'accès</strong> jusqu'à la fin de la période payée<?php if ($access_until_fr !== ''): ?> (<?= h($access_until_fr) ?>)<?php endif; ?>, puis votre association passe en accès limité (Démarrage)</li>
+            <li><strong>Vous gardez l'accès</strong> jusqu'à la fin de la période <?= $is_offered_sub ? 'en cours' : 'payée' ?><?php if ($access_until_fr !== ''): ?> (<?= h($access_until_fr) ?>)<?php endif; ?>, puis votre association passe en accès limité (Démarrage)</li>
             <li><strong>Vos données sont conservées</strong> (vous pouvez les exporter à tout moment)</li>
             <li><strong>Aucun frais d'annulation</strong></li>
             <?php

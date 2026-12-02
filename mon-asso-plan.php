@@ -298,6 +298,10 @@ render_sidebar('mon-asso-plan');
   $access_until_fr = (string)($subscription_status['access_until_fr'] ?? '');
   $sub_cancelled = $is_cancel_scheduled && $st === 'cancelled';
   if ($is_cancel_scheduled) { $is_active = false; $bg_color = '#FEF3C7'; $border_color = '#FCD34D'; $accent_color = '#92400E'; $emoji = '🛑'; }
+  // Abonnement offert (« Offert », ak_sub_is_offered) sans abonnement par carte : « Offre fondateur · Offert »,
+  // jamais le prix de la formule, ni TVA, ni total, ni prochaine échéance de paiement (rien n'est facturé)
+  $is_offered = !$live_stripe && !$trial_card && !$sepa_pending_until && !$is_trial && !$trial_over && !$trial_paused && !$after_paid
+      && function_exists('ak_sub_is_offered') && ak_sub_is_offered($cur_plan);
   ?>
 
   <div style="background:<?= $bg_color ?>;border:1px solid <?= $border_color ?>;border-radius:14px;padding:24px 28px;margin-bottom:24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
@@ -306,7 +310,9 @@ render_sidebar('mon-asso-plan');
       <div style="font-size:11px;color:<?= $accent_color ?>;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Formule actuelle</div>
       <div style="font-size:22px;font-weight:700;color:<?= $accent_color ?>;line-height:1.2;">
         <?= htmlspecialchars($plan_title) ?>
-        <?php if ($pricing['total_cents'] > 0 && !$trial_over): ?>
+        <?php if ($is_offered): ?>
+          · <span style="font-size:18px;">Offert</span>
+        <?php elseif ($pricing['total_cents'] > 0 && !$trial_over): ?>
           · <span style="font-size:18px;"><?= htmlspecialchars($fmt_month((int)$pricing['total_cents'])) ?></span>
         <?php endif; ?>
       </div>
@@ -326,7 +332,7 @@ render_sidebar('mon-asso-plan');
         <?php elseif ($is_active && $payment_mode === 'stripe'): ?>
           ✅ Abonnement actif · Renouvellement automatique<?= $next_charge_fr !== '' ? ' · Prochain prélèvement le ' . htmlspecialchars($next_charge_fr) : '' ?>
         <?php elseif ($is_active && $payment_mode === 'free_grant'): ?>
-          ✅ Abonnement actif · offert
+          ✅ Abonnement actif · offert : rien à payer, aucun prélèvement
         <?php elseif ($is_active && $payment_mode === 'wire_transfer'): ?>
           ✅ Abonnement actif · paiement par virement
         <?php elseif ($is_active): ?>
@@ -424,7 +430,7 @@ render_sidebar('mon-asso-plan');
 // Ordre : ordinateur Essentiel · Pro · Équipe ; téléphone Pro · Équipe · Essentiel (propriété CSS order).
 $offers = ak_pc_offer_plans($pdo);
 $choose_first = in_array($pc['mode'], ['subscribe'], true) && !$sepa_pending_until;
-$render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_vat, $trial_card, $is_trial, $trial_over, $trial_paused, $after_paid, $sepa_pending_until, $is_quote_client, $target_slug): string {
+$render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_vat, $trial_card, $is_trial, $trial_over, $trial_paused, $after_paid, $sepa_pending_until, $is_quote_client, $target_slug, $is_offered): string {
     if (!$offers['paid'] && !$offers['quote'] && empty($offers['pending_pro'])) return '';
     $h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     $csrf = function_exists('csrf_token') ? csrf_token() : ($_SESSION['csrf_token'] ?? '');
@@ -434,9 +440,10 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
         : ($trial_over ? 'Votre essai est terminé : vos données sont conservées, choisissez la formule qui vous convient pour continuer.'
         : ($after_paid ? 'Votre abonnement est arrêté : vos données sont conservées, choisissez une formule pour continuer.'
         : ($subscribe ? 'Sans engagement, résiliable à tout moment.' . ($pc['stripe_ready'] && $is_trial ? ' Pendant l’essai, vous gardez tous vos jours gratuits : le premier mois n’est prélevé qu’à la fin de l’essai.' : '')
+        : ($pc['mode'] === 'support' && $is_offered ? 'Votre abonnement est offert : rien ne vous est facturé. Pour changer de formule, choisissez-la : nous faisons le changement pour vous et vous indiquons ses conditions avant de l’appliquer.'
         : ($pc['mode'] === 'support' ? 'Choisissez votre nouvelle formule : nous faisons le changement pour vous et ajustons votre facture.'
         : ($pc['mode'] === 'manual' ? 'Abonnement réglé sur facture : une baisse prend effet à la fin du mois payé ; une montée se fait sur demande, nous l’appliquons pour vous.'
-        : 'Une montée de formule prend effet tout de suite, au prorata ; une baisse prend effet à la fin du mois payé.')))));
+        : 'Une montée de formule prend effet tout de suite, au prorata ; une baisse prend effet à la fin du mois payé.'))))));
     $order = ['assokit' => 1, 'ak-equipe' => 2, 'ak-essentiel' => 3];
     ob_start(); ?>
       <div id="formules" class="akp-offers">
@@ -466,7 +473,7 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
             <?php if ($slug === 'ak-equipe'): ?><div class="akp-tag">Le plus complet à prix affiché</div><?php endif; ?>
             <div class="akp-name"><?= $h($p['label']) ?></div>
             <?php if (!empty($p['tagline'])): ?><div class="akp-tagline"><?= $h($p['tagline']) ?></div><?php endif; ?>
-            <div class="akp-price"><?= $h(ak_pc_price_label((int)$p['price_cents'], $offer_vat)) ?></div>
+            <div class="akp-price"><?= $is_current && $is_offered ? 'Offert' : $h(ak_pc_price_label((int)$p['price_cents'], $offer_vat)) ?></div>
             <?php if ($summary): ?><ul class="akp-sum"><?php foreach ($summary as $line): ?><li><?= $h($line) ?></li><?php endforeach; ?></ul><?php endif; ?>
             <div class="akp-cta">
             <?php if ($is_current): ?>
@@ -589,7 +596,36 @@ $render_offers = function () use ($pdo, $org_id, $offers, $pc, $pending, $offer_
     <div style="display:flex;flex-direction:column;gap:20px;">
 
       <!-- Détail prix -->
-      <?php if ($pricing['total_cents'] > 0 && !$trial_over): ?>
+      <?php if ($is_offered): ?>
+      <?php // Abonnement offert : la formule et ses options « Offert », 0 € à payer ; ni TVA, ni total payant, ni échéance ?>
+      <div style="background:white;border:1px solid #E2E8F0;border-radius:14px;padding:22px 24px;">
+        <h3 style="margin:0 0 14px;font-size:16px;display:inline-flex;align-items:center;gap:8px;"><?= ak_icon('euro',18) ?>Détail du tarif</h3>
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:14px;">
+          <div><?= $grid_pending_cur ? 'Votre formule actuelle' : 'Formule ' . htmlspecialchars($subscription_status['plan_name'] ?? '') ?></div>
+          <div style="font-weight:600;color:#1E40AF;">Offert</div>
+        </div>
+        <?php foreach ($pricing['addons'] as $addon): ?>
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:14px;">
+          <div style="color:#1E40AF;">🏆 <?= htmlspecialchars($addon['addon_name']) ?></div>
+          <div style="font-weight:600;color:#1E40AF;">Offert</div>
+        </div>
+        <?php endforeach; ?>
+        <div style="display:flex;justify-content:space-between;padding:12px 0 0;border-top:2px solid #0F172A;margin-top:6px;font-size:15px;font-weight:700;">
+          <div>À payer chaque mois</div>
+          <div style="color:#059669;font-size:18px;">0&nbsp;€</div>
+        </div>
+        <?php if ($site_opt && $site_opt['in_progress'] && $site_opt['monthly_cents'] > 0): ?>
+        <?php // Option Site internet : abonnement séparé, facturé à part (non compris dans l'abonnement offert) ?>
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0 0;margin-top:10px;border-top:1px dashed #CBD5E1;font-size:14px;">
+          <div style="color:#1E40AF;">🌐 Option Site internet <span style="font-size:12px;color:#64748B;">(abonnement séparé)</span></div>
+          <div style="font-weight:600;color:#1E40AF;white-space:nowrap;">+<?= htmlspecialchars(ak_price_eur((int)$site_opt['monthly_cents']) . "\u{00A0}HT") ?>/mois</div>
+        </div>
+        <?php endif; ?>
+        <div style="font-size:12px;color:#64748B;margin-top:12px;line-height:1.55;">
+          Votre abonnement est offert : aucun prélèvement, aucune facture d’abonnement.<?php if ($site_opt && $site_opt['in_progress'] && $site_opt['monthly_cents'] > 0): ?> L’option Site internet reste facturée à part<?= $site_opt['commit_future'] && $site_opt['commit_fr'] !== '' ? ' (engagement jusqu’au ' . htmlspecialchars($site_opt['commit_fr']) . ')' : '' ?>.<?php endif; ?>
+        </div>
+      </div>
+      <?php elseif ($pricing['total_cents'] > 0 && !$trial_over): ?>
       <div style="background:white;border:1px solid #E2E8F0;border-radius:14px;padding:22px 24px;">
         <h3 style="margin:0 0 14px;font-size:16px;display:inline-flex;align-items:center;gap:8px;"><?= ak_icon('euro',18) ?>Détail du tarif</h3>
         <?php

@@ -1321,6 +1321,22 @@ function ak_fondateur_candidates(PDO $pdo): array {
     return $out;
 }
 
+/**
+ * Abonnement OFFERT : ligne d'abonnement en « Offert » (asso_subscriptions.payment_mode = 'free_grant') sur
+ * une vraie formule, hors essai et hors Démarrage. $row : ligne d'ak_get_current_plan (slug, is_trial) ou
+ * d'ak_get_org_active_subscription (plan_slug). Affichage client seulement (« Offre fondateur · Offert »,
+ * aucun prix, aucune TVA, aucune échéance de paiement) : la facturation (renouvellement, relances, Stripe)
+ * a ses propres règles et n'utilise pas cette fonction. Le mode « Offert » posé à l'inscription sur la ligne
+ * d'essai n'est pas un abonnement offert : l'essai garde son affichage.
+ */
+function ak_sub_is_offered(?array $row): bool {
+    if (!$row || (string)($row['payment_mode'] ?? '') !== 'free_grant') return false;
+    $slug = (string)($row['slug'] ?? ($row['plan_slug'] ?? ''));
+    if ($slug === '' || $slug === 'demarrage' || $slug === 'pro-essai') return false;
+    if (!empty($row['is_trial']) || ($row['status'] ?? '') === 'trial') return false;
+    return true;
+}
+
 // ============================================================
 // 4. Statut abonnement (overdue, grâce, etc.)
 // ============================================================

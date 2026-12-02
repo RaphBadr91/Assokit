@@ -86,6 +86,8 @@ $from_label = (string)$ctx['cur_label'];
 $end_fr = $ctx['period_end'] && strtotime($ctx['period_end']) ? date('d/m/Y', strtotime($ctx['period_end'])) : '';
 $summary = function_exists('ak_plan_public_summary') ? ak_plan_public_summary($to) : [];
 $csrf = function_exists('csrf_token') ? csrf_token() : ($_SESSION['csrf_token'] ?? '');
+// Abonnement offert (mode « support », sans abonnement par carte) : « Formule actuelle : … · Offert », jamais son prix
+$cur_offered = $ctx['mode'] === 'support' && !$ctx['live'] && function_exists('ak_sub_is_offered') && ak_sub_is_offered($ctx['cur']);
 
 if ($ctx['mode'] === 'trial_card') {
     $when = 'Votre abonnement commencera avec la formule ' . $to_label . ' à la fin de votre essai'
@@ -99,6 +101,10 @@ if ($ctx['mode'] === 'trial_card') {
     $when = 'Vous gardez la formule ' . $from_label . ($end_fr !== '' ? ' jusqu’au ' . $end_fr : ' jusqu’à la fin de la période payée')
           . ', sans aucun remboursement ni frais. Ensuite, vous passez à ' . $to_label . ' : ' . ak_pc_price_label((int)$to['price_cents'], $vat) . ' à partir de cette échéance. Vous pouvez annuler ce changement d’ici là.';
     $btn = 'Programmer le passage à ' . $to_label;
+} elseif ($cur_offered) {
+    $when = 'Votre abonnement actuel est offert : nous faisons le changement pour vous. Votre demande est transmise au support, '
+          . 'qui vous confirme les conditions de la formule ' . $to_label . ' avant de l’appliquer. Rien n’est prélevé ni facturé d’ici là.';
+    $btn = 'Envoyer ma demande';
 } else {
     $when = 'Votre abonnement est réglé ' . ($ctx['mode'] === 'manual' ? 'sur facture' : 'hors paiement par carte') . ' : nous faisons le changement pour vous. '
           . 'Votre demande est transmise au support, qui applique la formule ' . $to_label . ' et ajuste votre prochaine facture. Rien n’est prélevé d’ici là.';
@@ -119,7 +125,7 @@ render_sidebar('mon-asso-plan');
 
   <div style="max-width:680px;margin:20px auto;background:white;border:1px solid #E2E8F0;border-radius:16px;padding:28px 30px;">
     <h1 style="margin:0 0 6px;font-size:22px;color:#0F172A;">Passer à la formule <?= h($to_label) ?></h1>
-    <p style="margin:0 0 18px;color:#64748B;font-size:14px;"><?= $ctx['mode'] === 'trial_card' ? 'Formule choisie à la souscription' : 'Formule actuelle' ?> : <strong><?= h($from_label) ?></strong><?= $ctx['cur_price'] > 0 ? ' · ' . h(ak_pc_price_label($ctx['cur_price'], $vat)) : '' ?></p>
+    <p style="margin:0 0 18px;color:#64748B;font-size:14px;"><?= $ctx['mode'] === 'trial_card' ? 'Formule choisie à la souscription' : 'Formule actuelle' ?> : <strong><?= h($from_label) ?></strong><?= $cur_offered ? ' · Offert' : ($ctx['cur_price'] > 0 ? ' · ' . h(ak_pc_price_label($ctx['cur_price'], $vat)) : '') ?></p>
 
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:16px;">
       <div>
