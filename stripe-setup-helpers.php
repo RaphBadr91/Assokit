@@ -721,7 +721,8 @@ if (!function_exists('ak_stripe_setup_portal')) {
             'features[invoice_history][enabled]' => 'true',
             'features[subscription_cancel][enabled]' => 'true',
             'features[subscription_cancel][mode]' => 'at_period_end',
-            'features[subscription_cancel][cancellation_reason][enabled]' => 'false',
+            // Motif de résiliation non demandé : on n'envoie pas cancellation_reason (désactivé par défaut).
+            // L'API refuse désormais cancellation_reason sans liste d'options, même avec enabled=false.
             'features[customer_update][enabled]' => 'false',
             'features[subscription_update][enabled]' => 'false',
             'metadata[ak]' => 'assokit',
@@ -731,7 +732,7 @@ if (!function_exists('ak_stripe_setup_portal')) {
         // la page de l'option (date d'effet = fin de l'engagement)
         if ($nocancel) {
             $params['features[subscription_cancel][enabled]'] = 'false';
-            unset($params['features[subscription_cancel][mode]'], $params['features[subscription_cancel][cancellation_reason][enabled]']);
+            unset($params['features[subscription_cancel][mode]']);
             $params['metadata[ak_variant]'] = 'nocancel';
             $key = 'billing_portal_configuration_nocancel_id_' . $mode;
             $id = (string)ak_stripe_config_get($pdo, $key, '');
