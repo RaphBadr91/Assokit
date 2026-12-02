@@ -41,6 +41,12 @@
  *    l'annonce « votre abonnement baisse à 20,99 € HT » (carnet cron_envois, clé fondateur-prix-<centimes>).
  *    La garantie (price_locked_until) ne change pas. Relancé, il ne refait rien.
  *
+ * 3. Autres associations sur Pro ou l'offre fondateur dont la DERNIÈRE facture (table invoices, hors option
+ *    Site internet) est à 29,99 € HT, sans annonce déjà reçue (passées à 29,99 € depuis le cockpit ou l'appli
+ *    du Fondateur, sans ce script) : la migration 2026-12-02 a déjà baissé leur montant ; elles sont LISTÉES,
+ *    et avec --apply --email reçoivent UNE fois l'e-mail « votre abonnement passe de 29,99 € HT à 20,99 € HT »
+ *    (carnet cron_envois, clé fondateur-prix-<centimes> ou pro-prix-<centimes>). Rien n'est modifié en base.
+ *
  * Lancez-le toujours avec --email : l'e-mail d'annonce (« 49,99 € HT → 20,99 € HT, prix et
  * fonctions garantis jusqu'au … ») est la seule information écrite de l'offre fondateur
  * (cgu.php renvoie aux « conditions communiquées par e-mail »). Il n'est envoyé qu'aux
@@ -246,6 +252,7 @@ $has_monthly = isset($ocols['monthly_price_cents']);
 $legacy_cols = ak_db_columns($pdo, 'subscriptions');
 $has_price_ht = isset($legacy_cols['price_ht'], $legacy_cols['org_id']);
 $already = [];
+$p2_orgs = [];
 if ($fond_cents >= AKF_OLD_FOND_CENTS) {
     echo "Le prix actuel n’est pas inférieur à " . $old_eur . " HT : aucune baisse à annoncer.\n";
 } else {
@@ -273,6 +280,7 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
         $legacy_old = false;
         if ($legacy_2999) { $legacy_2999->execute([$oid]); $legacy_old = (int)$legacy_2999->fetchColumn() > 0; }
         if (!$told_old && !$monthly_old && !$note_old && !$legacy_old) continue;   // jamais rattachée à 29,99 €
+        $p2_orgs[$oid] = true;
         $noted = strpos($notes, '|' . $key_prix . ':') !== false;
         $mailed = $once_done($oid, $key_prix);
         if (!$monthly_old && !$legacy_old && $noted && ($mailed || !$send_email)) { $already[] = $oid; continue; }
@@ -337,6 +345,89 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
             $fail++;
             echo "      ✕ non modifiée : " . $e->getMessage() . "\n";
         }
+    }
+}
+
+// ============================================================
+// 3. Autres associations facturées 29,99 € HT sur Pro ou l'offre fondateur : baisse à annoncer
+// ============================================================
+// Associations passées à 29,99 € HT sans ce script (création ou changement de formule depuis le cockpit
+// ou l'appli du Fondateur, paiement par virement) : la migration 2026-12-02 a déjà baissé leur montant,
+// mais rien ne les a prévenues. Reconnues par leur DERNIÈRE facture de formule (table invoices, hors
+// option Site internet, hors facture annulée) à 29,99 € HT. Rien n'est modifié en base ; avec --apply
+// --email, chacune reçoit UNE fois l'e-mail « votre abonnement baisse à 20,99 € HT » (carnet cron_envois :
+// clé fondateur-prix-<centimes> pour l'offre fondateur, pro-prix-<centimes> pour Pro).
+$pro_cents = (int)$assokit['price_cents'];
+$pro_eur = number_format($pro_cents / 100, 2, ',', ' ') . ' €';
+echo "\n3. Autres associations facturées " . $old_eur . " HT sur Pro ou l’offre fondateur (baisse à annoncer)\n";
+$icols = ak_db_columns($pdo, 'invoices');
+$p3_plans = [];
+if ($fond_cents < AKF_OLD_FOND_CENTS) $p3_plans[(int)$fond['id']] = ['label' => 'offre fondateur', 'cents' => $fond_cents, 'eur' => $fond_eur, 'key' => $key_prix];
+if ($transformed && $pro_cents > 0 && $pro_cents < AKF_OLD_FOND_CENTS) $p3_plans[(int)$assokit['id']] = ['label' => 'Pro', 'cents' => $pro_cents, 'eur' => $pro_eur, 'key' => 'pro-prix-' . $pro_cents];
+if (!isset($icols['org_id'], $icols['amount_ht_cents'])) {
+    echo "Table invoices absente ou incomplète : rien à vérifier.\n";
+} elseif (!$p3_plans) {
+    echo "Ni Pro ni l’offre fondateur ne sont sous " . $old_eur . " HT en base : aucune baisse à annoncer.\n";
+} else {
+    $order = ak_sub_order('s2');
+    $ids = implode(',', array_map('intval', array_keys($p3_plans)));
+    $q3 = $pdo->query("
+        SELECT o.id AS org_id, o.name, s.id AS sub_id, s.plan_id, s.status"
+             . (isset($scols['payment_mode']) ? ", COALESCE(s.payment_mode, '') AS payment_mode" : ", '' AS payment_mode") . "
+        FROM organizations o
+        JOIN asso_subscriptions s ON s.id = (SELECT s2.id FROM asso_subscriptions s2 JOIN asso_plans p2 ON p2.id = s2.plan_id
+                                             WHERE s2.org_id = o.id ORDER BY $order LIMIT 1)
+        WHERE s.plan_id IN ($ids) AND o.deleted_at IS NULL AND COALESCE(o.slug, '') NOT LIKE 'demo%'
+        ORDER BY o.id");
+    $rows3 = $q3 ? $q3->fetchAll(PDO::FETCH_ASSOC) : [];
+    // Dernière facture de formule : hors option Site internet (plan_code « site-… », site_subscription_id) et hors annulée
+    $last_inv = $pdo->prepare("SELECT amount_ht_cents" . (isset($icols['invoice_number']) ? ", invoice_number" : ", '' AS invoice_number") . " FROM invoices WHERE org_id = ?"
+        . (isset($icols['plan_code']) ? " AND COALESCE(plan_code, '') NOT LIKE 'site-%'" : '')
+        . (isset($icols['site_subscription_id']) ? " AND site_subscription_id IS NULL" : '')
+        . (isset($icols['status']) ? " AND COALESCE(status, '') NOT IN ('cancelled', 'canceled', 'void', 'rejected')" : '')
+        . " ORDER BY " . (isset($icols['issued_at']) ? "COALESCE(issued_at, created_at)" : "id") . " DESC, id DESC LIMIT 1");
+    $todo3 = []; $done3 = 0;
+    foreach ($rows3 as $r) {
+        $oid = (int)$r['org_id'];
+        if (isset($done_orgs[$oid]) || isset($p2_orgs[$oid])) continue;   // déjà traitée en partie 1 ou 2
+        $last_inv->execute([$oid]);
+        $inv = $last_inv->fetch(PDO::FETCH_ASSOC) ?: null;
+        $last_inv->closeCursor();
+        if (!$inv || (int)$inv['amount_ht_cents'] !== AKF_OLD_FOND_CENTS) continue;
+        $plan = $p3_plans[(int)$r['plan_id']];
+        if ($once_done($oid, $plan['key'])) { $done3++; continue; }
+        $todo3[] = $r + ['plan' => $plan, 'invoice_number' => (string)($inv['invoice_number'] ?? '')];
+    }
+    if (!$todo3) {
+        echo "Aucune association à prévenir" . ($done3 ? " ({$done3} déjà prévenue(s))" : '') . ".\n";
+    } else {
+        echo count($todo3) . " association(s) dont la dernière facture est à " . $old_eur . " HT"
+           . ($send_email && $apply ? " : e-mail « votre abonnement baisse » (une seule fois) :" : " (à prévenir : relancez avec --apply --email, ou écrivez-leur à la main) :") . "\n";
+    }
+    foreach ($todo3 as $r) {
+        $oid = (int)$r['org_id'];
+        $plan = $r['plan'];
+        echo "  - n° {$oid} « {$r['name']} » ({$plan['label']}, dernière facture " . ($r['invoice_number'] !== '' ? $r['invoice_number'] . ' ' : '')
+           . "à {$old_eur} HT, prochaine à {$plan['eur']} HT)\n";
+        if (!$apply || !$want_email) continue;
+        $sst = (string)($r['status'] ?? '');
+        $mail_ok = (string)$r['payment_mode'] !== 'free_grant' && in_array($sst, ['active', 'overdue', 'past_due', 'pending_payment'], true);
+        if (!$mail_ok) {
+            echo "      ⚠ e-mail NON envoyé : " . ((string)$r['payment_mode'] === 'free_grant' ? 'abonnement « Offert »' : 'abonnement « ' . $sst . ' »') . " : prévenez cette association à la main si besoin.\n";
+            continue;
+        }
+        if (!$send_email) continue;   // carnet cron_envois absent : déjà signalé plus haut
+        $sent = null;
+        $new_eur = $plan['eur'];
+        ak_stripe_once($pdo, $oid, $plan['key'], function () use ($pdo, $oid, $vat, $new_eur, $old_eur, &$sent) {
+            return $sent = ak_stripe_notify_org($pdo, $oid, 'Bonne nouvelle : votre abonnement Assokit baisse à ' . $new_eur . ' HT',
+                '<p>Bonjour,</p><p>Bonne nouvelle : votre abonnement Assokit passe de ' . ak_stripe_h($old_eur) . ' HT à ' . ak_stripe_h($new_eur)
+                . ' HT par mois dès votre prochaine échéance. Vos fonctions ne changent pas. Vous n’avez rien à faire.</p>'
+                . '<p>' . ak_stripe_h($vat) . '</p>',
+                'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
+        });
+        echo $sent === null ? "      – e-mail « baisse à {$new_eur} HT » déjà envoyé\n"
+           : ($sent ? "      ✓ e-mail « baisse à {$new_eur} HT » envoyé\n" : "      ⚠ e-mail NON envoyé (configuration des e-mails) : il sera retenté au prochain lancement avec --apply --email\n");
     }
 }
 

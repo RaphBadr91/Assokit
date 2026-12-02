@@ -61,6 +61,11 @@ if (!function_exists('pricing_org_is_vat_subject')) {
 if (!defined('AK_OFFER_HT_CENTS')) define('AK_OFFER_HT_CENTS', 2099);         // Pro (slug assokit) : 20,99 € HT (décision du 02/12/2026 ; 29,99 € avant)
 if (!defined('AK_ADDON_DOMAIN_HT_CENTS')) define('AK_ADDON_DOMAIN_HT_CENTS', 1000); // option domaine : plus vendue (fonction non livrée)
 if (!defined('AK_GRID_VERSION')) define('AK_GRID_VERSION', 202611);
+// Révision des prix du relevé uploads/offer-price.json : un relevé écrit avant cette révision (ex. Pro à
+// 29,99 € avant le 02/12/2026) n'est plus repris pour les prix ; les pages sans base affichent alors la
+// référence (ak_grid_reference) jusqu'au prochain relevé (Tarifs, ou cron-trial-check.php toutes les 10 minutes).
+// À augmenter (AAAAMMJJ) à chaque changement de la grille de référence.
+if (!defined('AK_PRICE_REV')) define('AK_PRICE_REV', 20261202);
 /** Prix masqué du Sur-mesure : jamais de montant, toujours suivi de « Sur devis — nous contacter ». */
 if (!defined('AK_PRICE_MASK')) define('AK_PRICE_MASK', "****,**\u{00A0}€\u{00A0}HT/mois");
 /** Note de franchise de TVA : seulement quand le taux de la plateforme vaut 0 (ak_vat_note). */
@@ -208,15 +213,17 @@ if (!function_exists('ak_pricing_state')) {
             if (is_array($saved) && isset($saved['vat_rate']) && is_numeric($saved['vat_rate'])) {
                 $plans = $ref;
                 // Relevé de la grille (« plans ») ; un ancien relevé ne contient que ht_cents (prix
-                // d'avant la grille) : il n'est pas repris, la référence s'applique.
-                if (isset($saved['plans']) && is_array($saved['plans'])) {
+                // d'avant la grille) : il n'est pas repris, la référence s'applique. Un relevé d'avant la
+                // révision AK_PRICE_REV (clé « rev » absente ou plus ancienne : Pro à 29,99 €) non plus.
+                $fresh = (int)($saved['rev'] ?? 0) >= AK_PRICE_REV;
+                if ($fresh && isset($saved['plans']) && is_array($saved['plans'])) {
                     foreach ($ref as $slug => $r) {
                         if (isset($saved['plans'][$slug]) && is_array($saved['plans'][$slug]) && (int)($saved['plans'][$slug]['price'] ?? 0) > 0) {
                             $plans[$slug] = array_merge($r, array_map(fn($v) => $v === null ? null : (int)$v, $saved['plans'][$slug]));
                         }
                     }
                 }
-                $from = (int)($saved['from_cents'] ?? 0);
+                $from = $fresh ? (int)($saved['from_cents'] ?? 0) : 0;
                 // Option Site internet (clé « site », ajoutée en novembre 2026 ; absente d'un relevé plus ancien : null)
                 $site = null;
                 if (isset($saved['site']) && is_array($saved['site']) && (int)($saved['site']['monthly'] ?? 0) > 0) {
@@ -275,7 +282,7 @@ if (!function_exists('ak_pricing_state')) {
             // lecteur l'ignore. Table absente : valeurs de repli, non vendable.
             $json = json_encode([
                 'ht_cents' => $plans['assokit']['price'], 'vat_rate' => $vat, 'plans' => $plans,
-                'from_cents' => $from, 'stripe' => $stripe, 'grid' => AK_GRID_VERSION,
+                'from_cents' => $from, 'stripe' => $stripe, 'grid' => AK_GRID_VERSION, 'rev' => AK_PRICE_REV,
                 'site' => $site ?? ak_site_option_reference(),
             ]);
             if (@file_get_contents(AK_OFFER_CACHE_FILE) !== $json && is_dir(dirname(AK_OFFER_CACHE_FILE))) {

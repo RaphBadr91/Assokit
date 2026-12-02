@@ -32,7 +32,7 @@ render_public_nav('');
     <div class="pub-breadcrumb"><a href="/">Accueil</a><span class="pub-breadcrumb-sep">›</span><strong style="color:var(--c-encre);">CGU / CGV</strong></div>
     <h1 class="pub-h1" style="font-size:36px;">Conditions générales</h1>
     <?php /* Date de version du texte (dernière modification) : à changer seulement quand le texte change */ ?>
-    <p class="pub-tagline">Version du 12/11/2026</p>
+    <p class="pub-tagline">Version du 02/12/2026</p>
   </div>
 </section>
 <section class="pub-section" style="padding-top:0;">

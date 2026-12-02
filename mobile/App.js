@@ -5444,7 +5444,7 @@ function NativeFounderPlans({ data, loading, busy, onRefresh, onBack, onSave, on
           <Text style={styles.blogLabel}>Accroche</Text>
           <TextInput style={styles.blogInput} value={form.tagline} onChangeText={(v) => setF('tagline', v)} placeholder="Ex : Associations actives et TPE" placeholderTextColor="#9AA7A1" />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}><Text style={styles.blogLabel}>Prix (€ HT/mois)</Text><TextInput style={[styles.blogInput, !isNew && form.slug === 'fondateur' && { color: '#8A968F' }]} editable={isNew || form.slug !== 'fondateur'} value={form.price_eur} onChangeText={(v) => setF('price_eur', v.replace(/[^0-9.,]/g, '').replace(',', '.'))} placeholder="29.99" placeholderTextColor="#9AA7A1" keyboardType="decimal-pad" /></View>
+            <View style={{ flex: 1 }}><Text style={styles.blogLabel}>Prix (€ HT/mois)</Text><TextInput style={[styles.blogInput, !isNew && form.slug === 'fondateur' && { color: '#8A968F' }]} editable={isNew || form.slug !== 'fondateur'} value={form.price_eur} onChangeText={(v) => setF('price_eur', v.replace(/[^0-9.,]/g, '').replace(',', '.'))} placeholder="0.00" placeholderTextColor="#9AA7A1" keyboardType="decimal-pad" /></View>
             <View style={{ flex: 1 }}><Text style={styles.blogLabel}>Libellé prix</Text><TextInput style={styles.blogInput} value={form.price_label} onChangeText={(v) => setF('price_label', v)} placeholder="Sur devis…" placeholderTextColor="#9AA7A1" /></View>
           </View>
 

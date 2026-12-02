@@ -185,7 +185,7 @@ retire la surface d'achat avant le rendu :
 | Entrée « Abonnement » du menu | non émise |
 | `/abonnement`, `/mon-asso-plan`, `/mon-asso-paiement`, `/mon-asso-paiement-success`, `/mon-asso-annuler-abonnement`, `/tarifs` | redirigées vers le tableau de bord |
 | `stripe-create-payment-intent.php` | refuse en 403 |
-| Encart « Passer au plan Assokit (49,99 €/mois) » de la diffusion e-mail | remplacé par une phrase neutre |
+| Encart d'incitation à changer de formule (avec prix) de la diffusion e-mail | remplacé par une phrase neutre |
 | Boutons « Passer au plan Pro » des exports | non émis |
 | `upgrade_url` renvoyée par l'IA | `null` |
 

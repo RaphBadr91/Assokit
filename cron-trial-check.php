@@ -97,6 +97,11 @@ if (!$is_cli && !$has_key) { http_response_code(403); die('Forbidden'); }
 
 echo "[" . date('Y-m-d H:i:s') . "] CRON trial-check demarre\n";
 
+// Relevé des prix des pages vitrines sans base (uploads/offer-price.json : accueil, pages « logiciel-… ») :
+// réécrit à chaque passage s'il diffère de la base (sinon rien n'est écrit). Après un changement de prix
+// en base (migration ou Pilotage), ces pages sont donc à jour en 10 minutes au plus, sans visite de /tarifs.
+try { ak_pricing_state($pdo); } catch (Throwable $e) { /* relevé non réécrit : les pages gardent le précédent */ }
+
 require_once __DIR__ . '/cron-lots.php';
 if (!ak_lot_demarrer($pdo, 'trial-check')) exit(0);
 

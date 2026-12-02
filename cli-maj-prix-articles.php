@@ -27,10 +27,14 @@
  * Il devient le prix de Pro lu en base (« dès / à partir de » : le plus petit prix de la grille), en HT
  * (« HT » ajouté s'il manquait, sauf dans le titre SEO), ou en TTC quand la TVA s'applique.
  *
+ * Sans TVA (art. 293 B du CGI), un ancien prix TTC devient le prix HT (le prix payé), comme sur /tarifs.
+ *
  * Ce qui est SIGNALÉ à part, à relire à la main (jamais modifié) : ancien prix sans mention d'Assokit dans
- * la phrase, ou plus près d'un autre logiciel, ou attribué à Essentiel / Équipe ; « 59,99 € » sans HT ni
- * TTC hors d'une phrase sur Équipe ; prix d'une formule attribué à une autre ; montants ronds ou calculés
- * qui parlent d'Assokit (« 30 €/mois », « 1 € par jour », « 10 € de plus ») ; formule « Démarrage ».
+ * la phrase, ou plus près d'un autre logiciel, ou attribué à Essentiel / Équipe ; ancien prix dans une
+ * phrase au passé ou de comparaison (« coûtait 49,99 € en 2025 », « passe de 29,99 € à… », « au lieu
+ * de… ») ; ancien prix annuel (599,88 €, 359,88 €…) ; « 59,99 € » sans HT ni TTC hors d'une phrase sur
+ * Équipe ; prix d'une formule attribué à une autre ; montants ronds ou calculés qui parlent d'Assokit
+ * (« 30 €/mois », « 1 € par jour », « 10 € de plus », « 600 € par an ») ; formule « Démarrage ».
  * Les montants juridiques ou fiscaux des articles (153 000 €, 66 %, amende de 15 €…) ne sont jamais
  * touchés : seuls les montants ci-dessus, dans une phrase sur Assokit, le sont.
  *
@@ -137,6 +141,12 @@ foreach ([(int)$site['setup_cents'], (int)$site['monthly_cents']] as $c) if ($c 
 $CUR_GAPS = [max(0, $price['assokit'] - $price['ak-essentiel']) => true, max(0, $price['ak-equipe'] - $price['assokit']) => true];
 $CUR_PER_DAY = [];
 foreach ($price as $c) $CUR_PER_DAY[(int)round($c / 30)] = true;
+// Prix annuels justes (12 mois, au centime ou arrondis à l'euro) : jamais signalés
+$CUR_PER_YEAR = [];
+foreach ($price as $c) { $CUR_PER_YEAR[$c * 12] = true; $CUR_PER_YEAR[(int)round($c * 12 / 100) * 100] = true; }
+// Anciens prix annuels d'Assokit (12 × 49,99 € HT, 29,99 € HT, 35,99 € TTC, 59,99 € TTC) : toujours SIGNALÉS,
+// jamais corrigés (le nouveau montant dépend de la phrase : HT, TTC, remise…)
+$OLD_YEAR = [59988 => true, 35988 => true, 43188 => true, 71988 => true];
 
 // Anciens prix d'Assokit : [centimes => taxe attendue ('HT' = HT ou sans mention, 'TTC' = TTC ou sans mention, 'TTC!' = TTC seulement)]
 $OLD = [4999 => 'HT', 2999 => 'HT', 3599 => 'TTC', 5999 => 'TTC!'];
@@ -233,7 +243,7 @@ function akp_clip(string $s, int $max = 240): string {
  * $add_ht : ajouter « HT » quand l'ancien prix n'avait pas de mention (faux pour le titre SEO, trop court).
  */
 function akp_analyse(string $text, bool $add_ht): array {
-    global $OLD, $CUR_HT, $CUR_TTC, $CUR_GAPS, $CUR_PER_DAY, $price, $from, $vat, $split, $fmt, $NB, $FORMULAS;
+    global $OLD, $OLD_YEAR, $CUR_HT, $CUR_TTC, $CUR_GAPS, $CUR_PER_DAY, $CUR_PER_YEAR, $price, $from, $vat, $split, $fmt, $NB, $FORMULAS;
     $fixes = []; $review = []; $edits = []; $segs = [];
     if ($text === '' || !preg_match_all(AKP_AMOUNT, $text, $mm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
         $review = array_merge($review, akp_review_words($text));
@@ -279,11 +289,13 @@ function akp_analyse(string $text, bool $add_ht): array {
             elseif (!$tax_ok) $why = 'ancien montant avec une mention HT/TTC inattendue';
             elseif ($formula === 'ak-essentiel' || $formula === 'ak-equipe') $why = 'ancien prix attribué à ' . $FORMULAS[$formula];
             elseif ($rule !== 'HT' && $vat === null) $why = 'ancien prix TTC, taux de TVA inconnu';
+            elseif (akp_is_past($sentence)) $why = 'ancien prix cité au passé ou comparé (phrase historique ?)';
             if ($why !== null) { $review[] = [$sentence, $why . ' : « ' . trim($m[0][0]) . ' »']; continue; }
             // Nouveau montant : Pro ; « dès / à partir de » sans formule citée : le plus petit prix de la grille.
-            // Ancien prix TTC → prix TTC (sans TVA, art. 293 B du CGI : le même montant que le HT, prix payé).
+            // Ancien prix TTC → prix TTC quand la TVA s'applique ; sans TVA (art. 293 B du CGI), prix HT, le prix
+            // payé (comme la page Tarifs, qui n'affiche alors aucun TTC).
             $target_ht = ($is_from && $formula === null) ? $from : $price['assokit'];
-            $want_ttc = $rule !== 'HT';
+            $want_ttc = $rule !== 'HT' && !empty($split(100)['has_vat']);
             $new_cents = $want_ttc ? $split($target_ht)['ttc_cents'] : $target_ht;
             $new_tax = $want_ttc ? 'TTC' : 'HT';
             $sep = $m['sep'][0] ?: ',';
@@ -298,6 +310,12 @@ function akp_analyse(string $text, bool $add_ht): array {
             $new = $num . $cur . $t1 . $per . $t2;
             $edits[] = [$pos, $len, $new];
             $segs[$s] = $e;
+            continue;
+        }
+        // Ancien prix annuel d'Assokit (599,88 €, 359,88 €…) : montants assez rares pour être signalés même
+        // sans mention d'Assokit dans la phrase
+        if ($has_dec && isset($OLD_YEAR[$cents])) {
+            $review[] = [$sentence, 'ancien prix ANNUEL d\'Assokit ? (12 × un ancien prix mensuel) : « ' . trim($m[0][0]) . ' »'];
             continue;
         }
         // Autres montants : seulement s'ils parlent d'Assokit
@@ -321,10 +339,13 @@ function akp_analyse(string $text, bool $add_ht): array {
         $is_gap = (bool)preg_match('/^' . AKP_SP . '(?:HT' . AKP_SP . ')?(?:de plus|d[\'\x{2019}]écart|de différence)\b/iu', $after);
         if ($is_gap && isset($CUR_GAPS[$cents])) continue;
         if (stripos($per, 'jour') !== false && isset($CUR_PER_DAY[$cents])) continue;
+        $per_year = (bool)preg_match('/\ban\b/u', $per) || (bool)preg_match('/^' . AKP_SP . '(?:HT' . AKP_SP . '|TTC' . AKP_SP . ')?(?:annuels?|l[\'\x{2019}]an|chaque année|sur (?:un|l[\'\x{2019}])an)\b/iu', substr($text, $pos + $len, 40));
+        if ($per_year && isset($CUR_PER_YEAR[$cents])) continue;
         $pricey = $per !== '' || $tax !== '' || $is_from
                || preg_match('/^' . AKP_SP . '(?:de plus|d[\'\x{2019}]écart|de différence|de moins|mensuels?)\b/iu', $after)
                || preg_match('/(?:abonnement|formule|coûte|coût|prix|tarif)/iu', $sentence);
-        if ($pricey && $cents <= 50000) {
+        // Plafond : 500 € (montants mensuels) ; 1 000 € pour un montant annuel (« 599,88 € par an »)
+        if ($pricey && $cents <= ($per_year ? 100000 : 50000)) {
             $review[] = [$sentence, 'montant qui semble parler du prix d\'Assokit : « ' . trim($m[0][0]) . ' »'];
         }
     }
@@ -340,6 +361,22 @@ function akp_analyse(string $text, bool $add_ht): array {
     foreach ($edits as [$p, $l, $n]) $text = substr($text, 0, $p) . $n . substr($text, $p + $l);
     $review = array_merge($review, akp_review_words($text));
     return ['text' => $text, 'fixes' => $fixes, 'review' => $review];
+}
+
+/**
+ * La phrase parle-t-elle d'un prix PASSÉ ou comparé (« coûtait 49,99 € en 2025 », « passe de 29,99 € à… »,
+ * « au lieu de… », « ancien tarif ») ? Un ancien prix y est juste : il est signalé, jamais remplacé.
+ */
+function akp_is_past(string $sentence): bool {
+    if (preg_match('/\b(?:co[uû]tait|valait|était|étaient|facturait|proposait|affichait|payait|payiez|payions|demandait'
+        . '|anciens?|anciennes?|anciennement|auparavant|autrefois|jadis|précédente?s?|historique'
+        . '|jusqu[\'\x{2019}](?:alors|ici|à présent)|à l[\'\x{2019}]époque|au lieu de'
+        . '|pass(?:e|ent|ait|é|ée|er)' . AKP_SP . 'de|baiss\w*|hausse\w*)\b/iu', $sentence)) return true;
+    // « en 2025 » : année antérieure à l'année en cours
+    if (preg_match_all('/\b(?:en|depuis|avant|jusqu[\'\x{2019}]en)' . AKP_SP . '(20\d\d)\b/u', $sentence, $m)) {
+        foreach ($m[1] as $y) if ((int)$y < (int)date('Y')) return true;
+    }
+    return false;
 }
 
 /** Mots à relire même sans montant : formule qui n'existe plus. */
