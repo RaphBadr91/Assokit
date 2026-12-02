@@ -56,7 +56,7 @@ if (!function_exists('ak_trial_mail_usage')) {
 if (!function_exists('ak_trial_mail_offer')) {
     /**
      * Fin du corps des e-mails de fin d'essai (HTML) : Pro mis en avant (« Gardez tout pour
-     * 20,99 € HT/mois »), Essentiel et Équipe proposés, Sur-mesure sur devis, puis la note de TVA.
+     * 21,99 € HT/mois »), Essentiel et Équipe proposés, Sur-mesure sur devis, puis la note de TVA.
      * $ended : e-mail de fin d'essai (J0) ou rappel avant la fin. Jamais de « dernière chance », ni
      * de prix barré ; aucun lien de paiement (le bouton mène à /mon-asso-plan, site uniquement).
      */
@@ -67,7 +67,7 @@ if (!function_exists('ak_trial_mail_offer')) {
         // Limite de membres d'Essentiel lue en base (vide = sans plafond, rien n'est cité)
         $ess_lim = ak_pricing_state($pdo)['plans']['ak-essentiel']['adherents'] ?? null;
         $ess_txt = $ess_lim === null ? '' : ', jusqu’à ' . number_format((int)$ess_lim, 0, ',', "\u{00A0}") . ' membres, bureau compris';
-        // Prix par jour CALCULÉ (mois de 30 jours, comme tarifs.php : 20,99 € → « environ 0,70 € HT par jour »),
+        // Prix par jour CALCULÉ (mois de 30 jours, comme tarifs.php : 21,99 € → « environ 0,73 € HT par jour »),
         // seulement sur la grille de référence : jamais une phrase fausse après un réglage dans Pilotage
         $pro_cents = (int)ak_plan_price('assokit', $pdo)['ht_cents'];
         $per_day = (ak_grid_is_reference($pdo) && $pro_cents > 0)
@@ -195,7 +195,7 @@ foreach ($expired as $row) {
             foreach ($admins->fetchAll() as $a) {
                 if (!filter_var($a['email'], FILTER_VALIDATE_EMAIL)) continue;
                 try {
-                    // Texte du kit (fin d'essai, J0) : « gardez tout pour 20,99 € HT/mois » ; {quand} =
+                    // Texte du kit (fin d'essai, J0) : « gardez tout pour 21,99 € HT/mois » ; {quand} =
                     // « aujourd'hui », ou « le JJ/MM/AAAA » si l'e-mail part après le jour de fin.
                     $html = ak_email_template_wrap(
                         "Bonjour " . htmlspecialchars($a['first_name']) . ",",

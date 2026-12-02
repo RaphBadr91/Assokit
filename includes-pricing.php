@@ -58,14 +58,14 @@ if (!function_exists('pricing_org_is_vat_subject')) {
 // si la base ne répond pas, ou tant que la ligne n'a pas reçu les valeurs de la grille
 // (asso_plans.grille_version < 202611 : migrations/2026-11-09-grille-tarifaire.sql) ; le TTC
 // n'est jamais écrit en dur. Aucun prix d'ancienne formule n'est affiché sur le site.
-if (!defined('AK_OFFER_HT_CENTS')) define('AK_OFFER_HT_CENTS', 2099);         // Pro (slug assokit) : 20,99 € HT (décision du 02/12/2026 ; 29,99 € avant)
+if (!defined('AK_OFFER_HT_CENTS')) define('AK_OFFER_HT_CENTS', 2199);         // Pro (slug assokit) : 21,99 € HT (grille du 04/12/2026 ; 20,99 € puis 29,99 € avant)
 if (!defined('AK_ADDON_DOMAIN_HT_CENTS')) define('AK_ADDON_DOMAIN_HT_CENTS', 1000); // option domaine : plus vendue (fonction non livrée)
 if (!defined('AK_GRID_VERSION')) define('AK_GRID_VERSION', 202611);
-// Révision des prix du relevé uploads/offer-price.json : un relevé écrit avant cette révision (ex. Pro à
-// 29,99 € avant le 02/12/2026) n'est plus repris pour les prix ; les pages sans base affichent alors la
+// Révision des prix du relevé uploads/offer-price.json : un relevé écrit avant cette révision (ex. Essentiel à
+// 19,99 € et Pro à 20,99 € avant la grille du 04/12/2026) n'est plus repris pour les prix ; les pages sans base affichent alors la
 // référence (ak_grid_reference) jusqu'au prochain relevé (Tarifs, ou cron-trial-check.php toutes les 10 minutes).
 // À augmenter (AAAAMMJJ) à chaque changement de la grille de référence.
-if (!defined('AK_PRICE_REV')) define('AK_PRICE_REV', 20261202);
+if (!defined('AK_PRICE_REV')) define('AK_PRICE_REV', 20261204);
 /** Prix masqué du Sur-mesure : jamais de montant, toujours suivi de « Sur devis — nous contacter ». */
 if (!defined('AK_PRICE_MASK')) define('AK_PRICE_MASK', "****,**\u{00A0}€\u{00A0}HT/mois");
 /** Note de franchise de TVA : seulement quand le taux de la plateforme vaut 0 (ak_vat_note). */
@@ -83,20 +83,21 @@ if (!defined('AK_SITE_TERMS_VERSION')) define('AK_SITE_TERMS_VERSION', '2026-11-
 if (!function_exists('ak_grid_reference')) {
     /**
      * Valeurs de référence de la grille (spécification du 09/11/2026, limites de membres revues
-     * ensuite : Essentiel 50, Équipe 3 000 ; Pro à 20,99 € HT depuis le 02/12/2026), par slug : prix HT en centimes et limites affichées.
+     * ensuite ; grille du 04/12/2026 : Essentiel 14,99 € HT et 20 membres, Pro 21,99 € HT et 500 membres,
+     * Équipe 59,99 € HT et 3 000 membres), par slug : prix HT en centimes et limites affichées.
      * Servent de repli ; la base fait foi dès que la ligne porte grille_version >= AK_GRID_VERSION.
      */
     function ak_grid_reference(): array {
         return [
-            'ak-essentiel' => ['price' => 1999, 'adherents' => 50,   'managers' => 3,  'ai' => 30,  'emails' => 500,  'mail_ai' => 0],
-            'assokit'      => ['price' => 2099, 'adherents' => 500,  'managers' => 10, 'ai' => 300, 'emails' => 3000, 'mail_ai' => 0],
+            'ak-essentiel' => ['price' => 1499, 'adherents' => 20,   'managers' => 3,  'ai' => 30,  'emails' => 500,  'mail_ai' => 0],
+            'assokit'      => ['price' => 2199, 'adherents' => 500,  'managers' => 10, 'ai' => 300, 'emails' => 3000, 'mail_ai' => 0],
             'ak-equipe'    => ['price' => 5999, 'adherents' => 3000, 'managers' => 25, 'ai' => 500, 'emails' => 8000, 'mail_ai' => 500],
         ];
     }
 }
 
 if (!function_exists('ak_price_eur')) {
-    /** 2099 → « 20,99 € » (espace insécable avant €). */
+    /** 2199 → « 21,99 € » (espace insécable avant €). */
     function ak_price_eur(int $cents): string {
         return number_format($cents / 100, 2, ',', "\u{00A0}") . "\u{00A0}€";
     }
@@ -106,9 +107,9 @@ if (!function_exists('ak_price_split')) {
     /**
      * Montant HT (centimes) → TVA → TTC. $vat_rate en % : 0 = pas de TVA (art. 293 B du CGI),
      * null = taux inconnu (base indisponible : seul le HT est affiché).
-     * Clés : ht_cents, vat_cents, ttc_cents, vat_rate, has_vat, vat_known, ht, vat, ttc (« 20,99 € »),
-     * rate_label (« 20 % »), per_month (« 20,99 € HT/mois », toujours « HT », même sans TVA),
-     * ttc_note (« 25,19 € TTC », « TVA non applicable » ou ''), label (« 20,99 € HT/mois (25,19 € TTC) »).
+     * Clés : ht_cents, vat_cents, ttc_cents, vat_rate, has_vat, vat_known, ht, vat, ttc (« 21,99 € »),
+     * rate_label (« 20 % »), per_month (« 21,99 € HT/mois », toujours « HT », même sans TVA),
+     * ttc_note (« 26,39 € TTC », « TVA non applicable » ou ''), label (« 21,99 € HT/mois (26,39 € TTC) »).
      */
     function ak_price_split(int $ht_cents, ?float $vat_rate): array {
         $known = $vat_rate !== null;
@@ -304,8 +305,8 @@ if (!function_exists('ak_plan_price')) {
 
 if (!function_exists('ak_plan_price_label')) {
     /**
-     * « 19,99 € HT/mois », toujours « HT », même quand le taux vaut 0 ; « 19,99 € HT/mois
-     * (23,99 € TTC) » si la TVA s'applique un jour (et la note 293 B disparaît : ak_vat_note).
+     * « 14,99 € HT/mois », toujours « HT », même quand le taux vaut 0 ; « 14,99 € HT/mois
+     * (17,99 € TTC) » si la TVA s'applique un jour (et la note 293 B disparaît : ak_vat_note).
      */
     function ak_plan_price_label(int $cents): string {
         return ak_price_split($cents, ak_pricing_state()['vat_rate'])['label'];
@@ -374,7 +375,7 @@ if (!function_exists('ak_site_option_price')) {
 if (!function_exists('ak_offer_price')) {
     /**
      * Prix de la formule Pro (slug assokit), clés d'ak_price_split. Conservé pour les pages et les
-     * e-mails qui ne citent qu'un prix : « Gardez tout pour 20,99 € HT/mois ».
+     * e-mails qui ne citent qu'un prix : « Gardez tout pour 21,99 € HT/mois ».
      */
     function ak_offer_price(?PDO $pdo = null): array {
         return ak_plan_price('assokit', $pdo);
@@ -382,7 +383,7 @@ if (!function_exists('ak_offer_price')) {
 }
 
 if (!function_exists('ak_offer_from_price')) {
-    /** « dès 19,99 € HT/mois » : plus petit prix visible et payant de la grille (pages SEO). */
+    /** « dès 14,99 € HT/mois » : plus petit prix visible et payant de la grille (pages SEO). */
     function ak_offer_from_price(?PDO $pdo = null): string {
         $st = ak_pricing_state($pdo);
         return 'dès ' . ak_price_split((int)$st['from_cents'], $st['vat_rate'])['per_month'];

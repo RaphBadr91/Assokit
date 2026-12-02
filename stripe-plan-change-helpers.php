@@ -32,7 +32,7 @@ if (!defined('AK_PLAN_NEVER_VISIBLE') && is_file(__DIR__ . '/plan-catalog-helper
 
 if (!function_exists('ak_pc_price_label')) {
     /**
-     * « 20,99 € HT/mois », toujours « HT » (même sans TVA) ; « 20,99 € HT/mois (25,19 € TTC) » si une TVA
+     * « 21,99 € HT/mois », toujours « HT » (même sans TVA) ; « 21,99 € HT/mois (26,39 € TTC) » si une TVA
      * s'applique. Indépendant des pages du site (includes-pricing.php peut évoluer).
      */
     function ak_pc_price_label(int $cents, ?float $vat_rate): string {
@@ -85,7 +85,7 @@ if (!function_exists('ak_pc_plan_grid_pending')) {
      * Formule pas encore à son prix de la grille : toute ligne tant que la grille n'est pas en base, puis
      * la ligne assokit (Pro) tant qu'elle n'est pas transformée (étape 6e de la migration, après
      * cli-rattacher-fondateur.php). Elle porte encore l'ancien prix (49,99 € HT) alors que /tarifs, les
-     * CGU et les e-mails annoncent 20,99 € HT : elle n'est ni affichée avec un prix, ni vendue.
+     * CGU et les e-mails annoncent 21,99 € HT : elle n'est ni affichée avec un prix, ni vendue.
      */
     function ak_pc_plan_grid_pending(?PDO $pdo, ?array $p): bool {
         if (!$p) return false;

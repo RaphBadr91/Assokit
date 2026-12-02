@@ -394,9 +394,10 @@ if (!function_exists('ak_stripe_sub_items')) {
      * domaine. Une formule est reconnue par son prix (asso_plans.stripe_price_id_monthly), sinon par
      * son produit Stripe (ak_formule_<slug>, prix plus ancien remplacé depuis), sinon par
      * metadata[plan_slug] ; l'add-on par son prix (addon_domain_price_id) ou son produit.
-     * Un même prix Stripe peut servir à deux formules (l'offre fondateur est prélevée au prix de Pro,
-     * 20,99 € HT : stripe-setup-helpers.php) : la formule actuelle de l'abonnement ($prefer_plan_id) est
-     * alors gardée, puis celle de metadata[plan_slug], puis la formule proposée (is_visible).
+     * Un même prix Stripe peut servir à deux formules (avant la grille du 04/12/2026, l'offre fondateur
+     * était prélevée au prix de Pro ; elle a maintenant son propre prix : stripe-setup-helpers.php) : la
+     * formule actuelle de l'abonnement ($prefer_plan_id) est alors gardée, puis celle de metadata[plan_slug],
+     * puis la formule proposée (is_visible).
      * @return array{plan_id: ?int, plan_price_id: ?string, addon_item: ?array, plan_item_id: ?string}
      */
     function ak_stripe_sub_items(PDO $pdo, array $sub, ?int $prefer_plan_id = null): array {

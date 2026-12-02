@@ -287,10 +287,10 @@ if (!function_exists('ak_pro_price_ht')) {
     /**
      * Prix mensuel HT de Pro (ligne assokit) en euros, pour l'ancienne table subscriptions (price_ht) :
      * lu en base dès que la ligne porte la grille (grille_version >= 202611) ; sinon (ligne encore à
-     * l'ancien prix, colonne absente, base en erreur) le prix de la grille, 20,99 € HT.
+     * l'ancien prix, colonne absente, base en erreur) le prix de la grille, 21,99 € HT.
      */
     function ak_pro_price_ht(PDO $pdo): float {
-        $ref = defined('AK_OFFER_HT_CENTS') && (int)AK_OFFER_HT_CENTS > 0 ? (int)AK_OFFER_HT_CENTS : 2099;
+        $ref = defined('AK_OFFER_HT_CENTS') && (int)AK_OFFER_HT_CENTS > 0 ? (int)AK_OFFER_HT_CENTS : 2199;
         try {
             if (isset(ak_db_columns($pdo, 'asso_plans')['grille_version'])) {
                 $st = $pdo->query("SELECT price_cents FROM asso_plans WHERE slug = 'assokit' AND COALESCE(grille_version, 0) >= 202611

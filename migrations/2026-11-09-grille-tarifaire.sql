@@ -18,7 +18,7 @@
 --         si elles manquent (ligne vide, remplie à l'étape c) ;
 --      c) valeurs de la grille, posées UNE fois (grille_version) ;
 --      d) anciennes lignes visibles hors grille masquées, une fois ;
---      e) EN DERNIER, assokit devient « Pro » à 20,99 € HT/mois, mais
+--      e) EN DERNIER, assokit devient « Pro » à 21,99 € HT/mois, mais
 --         seulement quand plus aucun client réel n'y est rattaché.
 --
 -- Clients actuels à 49,99 € (ligne assokit), procédure sûre dans tous les ordres :
@@ -32,10 +32,14 @@
 --   3. relancer cette migration : assokit devient Pro.
 -- Aucun client ne passe donc, même une minute, sous les plafonds de Pro.
 --
--- Prix de Pro et de l'offre fondateur : 20,99 € HT/mois (décision du 02/12/2026 ; 29,99 € dans
--- la première version de ce fichier). Une base où cette première version a déjà tourné (2999)
--- est corrigée par 2026-12-02-pro-20-99.sql : la marque grille_version empêche cette
--- migration-ci de réécrire les prix.
+-- Grille du 04/12/2026 (valeurs de ce fichier) : Essentiel 14,99 € HT/mois et 20 membres, Pro 21,99 € HT/mois
+-- et 500 membres, Équipe 59,99 € HT/mois (inchangée), offre fondateur 14,99 € HT/mois (garantie 12 mois ;
+-- ce n'est plus le prix de Pro). Versions précédentes de ce fichier : Pro et fondateur à 29,99 € (première
+-- version), puis à 20,99 € avec Essentiel à 19,99 € et 50 membres (02/12/2026). Une base où l'une d'elles a
+-- déjà tourné est mise à la grille par 2026-12-04-grille-1499-2199.sql (2026-12-02-pro-20-99.sql n'y change
+-- plus rien) : la marque grille_version empêche cette migration-ci de réécrire les prix d'Essentiel et de
+-- l'offre fondateur. Seule l'étape 6e (assokit → Pro), qui attend que les clients historiques soient
+-- rattachés à l'offre fondateur, pose 2199 lors d'une relance.
 --
 -- Idempotent : chaque valeur de la grille n'est écrite qu'une fois (marque
 -- grille_version = 202611) ; une relance ne réécrase jamais une modification
@@ -179,7 +183,7 @@ INSERT INTO asso_plans (slug, name, price_cents, created_at,
   limit_adherents, limit_users, limit_invoices_total, limit_quotes_total, limit_contacts,
   limit_ai_text_per_month, limit_ai_image_per_month, limit_emails_per_month, limit_managers,
   limit_mail_ai_batches_per_month, bonus_ai_first_week)
-SELECT 'fondateur', 'Offre fondateur', 2099, NOW(),
+SELECT 'fondateur', 'Offre fondateur', 1499, NOW(),
   a.limit_adherents, a.limit_users, a.limit_invoices_total, a.limit_quotes_total, a.limit_contacts,
   a.limit_ai_text_per_month, 0, a.limit_emails_per_month, NULL,
   500, 0
@@ -194,7 +198,7 @@ INSERT INTO asso_plans (slug, name, price_cents, created_at,
   limit_adherents, limit_users, limit_invoices_total, limit_quotes_total, limit_contacts,
   limit_ai_text_per_month, limit_ai_image_per_month, limit_emails_per_month, limit_managers,
   limit_mail_ai_batches_per_month, bonus_ai_first_week)
-SELECT 'fondateur', 'Offre fondateur', 2099, NOW(),
+SELECT 'fondateur', 'Offre fondateur', 1499, NOW(),
   NULL, NULL, NULL, NULL, NULL,
   500, 0, 8000, NULL,
   500, 0
@@ -203,7 +207,7 @@ WHERE NOT EXISTS (SELECT 1 FROM (SELECT slug FROM asso_plans) x WHERE x.slug = '
 
 -- ---------- 6b) Lignes de la grille absentes : créées vides, remplies en 6c ----------
 INSERT INTO asso_plans (slug, name, price_cents, created_at)
-SELECT 'ak-essentiel', 'Essentiel', 1999, NOW() FROM DUAL
+SELECT 'ak-essentiel', 'Essentiel', 1499, NOW() FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM (SELECT slug FROM asso_plans) x WHERE x.slug = 'ak-essentiel');
 
 INSERT INTO asso_plans (slug, name, price_cents, created_at)
@@ -223,11 +227,12 @@ SELECT 'demarrage', 'Démarrage', 0, NOW() FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM (SELECT slug FROM asso_plans) x WHERE x.slug = 'demarrage');
 
 -- ---------- 6c) Valeurs de la grille (une seule fois par ligne) ----------
--- Offre fondateur : 20,99 € HT/mois (prix de Pro), masquée (jamais vendue par carte), limites recopiées
+-- Offre fondateur : 14,99 € HT/mois (grille du 04/12/2026 : le prix d'Essentiel, plus celui de Pro),
+-- garantie 12 mois, masquée (jamais vendue en ligne ; prix Stripe à part, stripe-setup-helpers.php), limites recopiées
 -- en 6a ; toutes les fonctions actuelles plus celles d'Équipe, sauf le support prioritaire,
 -- le domaine personnel et le support dédié (ni aujourd'hui, ni promis).
 UPDATE asso_plans SET
-  name = 'Offre fondateur', tagline = 'Clients de la première heure', price_cents = 2099, price_label = NULL,
+  name = 'Offre fondateur', tagline = 'Clients de la première heure', price_cents = 1499, price_label = NULL,
   display_order = 90, is_visible = 0, is_trial = 0, is_custom_quote = 0, is_featured = 0,
   limit_ai_image_per_month = 0, bonus_ai_first_week = 0, limit_mail_ai_batches_per_month = 500,
   feature_email_diffusion = 1, feature_advanced_stats = 1, feature_recurring_invoices = 1,
@@ -239,12 +244,12 @@ UPDATE asso_plans SET
   grille_version = 202611, updated_at = NOW()
 WHERE slug = 'fondateur' AND COALESCE(grille_version, 0) < 202611;
 
--- Essentiel : 19,99 € HT/mois, 50 membres (bureau compris), 3 gestionnaires,
+-- Essentiel : 14,99 € HT/mois, 20 membres (bureau compris), 3 gestionnaires,
 -- 30 crédits IA, 500 e-mails par mois.
 UPDATE asso_plans SET
-  name = 'Essentiel', tagline = 'Petites associations et indépendants', price_cents = 1999, price_label = NULL,
+  name = 'Essentiel', tagline = 'Petites associations et indépendants', price_cents = 1499, price_label = NULL,
   display_order = 1, is_visible = 1, is_trial = 0, is_custom_quote = 0, is_featured = 0,
-  limit_adherents = 50, limit_managers = 3, limit_users = NULL, limit_invoices_total = NULL,
+  limit_adherents = 20, limit_managers = 3, limit_users = NULL, limit_invoices_total = NULL,
   limit_quotes_total = NULL, limit_contacts = NULL, limit_ai_text_per_month = 30,
   limit_ai_image_per_month = 0, limit_emails_per_month = 500, limit_mail_ai_batches_per_month = 0,
   bonus_ai_first_week = 0,
@@ -353,7 +358,7 @@ WHERE COALESCE(o.slug, '') LIKE 'demo%'
   AND o.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM asso_subscriptions s WHERE s.org_id = o.id);
 
--- ---------- 6e) EN DERNIER : assokit devient « Pro », 20,99 € HT/mois ----------
+-- ---------- 6e) EN DERNIER : assokit devient « Pro », 21,99 € HT/mois ----------
 -- Seulement quand plus aucun client réel n'y est rattaché (sinon rien ne change, et la
 -- relance après cli-rattacher-fondateur.php le fera) :
 --   - aucune association (hors démos « demo… », hors supprimées, hors essais, hors
@@ -368,7 +373,7 @@ WHERE COALESCE(o.slug, '') LIKE 'demo%'
 -- Le slug est gardé : ak_offer_price (includes-pricing.php), le repli d'essai
 -- (trial-helpers.php) et les liens ?plan=assokit suivent sans changement.
 UPDATE asso_plans p SET
-  p.name = 'Pro', p.tagline = 'Associations actives et TPE', p.price_cents = 2099, p.price_label = NULL,
+  p.name = 'Pro', p.tagline = 'Associations actives et TPE', p.price_cents = 2199, p.price_label = NULL,
   p.display_order = 2, p.is_visible = 1, p.is_trial = 0, p.is_custom_quote = 0, p.is_featured = 1,
   p.limit_adherents = 500, p.limit_managers = 10, p.limit_users = NULL, p.limit_invoices_total = NULL,
   p.limit_quotes_total = NULL, p.limit_contacts = NULL, p.limit_ai_text_per_month = 300,

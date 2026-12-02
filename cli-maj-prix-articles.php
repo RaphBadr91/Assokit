@@ -7,12 +7,14 @@
  *   /usr/local/bin/php cli-maj-prix-articles.php --apply          sauvegarde l'ancien texte, puis écrit les corrections
  *   /usr/local/bin/php cli-maj-prix-articles.php --restaurer=LOT  remet le texte d'avant une exécution --apply (LOT affiché par --apply)
  *   options : --article=slug   un seul article (essai) ;
- *             --force          accepte d'écrire alors que le prix de Pro en base est un ancien prix (voir plus bas).
+ *             --force          accepte d'écrire alors que la grille en base porte encore un ancien prix (voir plus bas).
  *
  * À lancer APRÈS la mise à jour de la grille en base (asso_plans : Essentiel, Pro, Équipe) : les nouveaux
- * prix sont LUS EN BASE (ak_pricing_state, includes-pricing.php, la même lecture que /tarifs), jamais
- * écrits ici. Si le prix de Pro en base est encore un ancien prix (49,99 € ou 29,99 € HT), --apply refuse
- * d'écrire (sauf --force) : lancez d'abord la migration de la grille.
+ * prix et la limite de membres d'Essentiel sont LUS EN BASE (ak_pricing_state, includes-pricing.php, la même
+ * lecture que /tarifs), jamais écrits ici (grille du 04/12/2026 : Essentiel 14,99 € HT et 20 membres, Pro
+ * 21,99 € HT, Équipe 59,99 € HT). Si la base porte encore un ancien prix (Pro à 49,99 €, 29,99 € ou 20,99 € HT,
+ * Essentiel à 19,99 € HT), --apply refuse d'écrire (sauf --force) : lancez d'abord les migrations de la grille
+ * (2026-12-04-grille-1499-2199.sql).
  *
  * Ce qui est parcouru :
  *   - asso_blog_articles (titre, extrait, texte, titre et description SEO), publiés ou non ;
@@ -21,22 +23,37 @@
  *   - fond_campagnes (campagnes d'e-mailing du fondateur pas encore terminées) : SIGNALÉES seulement,
  *     jamais modifiées (texte HTML à relire dans fondateur-campagnes.php).
  *
- * Ce qui est corrigé automatiquement : un ancien prix d'Assokit (49,99 € HT de l'ancienne offre unique,
- * 29,99 € HT et 35,99 € TTC de Pro en novembre 2026, 59,99 € TTC de l'ancienne offre) dans une phrase
- * (ou une ligne de tableau) qui parle d'Assokit ou de ses formules, sans autre logiciel plus près du prix.
- * Il devient le prix de Pro lu en base (« dès / à partir de » : le plus petit prix de la grille), en HT
- * (« HT » ajouté s'il manquait, sauf dans le titre SEO), ou en TTC quand la TVA s'applique.
+ * Ce qui est corrigé automatiquement, dans une phrase (ou une ligne de tableau) qui parle d'Assokit ou de ses
+ * formules, sans autre logiciel plus près du prix :
+ *   - un ancien prix de Pro (49,99 € HT de l'ancienne offre unique et 59,99 € TTC ; 29,99 € HT et 35,99 € TTC
+ *     de novembre 2026 ; 20,99 € HT et 25,19 € TTC du 02/12/2026) : il devient le prix de Pro lu en base ;
+ *   - un ancien prix d'Essentiel (19,99 € HT, 23,99 € TTC) : il devient le prix d'Essentiel lu en base,
+ *     quand Essentiel est cité juste à côté (ou quand Assokit seul est cité et que le prix d'entrée de la
+ *     grille est celui d'Essentiel : les deux lectures donnent le même montant) ;
+ *   - « dès / à partir de » un ancien prix, sans formule citée : le plus petit prix de la grille
+ *     (« dès 19,99 € » → « dès 14,99 € ») ;
+ *   - l'ancienne limite de membres d'Essentiel (« 50 membres », « 100 membres » de la première grille), quand
+ *     Essentiel est cité juste à côté : la limite lue en base (« 20 membres »).
+ * Le prix est écrit en HT (« HT » ajouté s'il manquait, sauf dans le titre SEO), ou en TTC quand la TVA
+ * s'applique.
  *
  * Sans TVA (art. 293 B du CGI), un ancien prix TTC devient le prix HT (le prix payé), comme sur /tarifs.
  *
  * Ce qui est SIGNALÉ à part, à relire à la main (jamais modifié) : ancien prix sans mention d'Assokit dans
- * la phrase, ou plus près d'un autre logiciel, ou attribué à Essentiel / Équipe ; ancien prix dans une
+ * la phrase, ou plus près d'un autre logiciel, ou attribué à une autre formule (ancien prix de Pro près
+ * d'Essentiel ou d'Équipe, ancien prix d'Essentiel près de Pro ou d'Équipe) ; ancien prix dans une
  * phrase au passé ou de comparaison (« coûtait 49,99 € en 2025 », « passe de 29,99 € à… », « au lieu
- * de… ») ; ancien prix annuel (599,88 €, 359,88 €…) ; « 59,99 € » sans HT ni TTC hors d'une phrase sur
+ * de… ») ; ancien prix dans une phrase sur l'offre fondateur (20,99 € y était le prix fondateur, qui
+ * n'est plus celui de Pro) ; ancien prix qui n'est pas un abonnement mensuel (« par an », « par
+ * donateur », cotisation, don, reçu fiscal, réduction d'impôt…) ; ancien prix annuel (599,88 €, 359,88 €, 239,88 €, 251,88 €…) ; « 50 membres » ou « 100 membres »
+ * dans une phrase sur Assokit sans Essentiel cité à côté ; « 59,99 € » sans HT ni TTC hors d'une phrase sur
  * Équipe ; prix d'une formule attribué à une autre ; montants ronds ou calculés qui parlent d'Assokit
  * (« 30 €/mois », « 1 € par jour », « 10 € de plus », « 600 € par an ») ; formule « Démarrage ».
  * Les montants juridiques ou fiscaux des articles (153 000 €, 66 %, amende de 15 €…) ne sont jamais
  * touchés : seuls les montants ci-dessus, dans une phrase sur Assokit, le sont.
+ * Une phrase (ou ligne de tableau) qui contient un seul point signalé ne reçoit AUCUNE correction
+ * automatique : elle est listée entière « À RELIRE », jamais publiée à moitié corrigée (ex. « Essentiel à
+ * 14,99 € et Pro à 21,99 € : 1 € d'écart »).
  *
  * Au passage, la lecture de la grille réécrit le relevé des prix des pages vitrines qui n'ouvrent pas la
  * base (uploads/offer-price.json : accueil, pages « logiciel-… ») : un relevé resté à un ancien prix est
@@ -130,7 +147,7 @@ if (count($grid_rows) < 3) {
             if (isset($grid_rows[$s])) continue;
             if (!isset($by[$s])) {
                 $why[] = ($s === 'assokit' && isset($by['pro']))
-                    ? "Pro : aucune ligne « assokit », la formule historique s'appelle « pro » : lancez php migrations/run.php 2026-12-03-formule-historique-pro.sql, puis php cli-rattacher-fondateur.php --apply --email, puis relancez php migrations/run.php 2026-11-09-grille-tarifaire.sql"
+                    ? "Pro : aucune ligne « assokit », la formule historique s'appelle « pro » : lancez php migrations/run.php 2026-12-03-formule-historique-pro.sql, puis php migrations/run.php 2026-12-04-grille-1499-2199.sql, puis php cli-rattacher-fondateur.php --apply --email, puis relancez php migrations/run.php 2026-11-09-grille-tarifaire.sql"
                     : "{$n} : ligne « {$s} » absente";
             } elseif ((int)($by[$s]['grille_version'] ?? 0) < (int)AK_GRID_VERSION) {
                 $why[] = $s === 'assokit'
@@ -153,9 +170,15 @@ $from = (int)$state['from_cents'];
 $split = fn(int $c) => ak_price_split($c, $vat);
 $site = ak_site_option_price($pdo);
 
-// Ancien prix de Pro encore en base : la migration n'est pas passée, rien ne doit être réécrit
-$OLD_PRO = [4999, 2999];
-$grid_is_old = in_array($price['assokit'], $OLD_PRO, true);
+// Ancien prix encore en base (Pro à 49,99 €, 29,99 € ou 20,99 € ; Essentiel à 19,99 €) : la migration de la grille
+// n'est pas passée, rien ne doit être réécrit. La grille du 04/12/2026 (1499 / 2199 / 5999) est acceptée, comme
+// toute grille réglée ensuite dans Pilotage › Plans tarifaires.
+$OLD_PRO = [4999, 2999, 2099];
+$OLD_ESS = [1999];
+$grid_is_old = in_array($price['assokit'], $OLD_PRO, true) || in_array($price['ak-essentiel'], $OLD_ESS, true);
+// Limite de membres d'Essentiel lue en base (null = sans plafond : les anciennes limites ne sont alors que signalées)
+$ess_members = $state['plans']['ak-essentiel']['adherents'] ?? null;
+$OLD_ESS_MEMBERS = array_values(array_diff([50, 100], [(int)$ess_members]));
 
 // Montants actuels (centimes) : HT, et TTC quand la TVA s'applique
 $CUR_HT = []; $CUR_TTC = [];
@@ -168,14 +191,22 @@ foreach ($price as $c) $CUR_PER_DAY[(int)round($c / 30)] = true;
 // Prix annuels justes (12 mois, au centime ou arrondis à l'euro) : jamais signalés
 $CUR_PER_YEAR = [];
 foreach ($price as $c) { $CUR_PER_YEAR[$c * 12] = true; $CUR_PER_YEAR[(int)round($c * 12 / 100) * 100] = true; }
-// Anciens prix annuels d'Assokit (12 × 49,99 € HT, 29,99 € HT, 35,99 € TTC, 59,99 € TTC) : toujours SIGNALÉS,
-// jamais corrigés (le nouveau montant dépend de la phrase : HT, TTC, remise…)
-$OLD_YEAR = [59988 => true, 35988 => true, 43188 => true, 71988 => true];
+// Anciens prix annuels d'Assokit (12 × 49,99 € HT, 29,99 € HT, 35,99 € TTC, 59,99 € TTC ; 12 × 19,99 € HT,
+// 23,99 € TTC, 20,99 € HT, 25,19 € TTC) : toujours SIGNALÉS, jamais corrigés (le nouveau montant dépend de la
+// phrase : HT, TTC, remise…). Un montant annuel juste au regard de la grille actuelle n'est pas signalé.
+$OLD_YEAR = [59988 => true, 35988 => true, 43188 => true, 71988 => true, 23988 => true, 28788 => true, 25188 => true, 30228 => true];
+foreach (array_keys($OLD_YEAR) as $c) if (isset($CUR_PER_YEAR[$c])) unset($OLD_YEAR[$c]);
 
-// Anciens prix d'Assokit : [centimes => taxe attendue ('HT' = HT ou sans mention, 'TTC' = TTC ou sans mention, 'TTC!' = TTC seulement)]
-$OLD = [4999 => 'HT', 2999 => 'HT', 3599 => 'TTC', 5999 => 'TTC!'];
+// Anciens prix d'Assokit : [centimes => [taxe attendue, formule dont c'était le prix]]
+// Taxe : 'HT' = HT ou sans mention, 'TTC' = TTC ou sans mention, 'TTC!' = TTC seulement.
+// Formule : 'assokit' (Pro, ou l'ancienne offre unique), 'ak-essentiel' (Essentiel).
+$OLD = [
+    4999 => ['HT', 'assokit'], 2999 => ['HT', 'assokit'], 2099 => ['HT', 'assokit'],
+    3599 => ['TTC', 'assokit'], 2519 => ['TTC', 'assokit'], 5999 => ['TTC!', 'assokit'],
+    1999 => ['HT', 'ak-essentiel'], 2399 => ['TTC', 'ak-essentiel'],
+];
 // Un ancien montant redevenu prix actuel (HT ou TTC) n'est plus « ancien »
-foreach ($OLD as $c => $t) {
+foreach ($OLD as $c => [$t, $own]) {
     if ($t === 'HT' && isset($CUR_HT[$c])) unset($OLD[$c]);
     if ($t === 'TTC' && isset($CUR_TTC[$c]) && !empty($split(100)['has_vat'])) unset($OLD[$c]);
 }
@@ -184,7 +215,9 @@ $fmt = function (int $cents, string $sep = ','): string {
     return intdiv($cents, 100) . $sep . str_pad((string)($cents % 100), 2, '0', STR_PAD_LEFT);
 };
 
-echo "Grille en base : Essentiel " . $split($price['ak-essentiel'])['per_month'] . ", Pro " . $split($price['assokit'])['per_month']
+echo "Grille en base : Essentiel " . $split($price['ak-essentiel'])['per_month']
+   . ($ess_members !== null ? " (" . number_format((int)$ess_members, 0, ',', ' ') . " membres)" : '')
+   . ", Pro " . $split($price['assokit'])['per_month']
    . ", Équipe " . $split($price['ak-equipe'])['per_month'] . " ; « dès » " . $split($from)['per_month']
    . " ; TVA : " . ($vat === null ? 'inconnue' : ($vat > 0 ? $split(100)['rate_label'] : 'non applicable')) . "\n";
 if (defined('AK_OFFER_CACHE_FILE') && is_file(AK_OFFER_CACHE_FILE)) {
@@ -194,7 +227,8 @@ if (defined('AK_OFFER_CACHE_FILE') && is_file(AK_OFFER_CACHE_FILE)) {
        . ($cache_pro === $price['assokit'] ? " (à jour)\n" : " — NON À JOUR : vérifiez les droits d'écriture sur uploads/\n");
 }
 if ($grid_is_old) {
-    echo "⚠ Le prix de Pro en base (" . $split($price['assokit'])['per_month'] . ") est un ANCIEN prix : lancez d'abord la migration de la grille.\n";
+    echo "⚠ La grille en base porte un ANCIEN prix (Essentiel " . $split($price['ak-essentiel'])['per_month'] . ", Pro " . $split($price['assokit'])['per_month']
+       . ") : lancez d'abord les migrations de la grille (php migrations/run.php 2026-12-04-grille-1499-2199.sql).\n";
     if ($apply && !isset($opts['force'])) { fwrite(STDERR, "--apply refusé (ajoutez --force pour passer outre).\n"); exit(1); }
 }
 echo ($apply ? "Mode : ÉCRITURE (--apply)\n" : "Mode : simulation (rien n'est écrit ; --apply pour corriger)\n") . "\n";
@@ -219,6 +253,31 @@ define('AKP_AMOUNT', '/(?<![\d.,])(?P<int>\d{1,3}(?:[\x{00A0}\x{202F} ]\d{3})+|\
     . '(?P<tax1>' . AKP_SP . '(?:HT|TTC)\b)?'
     . '(?P<per>' . AKP_SP . '(?:\/|par' . AKP_SP . ')' . AKP_SP . '(?:mois|an|jour|personne|membre|utilisateur|adhérent)\b)?'
     . '(?P<tax2>' . AKP_SP . '(?:HT|TTC)\b)?/u');
+
+/**
+ * Ancien prix qui n'est sans doute PAS un abonnement mensuel d'Assokit (montant égal par hasard) : raison, ou null.
+ * « 19,99 € par an », « 20,99 € par donateur », « une cotisation de 19,99 € », « don moyen de 20,99 € »,
+ * phrase sur un reçu fiscal ou une réduction d'impôt. Un tel montant n'est jamais réécrit (ni « HT » ajouté).
+ */
+function akp_not_subscription(string $text, int $s, int $e, int $pos, int $len, string $per, array $anchors): ?string {
+    if ($per !== '' && !preg_match('/\bmois\b/u', $per)) return 'montant « ' . trim($per) . ' » : pas un prix d\'abonnement mensuel ?';
+    // « 20,99 € par donateur », « 19,99 € / enfant » (unité que AKP_AMOUNT ne connaît pas)
+    $after = substr($text, $pos + $len, max(0, min(40, $e - $pos - $len)));
+    if (preg_match('/^' . AKP_SP . '(?:\/|par\b)' . AKP_SP . '(?!mois\b)(\p{L}+)/u', $after, $m)) return 'montant « par ' . $m[1] . ' » : pas un prix d\'abonnement mensuel ?';
+    $sentence = substr($text, $s, $e - $s);
+    if (preg_match('/r[ée]duction' . AKP_SP . 'd[\'\x{2019}]imp[ôo]ts?|re[çc]us?' . AKP_SP . 'fisca|d[ée]fiscalis|d[ée]ductibles?\b/iu', $sentence))
+        return 'phrase fiscale (reçu fiscal, réduction d\'impôt) : montant d\'un don ou d\'une cotisation ?';
+    // Mot de cotisation / don juste avant le montant, sans Assokit ni formule entre les deux
+    // (« gérez vos cotisations avec Assokit Pro à 20,99 € » reste un prix d'Assokit)
+    $w0 = max($s, $pos - 60);
+    if (preg_match_all('/\b(?:cotisations?|dons?|donateurs?|donations?|adh[ée]sions?|subventions?|amendes?|billets?|billetterie|repas|participations?)\b/iu',
+            substr($text, $w0, $pos - $w0), $mm, PREG_OFFSET_CAPTURE)) {
+        $kw = end($mm[0]); $kpos = $w0 + $kw[1];
+        foreach ($anchors as $a) if ($a[1] > $kpos && $a[1] < $pos) return null;
+        return 'montant près de « ' . $kw[0] . ' » : cotisation, don ou billet plutôt qu\'un prix d\'Assokit ?';
+    }
+    return null;
+}
 
 /** Bornes [début, fin[ (octets) de la phrase, ou de la ligne de tableau, qui contient $pos. */
 function akp_segment(string $text, int $pos, int $len): array {
@@ -268,11 +327,10 @@ function akp_clip(string $s, int $max = 240): string {
  */
 function akp_analyse(string $text, bool $add_ht): array {
     global $OLD, $OLD_YEAR, $CUR_HT, $CUR_TTC, $CUR_GAPS, $CUR_PER_DAY, $CUR_PER_YEAR, $price, $from, $vat, $split, $fmt, $NB, $FORMULAS;
-    $fixes = []; $review = []; $edits = []; $segs = [];
-    if ($text === '' || !preg_match_all(AKP_AMOUNT, $text, $mm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
-        $review = array_merge($review, akp_review_words($text));
-        return ['text' => $text, 'fixes' => [], 'review' => $review];
-    }
+    $fixes = []; $review = []; $edits = []; $segs = []; $blocked = [];
+    // Ancienne limite de membres d'Essentiel (« jusqu'à 50 membres »), avant les montants
+    akp_members($text, $edits, $segs, $review, $blocked);
+    if ($text === '' || !preg_match_all(AKP_AMOUNT, $text, $mm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) $mm = [];
     foreach ($mm as $m) {
         $pos = $m[0][1]; $len = strlen($m[0][0]);
         $int = (int)preg_replace('/\D/', '', $m['int'][0]);
@@ -303,22 +361,39 @@ function akp_analyse(string $text, bool $add_ht): array {
         $before = substr($text, max($s, $pos - 30), $pos - max($s, $pos - 30));
         $is_from = (bool)preg_match('/(?:à partir de|dès|a partir de)' . AKP_SP . '$/iu', $before);
 
-        // 1) Ancien prix d'Assokit
+        // 1) Ancien prix d'Assokit (de Pro ou d'Essentiel)
         // (« 59,99 € » n'est ancien qu'avec « TTC » : sans mention ou en HT, c'est le prix d'Équipe, vu plus bas)
-        if ($has_dec && isset($OLD[$cents]) && !($OLD[$cents] === 'TTC!' && $tax !== 'TTC')) {
-            $rule = $OLD[$cents];
+        if ($has_dec && isset($OLD[$cents]) && !($OLD[$cents][0] === 'TTC!' && $tax !== 'TTC')) {
+            [$rule, $own] = $OLD[$cents];
             $tax_ok = ($rule === 'HT' && $tax !== 'TTC') || ($rule === 'TTC' && $tax !== 'HT') || ($rule === 'TTC!' && $tax === 'TTC');
             $why = null;
             if (!$about_ak) $why = $near === null ? 'ancien prix d\'Assokit ? (aucune mention d\'Assokit dans la phrase)' : 'ancien prix, plus proche d\'un autre logiciel que d\'Assokit';
+            // Offre fondateur : 20,99 € (et 29,99 €) y étaient aussi le prix fondateur, qui n'est plus celui de Pro
+            elseif (preg_match('/\bfondat(?:eur|rice)s?\b|\bfounders?\b/iu', $sentence))
+                $why = 'ancien prix dans une phrase sur l\'offre fondateur (prix fondateur actuel : voir Pilotage › Plans tarifaires)';
+            elseif (($ns = akp_not_subscription($text, $s, $e, $pos, $len, $per, $anchors)) !== null) $why = $ns;
             elseif (!$tax_ok) $why = 'ancien montant avec une mention HT/TTC inattendue';
-            elseif ($formula === 'ak-essentiel' || $formula === 'ak-equipe') $why = 'ancien prix attribué à ' . $FORMULAS[$formula];
+            elseif ($formula !== null && $formula !== $own) $why = 'ancien prix ' . ($own === 'ak-essentiel' ? 'd\'Essentiel' : 'de Pro') . ' attribué à ' . $FORMULAS[$formula];
+            elseif ($own === 'ak-essentiel' && $formula === null && !$is_from && $from !== $price['ak-essentiel'])
+                $why = 'ancien prix d\'Essentiel sans formule citée (Essentiel, ou prix d\'entrée de la grille ?)';
             elseif ($rule !== 'HT' && $vat === null) $why = 'ancien prix TTC, taux de TVA inconnu';
+            // Sans TVA, un ancien TTC devient le prix HT : à côté d'un autre montant (« 20,99 € HT, soit 25,19 € TTC »),
+            // la phrase répéterait le même prix : elle se réécrit à la main
+            elseif ($rule !== 'HT' && empty($split(100)['has_vat']) && $tax === 'TTC' && preg_match_all(AKP_AMOUNT, $sentence) > 1)
+                $why = 'ancien prix TTC à côté d\'un autre montant (sans TVA, le TTC disparaît : phrase à réécrire)';
             elseif (akp_is_past($sentence)) $why = 'ancien prix cité au passé ou comparé (phrase historique ?)';
-            if ($why !== null) { $review[] = [$sentence, $why . ' : « ' . trim($m[0][0]) . ' »']; continue; }
-            // Nouveau montant : Pro ; « dès / à partir de » sans formule citée : le plus petit prix de la grille.
+            if ($why !== null) {
+                $review[] = [$sentence, $why . ' : « ' . trim($m[0][0]) . ' »'];
+                // Phrase avec un ancien prix à relire : aucun autre montant n'y est corrigé (jamais une
+                // phrase à moitié corrigée, ex. « 21,99 € HT, soit 25,19 € TTC »)
+                $blocked[$s] = $e;
+                continue;
+            }
+            // Nouveau montant : celui de la formule dont c'était le prix (Pro ou Essentiel) ; « dès / à partir de »
+            // sans formule citée : le plus petit prix de la grille.
             // Ancien prix TTC → prix TTC quand la TVA s'applique ; sans TVA (art. 293 B du CGI), prix HT, le prix
             // payé (comme la page Tarifs, qui n'affiche alors aucun TTC).
-            $target_ht = ($is_from && $formula === null) ? $from : $price['assokit'];
+            $target_ht = ($is_from && $formula === null) ? $from : $price[$own];
             $want_ttc = $rule !== 'HT' && !empty($split(100)['has_vat']);
             $new_cents = $want_ttc ? $split($target_ht)['ttc_cents'] : $target_ht;
             $new_tax = $want_ttc ? 'TTC' : 'HT';
@@ -333,27 +408,30 @@ function akp_analyse(string $text, bool $add_ht): array {
             } else { $t1 = $repl_tax($t1); $t2 = $repl_tax($t2); }
             $new = $num . $cur . $t1 . $per . $t2;
             $edits[] = [$pos, $len, $new];
-            $segs[$s] = $e;
+            $segs[$s] = max($segs[$s] ?? 0, $e);
             continue;
         }
         // Ancien prix annuel d'Assokit (599,88 €, 359,88 €…) : montants assez rares pour être signalés même
         // sans mention d'Assokit dans la phrase
         if ($has_dec && isset($OLD_YEAR[$cents])) {
             $review[] = [$sentence, 'ancien prix ANNUEL d\'Assokit ? (12 × un ancien prix mensuel) : « ' . trim($m[0][0]) . ' »'];
+            $blocked[$s] = $e;
             continue;
         }
         // Autres montants : seulement s'ils parlent d'Assokit
         if (!$about_ak) continue;
         $is_ttc = $tax === 'TTC';
         $cur_slug = $is_ttc ? ($CUR_TTC[$cents] ?? null) : ($CUR_HT[$cents] ?? null);
-        // 2) Prix actuel d'une formule attribué à une autre formule (« Pro : 19,99 € »)
+        // 2) Prix actuel d'une formule attribué à une autre formule (« Pro : 14,99 € »)
         if ($cur_slug !== null && isset($FORMULAS[$cur_slug]) && $formula !== null && $formula !== $cur_slug && $nf[2] <= 40) {
             $review[] = [$sentence, 'prix de ' . $FORMULAS[$cur_slug] . ' attribué à ' . $FORMULAS[$formula] . ' : « ' . trim($m[0][0]) . ' »'];
+            $blocked[$s] = $e;
             continue;
         }
         // « 59,99 € » sans HT ni TTC : prix d'Équipe s'il est près d'Équipe, sinon peut-être l'ancien prix TTC
         if ($has_dec && $cents === 5999 && $tax === '' && $formula !== 'ak-equipe') {
             $review[] = [$sentence, '« 59,99 € » sans HT ni TTC : prix d\'Équipe, ou ancien prix TTC de l\'offre Assokit ?'];
+            $blocked[$s] = $e;
             continue;
         }
         if ($cur_slug !== null) continue;
@@ -371,7 +449,13 @@ function akp_analyse(string $text, bool $add_ht): array {
         // Plafond : 500 € (montants mensuels) ; 1 000 € pour un montant annuel (« 599,88 € par an »)
         if ($pricey && $cents <= ($per_year ? 100000 : 50000)) {
             $review[] = [$sentence, 'montant qui semble parler du prix d\'Assokit : « ' . trim($m[0][0]) . ' »'];
+            $blocked[$s] = $e;   // ex. « 1 € d'écart » à côté d'anciens prix : la phrase n'est pas corrigée à moitié
         }
+    }
+    // Phrases bloquées (ancien prix à relire) : aucune correction
+    foreach ($blocked as $bs => $be) {
+        $edits = array_values(array_filter($edits, fn($x) => $x[0] < $bs || $x[0] >= $be));
+        foreach (array_keys($segs) as $ss) if ($ss >= $bs && $ss < $be) unset($segs[$ss]);
     }
     // Avant / après, une fois par phrase (toutes ses corrections ensemble)
     usort($edits, fn($a, $b) => $b[0] <=> $a[0]);
@@ -401,6 +485,41 @@ function akp_is_past(string $sentence): bool {
         foreach ($m[1] as $y) if ((int)$y < (int)date('Y')) return true;
     }
     return false;
+}
+
+/**
+ * Ancienne limite de membres d'Essentiel (« jusqu'à 50 membres », « 100 adhérents » de la première grille) :
+ * remplacée par la limite lue en base quand Essentiel est cité juste à côté (60 caractères), dans une phrase
+ * qui n'est ni au passé ni une comparaison ; SIGNALÉE quand la phrase parle d'Assokit sans qu'Essentiel soit
+ * la formule la plus proche (la phrase est alors bloquée : aucune correction). Ajoute aux tableaux
+ * d'akp_analyse ($edits, $segs, $review, $blocked).
+ */
+function akp_members(string $text, array &$edits, array &$segs, array &$review, array &$blocked): void {
+    global $ess_members, $OLD_ESS_MEMBERS;
+    if ($text === '' || !$OLD_ESS_MEMBERS) return;
+    $re = '/(?<![\d.,])(?<!\d[ \x{00A0}\x{202F}])(?P<n>' . implode('|', array_map('intval', $OLD_ESS_MEMBERS)) . ')(?![\d])'
+        . '(?P<sp>' . AKP_SP . ')(?P<w>membres|adhérents)\b/u';
+    if (!preg_match_all($re, $text, $mm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) return;
+    foreach ($mm as $m) {
+        $pos = $m[0][1]; $len = strlen($m[0][0]);
+        [$s, $e] = akp_segment($text, $pos, $len);
+        $anchors = akp_anchors($text, $s, $e);
+        if (!$anchors) continue;                          // phrase sans Assokit ni formule : pas une limite d'Assokit
+        $sentence = substr($text, $s, $e - $s);
+        $nf = akp_nearest(array_values(array_filter($anchors, fn($a) => $a[0] !== 'brand')), $pos);
+        $fdist = akp_foreign_dist($text, $s, $e, $pos);
+        // Essentiel : la formule la plus proche, à 60 caractères au plus, ou la seule formule de la phrase
+        $only_ess = !array_filter($anchors, fn($a) => $a[0] !== 'brand' && $a[0] !== 'ak-essentiel');
+        $is_ess = $nf !== null && $nf[0] === 'ak-essentiel' && ($nf[2] <= 60 || $only_ess) && ($fdist === null || $nf[2] <= $fdist);
+        if (!$is_ess || $ess_members === null || akp_is_past($sentence)) {
+            $review[] = [$sentence, ($is_ess ? ($ess_members === null ? 'ancienne limite d\'Essentiel (Essentiel est maintenant sans plafond)' : 'ancienne limite d\'Essentiel citée au passé ou comparée')
+                : 'ancienne limite de membres d\'Essentiel ? (Essentiel n\'est pas la formule citée juste à côté)') . ' : « ' . trim($m[0][0]) . ' »'];
+            $blocked[$s] = $e;   // phrase signalée : aucune correction automatique
+            continue;
+        }
+        $edits[] = [$pos, $len, number_format((int)$ess_members, 0, ',', "\u{00A0}") . $m['sp'][0] . $m['w'][0]];
+        $segs[$s] = max($segs[$s] ?? 0, $e);
+    }
 }
 
 /** Mots à relire même sans montant : formule qui n'existe plus. */

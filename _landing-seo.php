@@ -36,7 +36,7 @@ if (!function_exists('ak_landing_faq_jsonld')) {
 }
 
 if (!function_exists('ak_eur_short')) {
-    /** 6000 → « 60 € », 1999 → « 19,99 € » (espace insécable avant €) : montants des blocs d'offre. */
+    /** 6000 → « 60 € », 1499 → « 14,99 € » (espace insécable avant €) : montants des blocs d'offre. */
     function ak_eur_short(int $cents): string {
         return ($cents % 100 === 0 ? number_format(intdiv($cents, 100), 0, ',', "\u{00A0}")
                                    : number_format($cents / 100, 2, ',', "\u{00A0}")) . "\u{00A0}€";
@@ -48,7 +48,7 @@ if (!function_exists('ak_plan_cards')) {
      * Les trois formules en cartes, au ton validé par le fondateur (même texte que /tarifs) : court,
      * orienté bénéfice, sans calcul par jour, par membre ni par gestionnaire. Prix, volumes, écart
      * Pro − Essentiel, option Site internet et note de TVA lus par includes-pricing.php (base, sinon
-     * dernier relevé, sinon grille de référence : Pro à 20,99 € même si la ligne manque en base).
+     * dernier relevé, sinon grille de référence : Pro à 21,99 € même si la ligne manque en base).
      * Accueil et pages commerciales (ak_landing_pricing). Styles inclus une seule fois.
      * Mêmes règles que tarifs.php (à garder alignées) : badge de Pro « Le plus choisi » seulement si
      * ak_plan_badge() le constate en base, sinon « Recommandé » (L121-2 ; les pages vitrines n'ouvrent pas

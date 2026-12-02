@@ -4,7 +4,7 @@
  * Route : /pour-associations. SEO + FAQPage + Breadcrumb. Style glass/4D via _landing-premium.php.
  */
 require_once __DIR__ . '/includes-public.php';
-// Grille Essentiel / Pro / Équipe : bloc « Tarif » commun (ak_landing_pricing, « dès 19,99 € HT/mois »)
+// Grille Essentiel / Pro / Équipe : bloc « Tarif » commun (ak_landing_pricing, « dès 14,99 € HT/mois »)
 require_once __DIR__ . '/includes-pricing.php';
 require_once __DIR__ . '/_landing-seo.php';
 

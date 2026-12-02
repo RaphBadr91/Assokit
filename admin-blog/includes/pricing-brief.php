@@ -36,6 +36,13 @@ if (!function_exists('ak_blog_pricing_brief')) {
             $lines[] = "- Essai gratuit de {$trial} jours sur la formule Pro, sans carte bancaire et sans engagement.";
             $lines[] = '- Essentiel : ' . $p('ak-essentiel') . ' ; Pro : ' . $p('assokit') . ' ; Équipe : ' . $p('ak-equipe')
                      . ' ; Sur-mesure (grandes fédérations, ligues, collectivités) : sur devis, sans montant.';
+            // Volumes (membres, bureau compris) lus avec les prix : jamais un ancien plafond (ex. 50 pour Essentiel)
+            $vol = function (string $slug) use ($st): string {
+                $a = $st['plans'][$slug]['adherents'] ?? null;
+                return $a === null ? 'membres sans plafond' : 'jusqu’à ' . number_format((int)$a, 0, ',', ' ') . ' membres';
+            };
+            $lines[] = '- Membres (bureau compris) : Essentiel ' . $vol('ak-essentiel') . ' ; Pro ' . $vol('assokit')
+                     . ' ; Équipe ' . $vol('ak-equipe') . ' ; Sur-mesure : volumes fixés au devis.';
             $lines[] = '- Formules mensuelles, sans engagement. ' . ak_vat_note($pdo);
             $site = ak_site_option_price($pdo);
             if (!empty($site['sellable'])) {
@@ -44,7 +51,7 @@ if (!function_exists('ak_blog_pricing_brief')) {
             $lines[] = "RÈGLES SUR LES PRIX : l'article ne fait pas la promotion d'Assokit (le bloc Assokit est ajouté ensuite). "
                      . "Si un prix d'Assokit doit vraiment apparaître (comparatif d'outils, coût de création d'une association), "
                      . "reprends exactement un montant ci-dessus avec « HT/mois », sans l'arrondir, sans calculer d'écart entre formules "
-                     . "(« dès … » seulement avec le plus petit prix, celui d'Essentiel) ; sinon, renvoie vers la page Tarifs (/tarifs). N'écris jamais un autre prix pour Assokit, "
+                     . "(« dès … » seulement avec le plus petit prix, celui d'Essentiel) ; sinon, renvoie vers la page Tarifs (/tarifs). N'écris jamais un autre prix ni un autre nombre de membres pour Assokit, "
                      . "même vu dans un ancien article.";
             return str_replace($nb, ' ', implode("\n", $lines));
         } catch (Throwable $e) {

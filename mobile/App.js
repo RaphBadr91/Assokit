@@ -5132,7 +5132,7 @@ function NativeFounderOrgDetail({ data, loading, busy, onBack, onRefresh, onEdit
     { label: 'Application installée', value: (activity.apps || []).length ? activity.apps.join(' et ') : 'Non' },
     activity.unpaid_nb > 0 ? { label: 'Impayés', value: activity.unpaid_nb + ' facture' + (activity.unpaid_nb > 1 ? 's' : '') + ' · ' + fmtEuro(activity.unpaid_total) } : null,
   ] : [];
-  // Prix de la formule, espace Fondateur seulement (mêmes textes que le sélecteur : « 20,99 € HT/mois », « Gratuit », « Sur devis ») ; rien pendant un essai
+  // Prix de la formule, espace Fondateur seulement (mêmes textes que le sélecteur : « 21,99 € HT/mois », « Gratuit », « Sur devis ») ; rien pendant un essai
   const curPlan = o.plan_id ? (plans.find((p) => p.id === o.plan_id) || null) : null;
   const priceTxt = o.is_trial || o.trial_expired ? ''
     : curPlan && curPlan.price_text ? curPlan.price_text

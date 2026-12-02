@@ -11,8 +11,10 @@
  *   3. moyens de paiement disponibles (carte + Apple Pay / Google Pay, prélèvement SEPA) ;
  *   4. produit + prix mensuel HT (tax_behavior exclusive) de chaque formule vendue : Essentiel
  *      (ak-essentiel), Pro (assokit), Équipe (ak-equipe) — asso_plans.price_cents, prix gardé dans
- *      asso_plans.stripe_price_id_monthly. L'offre fondateur (masquée, même montant que Pro) est
- *      prélevée au prix Stripe de Pro : aucun produit à part, jamais vendue ; Sur-mesure : aucun prix ;
+ *      asso_plans.stripe_price_id_monthly. L'offre fondateur (masquée, jamais vendue) a son produit et
+ *      son prix à part (ak_formule_fondateur, lookup_key ak_formule_fondateur_mensuel) au prix lu en base
+ *      (14,99 € HT depuis la grille du 04/12/2026 : ce n'est plus le prix de Pro), qui ne sert qu'à un
+ *      abonnement par carte rattaché à l'offre ; Sur-mesure : aucun prix ;
  *   5. option « Domaine personnel » : produit et prix créés seulement une fois la fonction livrée
  *      (AK_CUSTOM_DOMAIN_LIVE) ; retirée de la vente d'ici là ;
  *   5 bis. option « Site internet » : produit ak_option_site_internet, prix mensuel HT et prix unique HT de
@@ -415,30 +417,34 @@ if (!function_exists('ak_stripe_auto_setup')) {
                 $add('Formule ' . $label, 'ok', ak_format_price_cents($amount) . ' HT par mois, en euros (prix ' . $price['id'] . ($price['created'] ? ', créé' : ', déjà en place') . ').'
                     . ($price['archived'] ? ' Ancien prix ' . implode(', ', $price['archived']) . ' archivé : les associations déjà abonnées gardent leur montant, les nouvelles paient le nouveau.' : ''));
             }
-            // Offre fondateur (masquée, clients de la première heure) : prélevée au prix Stripe de la formule vendue
-            // de MÊME montant (Pro, 20,99 € HT). Elle n'est jamais vendue (is_visible = 0 : refusée par
-            // stripe-create-payment-intent.php) ; le prix ne sert qu'aux abonnements par carte rattachés à cette
-            // offre, et la synchronisation garde « fondateur » à prix égal (ak_stripe_sub_items).
+            // Offre fondateur (masquée, clients de la première heure) : produit et prix Stripe À PART (ak_formule_fondateur,
+            // lookup_key ak_formule_fondateur_mensuel), au prix lu en base. Depuis la grille du 04/12/2026, son prix
+            // (14,99 € HT) n'est plus celui de Pro (21,99 € HT) : l'ancien partage du prix de Pro « à montant égal »
+            // l'aurait rattachée au prix d'Essentiel (même montant), et un abonnement fondateur par carte aurait été lu
+            // comme Essentiel, facture Stripe comprise. Elle n'est jamais vendue (is_visible = 0 : refusée par
+            // stripe-create-payment-intent.php et ak_pc_plan_is_sellable) ; ce prix ne sert qu'à un abonnement par carte
+            // rattaché à l'offre (cli-rattacher-fondateur.php --stripe-prix). Aujourd'hui toutes les associations
+            // fondatrices paient sur facture (cron-job-renouvellements.php) : jamais bloquant.
             $linked = [];
             try {
                 $fq = $pdo->query("SELECT * FROM asso_plans WHERE slug = 'fondateur' LIMIT 1");
                 $fond = $fq ? $fq->fetch(PDO::FETCH_ASSOC) : null;
                 if ($fond && (int)$fond['price_cents'] > 0) {
-                    $twin = null;
-                    $refreshed = $pdo->query("SELECT id, slug, name, price_cents, stripe_price_id_monthly FROM asso_plans WHERE COALESCE(stripe_price_id_monthly, '') <> ''")->fetchAll(PDO::FETCH_ASSOC);
-                    foreach ($refreshed as $r) {
-                        if (in_array((int)$r['id'], array_map(fn($p) => (int)$p['id'], $plans), true) && (int)$r['price_cents'] === (int)$fond['price_cents']) {
-                            if (!$twin || $r['slug'] === 'assokit') $twin = $r;
-                        }
-                    }
-                    if ($twin) {
-                        $pdo->prepare("UPDATE asso_plans SET stripe_price_id_monthly = ? WHERE id = ?")->execute([$twin['stripe_price_id_monthly'], (int)$fond['id']]);
+                    $f_label = ak_plan_label('fondateur', $fond['name'] ?? null);
+                    $f_prod = ak_stripe_plan_product_id('fondateur');
+                    $f_amount = (int)$fond['price_cents'];
+                    $fpr = ak_stripe_setup_product($pdo, $f_prod, 'Assokit ' . $f_label, 'Abonnement mensuel Assokit — ' . $f_label . ' (clients de la première heure)');
+                    $fprice = $fpr['ok'] ? ak_stripe_setup_price($pdo, $f_prod, $f_prod . '_mensuel', $f_amount,
+                        $f_label . ' — ' . ak_format_price_cents($f_amount) . ' HT / mois', $fond['stripe_price_id_monthly'] ?? null) : null;
+                    if ($fprice && $fprice['ok']) {
+                        $pdo->prepare("UPDATE asso_plans SET stripe_price_id_monthly = ? WHERE id = ?")->execute([$fprice['id'], (int)$fond['id']]);
                         $linked[] = (int)$fond['id'];
-                        $add('Offre fondateur', 'info', 'Formule masquée, jamais vendue : les abonnements par carte rattachés à l’offre fondateur sont prélevés au prix de '
-                            . ak_plan_label($twin['slug'], $twin['name'] ?? null) . ' (' . ak_format_price_cents((int)$fond['price_cents']) . ' HT par mois, prix ' . $twin['stripe_price_id_monthly'] . ').');
+                        $add('Offre fondateur', 'info', 'Formule masquée, jamais vendue : prix Stripe à part, ' . ak_format_price_cents($f_amount)
+                            . ' HT par mois (prix ' . $fprice['id'] . ($fprice['created'] ? ', créé' : ', déjà en place') . '), utilisé seulement pour un abonnement par carte rattaché à l’offre.'
+                            . ($fprice['archived'] ? ' Ancien prix ' . implode(', ', $fprice['archived']) . ' archivé.' : ''));
                     } else {
-                        $add('Offre fondateur', 'warn', 'Aucune formule vendue au même montant (' . ak_format_price_cents((int)$fond['price_cents']) . ' HT) : un abonnement par carte rattaché à l’offre fondateur ne serait plus suivi par Stripe.',
-                             'Aucune association ne paie l’offre fondateur par carte aujourd’hui (paiement sur facture). Si cela change, alignez le prix de l’offre fondateur sur celui de Pro dans Pilotage › Plans tarifaires, puis relancez.');
+                        $add('Offre fondateur', 'warn', 'Prix Stripe de l’offre fondateur non créé : ' . ($fpr['ok'] ? ($fprice['error'] ?? '?') : $fpr['error']) . '.',
+                             'Sans gravité : les associations fondatrices paient sur facture. Relancez la configuration plus tard.');
                     }
                 }
             } catch (Throwable $e) {

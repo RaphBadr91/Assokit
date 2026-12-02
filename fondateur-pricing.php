@@ -267,7 +267,7 @@ sa_render_sidebar('fondateur-pricing');
         <thead><tr><th>Formule</th><th>Rôle</th><th>Prix</th><th>Volumes</th><th>Associations</th></tr></thead>
         <tbody>
         <?php foreach ($hidden_plans as $hp):
-            $role = $hp['slug'] === 'fondateur' ? 'Clients de la première heure : fonctions actuelles, prix garanti 12 mois (cli-rattacher-fondateur.php). Prélevée au prix Stripe de Pro.'
+            $role = $hp['slug'] === 'fondateur' ? 'Clients de la première heure : fonctions actuelles, prix garanti 12 mois (cli-rattacher-fondateur.php). Payée sur facture ; prix Stripe à part (jamais vendue en ligne).'
                 : ($hp['slug'] === 'pro-essai' || !empty($hp['is_trial']) ? 'Essai gratuit de 14 jours (fonctions Pro)'
                 : ($hp['slug'] === 'demarrage' ? 'Accès limité : fin d’essai non convertie, résiliation, impayé'
                 : (!empty($hp['is_custom_quote']) ? 'Sur-mesure propre à un client' : 'Ancienne formule, masquée'))); ?>

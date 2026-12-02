@@ -7,7 +7,7 @@
  * Permet de :
  *   - Saisir les clés API Stripe (publique + secrète), en mode test puis en mode réel
  *   - « Configurer Stripe automatiquement » (stripe-setup-helpers.php) : un produit et un prix mensuel HT
- *     par formule vendue (Essentiel, Pro, Équipe ; offre fondateur prélevée au prix de Pro), TVA, webhook (et son secret), portail client, domaine Apple Pay / Google Pay,
+ *     par formule vendue (Essentiel, Pro, Équipe ; offre fondateur : produit et prix à part, jamais vendue), TVA, webhook (et son secret), portail client, domaine Apple Pay / Google Pay,
  *     avec une liste de contrôle ✓ / ✕ et ce qu'il faut faire quand une étape échoue
  *   - Activer / mettre en pause les paiements des associations
  *   - Activer/Désactiver la TVA (pour quand RBPS sera assujettie) ; le pied de facture de chaque client
@@ -449,7 +449,7 @@ render_sidebar('fondateur-stripe-config');
   <div style="<?= $card ?>border:2px solid #A7F3D0;">
     <h2 style="margin:0 0 6px;font-size:18px;">2. ⚙️ Configurer Stripe automatiquement</h2>
     <p style="color:#475569;font-size:13.5px;margin:0 0 14px;line-height:1.6;">
-      Crée ou retrouve chez Stripe, en mode <strong><?= $mode_fr ?></strong> : le produit et le prix mensuel HT de chaque formule vendue (<?= h(implode(', ', array_map(fn($p) => ak_plan_label($p['slug'], $p['name'] ?? null), $plans)) ?: 'Essentiel, Pro, Équipe') ?> ; l’offre fondateur est prélevée au prix de Pro, le Sur-mesure n’a pas de prix),
+      Crée ou retrouve chez Stripe, en mode <strong><?= $mode_fr ?></strong> : le produit et le prix mensuel HT de chaque formule vendue (<?= h(implode(', ', array_map(fn($p) => ak_plan_label($p['slug'], $p['name'] ?? null), $plans)) ?: 'Essentiel, Pro, Équipe') ?> ; l’offre fondateur, jamais vendue en ligne, a son propre prix pour un éventuel abonnement par carte, le Sur-mesure n’a pas de prix),
       la TVA si elle est activée, le webhook <code style="background:#F1F5F9;padding:2px 6px;border-radius:4px;"><?= h($webhook_url) ?></code> et son secret,
       <?php if ($site_opt_ready): ?>le produit de l’option Site internet avec son prix mensuel (<?= h($site_opt['monthly_label']) ?>) et son prix unique de création (<?= h($site_opt['setup_label']) ?>), montants de Pilotage › Tarifs &amp; TVA<?= $site_monthly_price_id !== '' && $site_setup_price_id !== '' ? ' (prix en place)' : ' (pas encore créés : relancez la configuration)' ?>,
       <?php endif; ?>le portail client (changer de carte, voir ses factures, résilier en fin de période<?= $site_opt_ready ? ', plus une 2e configuration sans résiliation pour un site sous engagement' : '' ?>), le domaine pour Apple Pay / Google Pay

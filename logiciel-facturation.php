@@ -6,7 +6,7 @@
  * sur la facture, l'avoir, Chorus Pro ou la facture électronique pointent ici (blog-article.php).
  */
 require_once __DIR__ . '/includes-public.php';
-// Grille Essentiel / Pro / Équipe (includes-pricing.php) : « dès 19,99 € HT/mois », lu comme sur /tarifs
+// Grille Essentiel / Pro / Équipe (includes-pricing.php) : « dès 14,99 € HT/mois », lu comme sur /tarifs
 require_once __DIR__ . '/includes-pricing.php';
 require_once __DIR__ . '/_landing-seo.php';
 $offer = ak_offer_price();

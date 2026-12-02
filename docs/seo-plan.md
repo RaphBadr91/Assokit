@@ -52,7 +52,7 @@ Fichiers : `includes-public.php`, `blog-article.php`, `admin-blog/includes/artic
 Sur chacune de ces pages :
 
 - titre, H1 et description propres à la page, sans doublon avec les autres pages ;
-- un bloc **« Tarif »** avec le vrai prix : essai gratuit de 14 jours sans carte bancaire, puis la grille Essentiel / Pro / Équipe « dès … € HT/mois » (en décembre 2026 : Essentiel 19,99 €, Pro 20,99 €, Équipe 59,99 € HT/mois ; Sur-mesure sur devis), prix lus en base comme sur /tarifs (`ak_landing_pricing`, jamais écrits en dur) ;
+- un bloc **« Tarif »** avec le vrai prix : essai gratuit de 14 jours sans carte bancaire, puis la grille Essentiel / Pro / Équipe « dès … € HT/mois » (en décembre 2026 : Essentiel 14,99 € HT/mois jusqu’à 20 membres, Pro 21,99 € HT/mois jusqu’à 500 membres, Équipe 59,99 € HT/mois ; Sur-mesure sur devis), prix lus en base comme sur /tarifs (`ak_landing_pricing`, jamais écrits en dur) ;
 - un bloc **« Les autres outils Assokit »** qui relie les pages entre elles ;
 - quelques questions ajoutées à la FAQ, tirées des recherches réelles (par exemple « Existe-t-il un logiciel de gestion d'association en ligne ? » ou « Comment corriger une facture déjà émise ? »). Les réponses ne décrivent que ce qu'Assokit fait aujourd'hui. Par exemple, la page cotisations dit toujours que le paiement en ligne n'est pas encore proposé.
 

@@ -31,9 +31,11 @@ SET NAMES utf8mb4;
 --      Pilotage › Plans tarifaires n'est donc jamais écrasée).
 --
 -- Suite de la procédure (docs/stripe-mise-en-service.md, « Formule historique enregistrée
--- sous le slug pro ») : cli-rattacher-fondateur.php (liste, puis --apply --email), relance de
--- 2026-11-09-grille-tarifaire.sql (la ligne assokit devient Pro à 20,99 € HT, visible), puis
--- 2026-11-11 et 2026-12-02.
+-- sous le slug pro ») : 2026-12-04-grille-1499-2199.sql (offre fondateur à 14,99 € HT, Essentiel à
+-- 14,99 € HT et 20 membres), cli-rattacher-fondateur.php (liste, puis --apply --email), relance de
+-- 2026-11-09-grille-tarifaire.sql (la ligne assokit devient Pro à 21,99 € HT, visible), puis
+-- 2026-11-11, 2026-12-02 (sans effet) et 2026-12-04 (relance nécessaire : essais de l'ancienne table
+-- subscriptions au prix de Pro, 21,99).
 --
 -- L'étape 1 est sans effet sur une base où une ligne « assokit » existe (installation normale, ou
 -- cette migration déjà passée) ou sans ligne « pro » payante. L'étape 2 ne joue que tant que la
@@ -53,7 +55,7 @@ SET @ak_grille = (SELECT COUNT(*) FROM information_schema.COLUMNS
 
 -- ---------- 1) « pro » (formule historique payante) → « assokit », marque de la grille effacée ----------
 -- Seulement si AUCUNE ligne « assokit » n'existe. Prix entre 39,99 € et 59,99 € HT : jamais une
--- ligne Pro de la grille (20,99 € ou 29,99 €). La plus ancienne si plusieurs.
+-- ligne Pro de la grille (21,99 €, 20,99 € ou 29,99 €). La plus ancienne si plusieurs.
 SET @ak_sql = IF(@ak_grille = 6,
   'UPDATE asso_plans SET slug = ''assokit'', grille_version = NULL, updated_at = NOW()
    WHERE slug = ''pro'' AND price_cents BETWEEN 3999 AND 5999

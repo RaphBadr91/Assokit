@@ -1,8 +1,9 @@
 <?php
 /**
  * cli-rattacher-fondateur.php — rattache les clients actuels (formule Assokit à 49,99 € HT) à l'offre
- * fondateur : prix de l'offre lu en base (asso_plans, ligne « fondateur » : 20,99 € HT/mois, le prix de
- * Pro, depuis le 02/12/2026), fonctions actuelles gardées, prix et fonctions garantis 12 mois.
+ * fondateur : prix de l'offre lu en base (asso_plans, ligne « fondateur » : 14,99 € HT/mois depuis la
+ * grille du 04/12/2026, le prix d'Essentiel ; ce n'est plus le prix de Pro, 21,99 € HT), fonctions
+ * actuelles gardées, prix et fonctions garantis 12 mois.
  * Ligne de commande uniquement.
  *
  *   /usr/local/bin/php cli-rattacher-fondateur.php                 liste les associations concernées (rien n'est écrit)
@@ -15,14 +16,16 @@
  *                            que les abonnements commencés avant cette date (les clients de la première heure,
  *                            jamais un nouvel abonné Pro).
  *
- * Mise en service (migrations/2026-11-09-grille-tarifaire.sql puis 2026-12-02-pro-20-99.sql) :
+ * Mise en service (migrations/2026-11-09-grille-tarifaire.sql, 2026-12-04-grille-1499-2199.sql) :
  *   1) lancer la migration 2026-11-09 : la ligne fondateur est créée ; assokit n'est pas transformée tant qu'un client réel y est rattaché ;
  *   2) lancer ce script sans option (vérifier la liste), puis avec --apply --email ;
- *   3) relancer la migration 2026-11-09 : assokit devient Pro (20,99 € HT) ; puis lancer 2026-12-02-pro-20-99.sql.
- * Le script refuse de rattacher tant que l'offre fondateur est encore à 29,99 € HT en base (première
- * version de la migration 2026-11-09) : lancez d'abord 2026-12-02-pro-20-99.sql.
+ *   3) relancer la migration 2026-11-09 : assokit devient Pro (21,99 € HT) ; puis 2026-11-11, 2026-12-02
+ *      (sans effet) et 2026-12-04 (nécessaire : prix annoncé des essais de l'ancienne table subscriptions à 21,99).
+ * Le script refuse de rattacher tant que l'offre fondateur est encore à un ancien prix en base (29,99 € HT :
+ * première version de la migration 2026-11-09 ; 20,99 € HT : grille du 02/12/2026) : lancez d'abord
+ * migrations/2026-12-04-grille-1499-2199.sql (elle la passe à 14,99 € HT).
  * Base où la formule historique s'appelle « pro » (et pas « assokit ») : lancez d'abord
- * migrations/2026-12-03-formule-historique-pro.sql (le script le signale), puis les étapes 2) et 3).
+ * migrations/2026-12-03-formule-historique-pro.sql (le script le signale), puis 2026-12-04, puis les étapes 2) et 3).
  *
  * 1. Rattachement (liste d'ak_fondateur_candidates, plan-helpers.php : formule courante assokit
  *    en cours, ou ancien libellé rattaché à assokit ; hors démos, hors essais, hors anciens clients résiliés) :
@@ -42,23 +45,27 @@
  *   La liste (sans --apply) dit pour chacune : « payante … e-mail » ou « OFFERTE ».
  *   Relancé, il ne refait rien : les associations rattachées ne sont plus dans la liste.
  *
- * 2. Associations DÉJÀ rattachées à 29,99 € HT (première version de l'offre fondateur : ancien montant
- *    2999, note « (29,99 € HT) », ou annonce « 49,99 € HT → 29,99 € HT » déjà reçue) : leur montant
- *    passe au prix actuel de l'offre (organizations.monthly_price_cents et subscriptions.price_ht, comme
- *    la migration 2026-12-02), une note datée est ajoutée, et avec --email elles reçoivent UNE fois
- *    l'annonce « votre abonnement baisse à 20,99 € HT » (carnet cron_envois, clé fondateur-prix-<centimes>).
+ * 2. Associations DÉJÀ rattachées à un ancien prix de l'offre (AKF_OLD_FOND_CENTS : 29,99 € HT, première
+ *    version ; 20,99 € HT, grille du 02/12/2026 — ancien montant 2999 ou 2099, note « (29,99 € HT) » ou
+ *    « (20,99 € HT) », ou annonce déjà reçue) : leur montant passe au prix actuel de l'offre
+ *    (organizations.monthly_price_cents et subscriptions.price_ht, comme les migrations 2026-12-02 et
+ *    2026-12-04), une note datée est ajoutée, et avec --email elles reçoivent UNE fois l'annonce « votre
+ *    abonnement passe de 20,99 € HT à 14,99 € HT » (carnet cron_envois, clé fondateur-prix-<centimes>).
  *    La garantie (price_locked_until) ne change pas. Relancé, il ne refait rien.
  *
  * 3. Autres associations sur Pro ou l'offre fondateur dont la DERNIÈRE facture (table invoices, hors option
- *    Site internet) est à 29,99 € HT, sans annonce déjà reçue (passées à 29,99 € depuis le cockpit ou l'appli
- *    du Fondateur, sans ce script) : la migration 2026-12-02 a déjà baissé leur montant ; elles sont LISTÉES,
- *    et avec --apply --email reçoivent UNE fois l'e-mail « votre abonnement passe de 29,99 € HT à 20,99 € HT »
- *    (carnet cron_envois, clé fondateur-prix-<centimes> ou pro-prix-<centimes>). Rien n'est modifié en base.
+ *    Site internet) est à un ancien prix plus élevé que le prix actuel, sans annonce déjà reçue (passées à ce
+ *    prix depuis le cockpit ou l'appli du Fondateur, sans ce script) : les migrations ont déjà baissé leur
+ *    montant ; elles sont LISTÉES, et avec --apply --email reçoivent UNE fois l'e-mail « votre abonnement
+ *    passe de 20,99 € HT à 14,99 € HT » (carnet cron_envois, clé fondateur-prix-<centimes> ou
+ *    pro-prix-<centimes>). Rien n'est modifié en base. Une association Pro dont la dernière facture est
+ *    MOINS chère que Pro aujourd'hui (20,99 € HT → 21,99 € HT : une hausse) est seulement signalée, sans
+ *    e-mail automatique : toute hausse s'annonce 30 jours avant (CGU, article 4).
  *
  * 4. Associations sur une ancienne formule PAYANTE masquée hors grille (ex. « essentiel » à 29,99 € HT) :
  *    LISTÉES seulement (paiement, échéance, dernière facture), jamais modifiées : décision du Fondateur.
  *
- * Lancez-le toujours avec --email : l'e-mail d'annonce (« 49,99 € HT → 20,99 € HT, prix et
+ * Lancez-le toujours avec --email : l'e-mail d'annonce (« 49,99 € HT → 14,99 € HT, prix et
  * fonctions garantis jusqu'au … ») est la seule information écrite de l'offre fondateur
  * (cgu.php renvoie aux « conditions communiquées par e-mail »). Il n'est envoyé qu'aux
  * associations qui payaient bien 49,99 € HT, abonnement en cours, hors « Offert » ; les
@@ -73,8 +80,12 @@ require_once __DIR__ . '/trial-helpers.php';
 require_once __DIR__ . '/stripe-plan-change-helpers.php';
 if (is_file(__DIR__ . '/includes-pricing.php')) require_once __DIR__ . '/includes-pricing.php';
 
-/** Prix de la première version de l'offre fondateur (novembre 2026), remplacé le 02/12/2026. */
-const AKF_OLD_FOND_CENTS = 2999;
+/**
+ * Anciens prix de l'offre fondateur, du plus ancien au plus récent : 29,99 € HT (première version, novembre
+ * 2026), puis 20,99 € HT (grille du 02/12/2026, alors le prix de Pro). Remplacés par 14,99 € HT (grille du
+ * 04/12/2026, migrations/2026-12-04-grille-1499-2199.sql). Le prix actuel est toujours LU EN BASE.
+ */
+const AKF_OLD_FOND_CENTS = [2999, 2099];
 
 $opts = getopt('', ['apply', 'email', 'stripe-prix', 'avant:', 'help']);
 if (isset($opts['help'])) { echo "Usage : php cli-rattacher-fondateur.php [--apply] [--email] [--stripe-prix] [--avant=AAAA-MM-JJ]\n"; exit(0); }
@@ -101,16 +112,20 @@ if (!isset($scols['price_locked_until'])) { fwrite(STDERR, "Colonne asso_subscri
 // Montant cible : prix de l'offre fondateur LU EN BASE (jamais codé ici)
 $fond_cents = (int)$fond['price_cents'];
 if ($fond_cents <= 0) { fwrite(STDERR, "L’offre fondateur n’a pas de prix en base (asso_plans.price_cents) : rien n’est fait.\n"); exit(1); }
-if ($fond_cents === AKF_OLD_FOND_CENTS) {
-    fwrite(STDERR, "L’offre fondateur est encore à 29,99 € HT en base (première version de la grille) : le prix décidé est 20,99 € HT.\n"
-        . "Lancez d'abord : php migrations/run.php 2026-12-02-pro-20-99.sql, puis relancez ce script.\n");
+$akf_eur = fn(int $c): string => number_format($c / 100, 2, ',', ' ') . ' €';   // 1499 → « 14,99 € » (texte des e-mails et des notes)
+if (in_array($fond_cents, AKF_OLD_FOND_CENTS, true)) {
+    fwrite(STDERR, "L’offre fondateur est encore à " . $akf_eur($fond_cents) . " HT en base (ancienne grille) : le prix décidé est 14,99 € HT (grille du 04/12/2026).\n"
+        . "Lancez d'abord : php migrations/run.php 2026-12-04-grille-1499-2199.sql, puis relancez ce script.\n");
     exit(1);
 }
-$fond_eur = number_format($fond_cents / 100, 2, ',', ' ') . ' €';          // « 20,99 € » (texte des e-mails et des notes)
-$old_eur  = number_format(AKF_OLD_FOND_CENTS / 100, 2, ',', ' ') . ' €';   // « 29,99 € »
+$fond_eur = $akf_eur($fond_cents);
+// Anciens prix de l'offre plus élevés que le prix actuel : ceux dont la baisse s'annonce (parties 2 et 3)
+$old_fond = array_values(array_filter(AKF_OLD_FOND_CENTS, fn($c) => $c > $fond_cents));
+$old_eur  = $old_fond ? implode(' ou ', array_map($akf_eur, $old_fond)) : '';   // « 29,99 € ou 20,99 € »
 $transformed = !empty($assokit['grille_version']);
-if ((int)$assokit['price_cents'] !== $fond_cents && $transformed) {
-    echo "⚠ L’offre fondateur (" . $fond_eur . " HT) n’est pas au prix de Pro (" . html_entity_decode(ak_format_price_cents((int)$assokit['price_cents'])) . " HT) : vérifiez Pilotage › Plans tarifaires.\n";
+// L'offre fondateur n'est plus au prix de Pro (grille du 04/12/2026) : seul un prix PLUS ÉLEVÉ que Pro est incohérent
+if ($transformed && (int)$assokit['price_cents'] > 0 && $fond_cents > (int)$assokit['price_cents']) {
+    echo "⚠ L’offre fondateur (" . $fond_eur . " HT) coûte plus que Pro (" . html_entity_decode(ak_format_price_cents((int)$assokit['price_cents'])) . " HT) : vérifiez Pilotage › Plans tarifaires.\n";
 }
 
 // Carnet des envois (cron_envois) : garantit un seul e-mail par association et par annonce. Sans lui, aucun e-mail.
@@ -318,17 +333,17 @@ foreach ($cands as $c) {
 }
 
 // ============================================================
-// 2. Associations déjà rattachées à 29,99 € HT : passage au prix actuel de l'offre
+// 2. Associations déjà rattachées à un ancien prix (29,99 € ou 20,99 € HT) : passage au prix actuel de l'offre
 // ============================================================
-echo "\n2. Associations déjà rattachées à l’offre fondateur à " . $old_eur . " HT (prix actuel : " . $fond_eur . " HT)\n";
+echo "\n2. Associations déjà rattachées à l’offre fondateur à un ancien prix (" . ($old_eur !== '' ? $old_eur . ' HT ; ' : '') . "prix actuel : " . $fond_eur . " HT)\n";
 $ocols = ak_db_columns($pdo, 'organizations');
 $has_monthly = isset($ocols['monthly_price_cents']);
 $legacy_cols = ak_db_columns($pdo, 'subscriptions');
 $has_price_ht = isset($legacy_cols['price_ht'], $legacy_cols['org_id']);
 $already = [];
 $p2_orgs = [];
-if ($fond_cents >= AKF_OLD_FOND_CENTS) {
-    echo "Le prix actuel n’est pas inférieur à " . $old_eur . " HT : aucune baisse à annoncer.\n";
+if (!$old_fond) {
+    echo "Le prix actuel n’est inférieur à aucun ancien prix de l’offre : aucune baisse à annoncer.\n";
 } else {
     $order = ak_sub_order('s2');
     $fq = $pdo->query("
@@ -342,23 +357,45 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
         WHERE s.plan_id = " . (int)$fond['id'] . " AND o.deleted_at IS NULL AND COALESCE(o.slug, '') NOT LIKE 'demo%'
         ORDER BY o.id");
     $rows = $fq ? $fq->fetchAll(PDO::FETCH_ASSOC) : [];
-    $legacy_2999 = $has_price_ht ? $pdo->prepare("SELECT COUNT(*) FROM subscriptions WHERE org_id = ? AND price_ht = 29.99") : null;
+    // Anciens montants de l'ancienne table subscriptions (euros, comparés en centimes : 29,99 et 20,99)
+    $old_ht_in = implode(',', array_map(fn($c) => number_format($c / 100, 2, '.', ''), $old_fond));
+    $legacy_q = $has_price_ht ? $pdo->prepare("SELECT ROUND(price_ht * 100) FROM subscriptions WHERE org_id = ? AND price_ht IN ($old_ht_in)") : null;
     $todo = [];
     foreach ($rows as $r) {
         $oid = (int)$r['org_id'];
         if (isset($done_orgs[$oid])) continue;   // rattachée à l'instant, au prix actuel
         $notes = (string)($r['notes'] ?? '');
-        $told_old = $once_done($oid, 'fondateur-annonce') && !$once_done($oid, $key_prix);   // annonce « … → 29,99 € HT » reçue
-        $monthly_old = $r['monthly_price_cents'] !== null && (int)$r['monthly_price_cents'] === AKF_OLD_FOND_CENTS;
-        $note_old = strpos($notes, '(' . $old_eur . ' HT)') !== false;
+        // Ancien prix payé, reconnu par l'un de ces indices (le plus récent, donc le plus bas, l'emporte) :
+        //   - annonce d'un ancien prix reçue (clé fondateur-prix-<ancien prix>), ou première annonce
+        //     (« 49,99 € HT → 29,99 € HT », clé fondateur-annonce) sans annonce plus récente ;
+        //   - ancien montant mensuel, note « (20,99 € HT) », ancienne table subscriptions.
+        $seen = [];
+        $told_old = false;
+        foreach ($old_fond as $c) {
+            if ($once_done($oid, 'fondateur-prix-' . $c)) { $seen[] = $c; $told_old = true; }
+        }
+        if (!$told_old && $once_done($oid, 'fondateur-annonce') && !$once_done($oid, $key_prix)) {
+            $seen[] = AKF_OLD_FOND_CENTS[0];   // annonce de la première version (29,99 € HT)
+            $told_old = true;
+        }
+        $monthly_old = $r['monthly_price_cents'] !== null && in_array((int)$r['monthly_price_cents'], $old_fond, true);
+        if ($monthly_old) $seen[] = (int)$r['monthly_price_cents'];
+        $note_old = false;
+        foreach ($old_fond as $c) {
+            if (strpos($notes, '(' . $akf_eur($c) . ' HT)') !== false) { $seen[] = $c; $note_old = true; }
+        }
         $legacy_old = false;
-        if ($legacy_2999) { $legacy_2999->execute([$oid]); $legacy_old = (int)$legacy_2999->fetchColumn() > 0; }
-        if (!$told_old && !$monthly_old && !$note_old && !$legacy_old) continue;   // jamais rattachée à 29,99 €
+        if ($legacy_q) {
+            $legacy_q->execute([$oid]);
+            foreach ($legacy_q->fetchAll(PDO::FETCH_COLUMN) as $c) { $seen[] = (int)$c; $legacy_old = true; }
+        }
+        if (!$told_old && !$monthly_old && !$note_old && !$legacy_old) continue;   // jamais rattachée à un ancien prix
         $p2_orgs[$oid] = true;
         $noted = strpos($notes, '|' . $key_prix . ':') !== false;
         $mailed = $once_done($oid, $key_prix);
         if (!$monthly_old && !$legacy_old && $noted && ($mailed || !$send_email)) { $already[] = $oid; continue; }
-        $todo[] = $r + ['told_old' => $told_old, 'monthly_old' => $monthly_old, 'legacy_old' => $legacy_old, 'noted' => $noted];
+        $todo[] = $r + ['told_old' => $told_old, 'monthly_old' => $monthly_old, 'legacy_old' => $legacy_old, 'noted' => $noted,
+                        'old_cents' => min($seen)];
     }
     if (!$todo) {
         echo "Aucune association à passer à " . $fond_eur . " HT" . ($already ? ' (' . count($already) . ' déjà à jour)' : '') . ".\n";
@@ -370,22 +407,23 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
         $stripe_q->execute([$oid]);
         $live = $stripe_q->fetch(PDO::FETCH_ASSOC) ?: null;
         if ($live) $stripe_seen++;
-        echo html_entity_decode(sprintf("  - n° %d « %s »%s%s%s", $oid, $r['name'],
-            $r['monthly_old'] ? ', montant ' . ak_format_price_cents(AKF_OLD_FOND_CENTS) . ' → ' . ak_format_price_cents($fond_cents) : '',
-            $r['told_old'] ? ', annonce à ' . $old_eur . ' HT reçue' : '',
+        $r_old_eur = $akf_eur((int)$r['old_cents']);   // ancien prix de CETTE association
+        echo html_entity_decode(sprintf("  - n° %d « %s », ancien prix %s HT%s%s%s", $oid, $r['name'], $r_old_eur,
+            $r['monthly_old'] ? ', montant ' . ak_format_price_cents((int)$r['monthly_price_cents']) . ' → ' . ak_format_price_cents($fond_cents) : '',
+            $r['told_old'] ? ', annonce à ' . $r_old_eur . ' HT reçue' : '',
             $live ? ', abonnement par carte ' . $live['stripe_subscription_id'] : '')) . "\n";
         if (!$apply) continue;
         try {
             if ($r['monthly_old']) {
-                $pdo->prepare("UPDATE organizations SET monthly_price_cents = ? WHERE id = ? AND monthly_price_cents = ?")
-                    ->execute([$fond_cents, $oid, AKF_OLD_FOND_CENTS]);
+                $pdo->prepare("UPDATE organizations SET monthly_price_cents = ? WHERE id = ? AND monthly_price_cents IN (" . implode(',', $old_fond) . ")")
+                    ->execute([$fond_cents, $oid]);
             }
             if ($r['legacy_old']) {
-                $pdo->prepare("UPDATE subscriptions SET price_ht = ? WHERE org_id = ? AND price_ht = 29.99")
+                $pdo->prepare("UPDATE subscriptions SET price_ht = ? WHERE org_id = ? AND price_ht IN ($old_ht_in)")
                     ->execute([round($fond_cents / 100, 2), $oid]);
             }
             if (isset($scols['notes']) && !$r['noted']) {
-                $note = '|' . $key_prix . ':' . date('Y-m-d') . ' offre fondateur ' . $old_eur . ' HT → ' . $fond_eur . ' HT|';
+                $note = '|' . $key_prix . ':' . date('Y-m-d') . ' offre fondateur ' . $r_old_eur . ' HT → ' . $fond_eur . ' HT|';
                 $pdo->prepare("UPDATE asso_subscriptions SET notes = CONCAT(COALESCE(notes, ''), ?) WHERE id = ?")->execute([$note, (int)$r['sub_id']]);
             }
             echo "      ✓ " . $fond_eur . " HT par mois à partir de la prochaine échéance (garantie inchangée)\n";
@@ -399,9 +437,9 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
                 $until_fr = $until_t ? date('d/m/Y', $until_t) : '';
                 $told_old = (bool)$r['told_old'];
                 $sent = null;
-                ak_stripe_once($pdo, $oid, $key_prix, function () use ($pdo, $oid, $until_fr, $vat, $fond_eur, $old_eur, $told_old, &$sent) {
+                ak_stripe_once($pdo, $oid, $key_prix, function () use ($pdo, $oid, $until_fr, $vat, $fond_eur, $r_old_eur, $told_old, &$sent) {
                     $first = $told_old
-                        ? 'Bonne nouvelle : le prix de votre offre fondateur baisse encore. Votre abonnement passe de ' . ak_stripe_h($old_eur) . ' HT à ' . ak_stripe_h($fond_eur) . ' HT par mois dès votre prochaine échéance. '
+                        ? 'Bonne nouvelle : le prix de votre offre fondateur baisse encore. Votre abonnement passe de ' . ak_stripe_h($r_old_eur) . ' HT à ' . ak_stripe_h($fond_eur) . ' HT par mois dès votre prochaine échéance. '
                         : 'Bonne nouvelle : votre abonnement Assokit (offre fondateur) baisse à ' . ak_stripe_h($fond_eur) . ' HT par mois dès votre prochaine échéance. ';
                     return $sent = ak_stripe_notify_org($pdo, $oid, 'Bonne nouvelle : votre abonnement Assokit baisse à ' . $fond_eur . ' HT',
                         '<p>Bonjour,</p><p>' . $first
@@ -423,24 +461,24 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
 }
 
 // ============================================================
-// 3. Autres associations facturées 29,99 € HT sur Pro ou l'offre fondateur : baisse à annoncer
+// 3. Autres associations facturées à un ancien prix sur Pro ou l'offre fondateur : baisse à annoncer
 // ============================================================
-// Associations passées à 29,99 € HT sans ce script (création ou changement de formule depuis le cockpit
-// ou l'appli du Fondateur, paiement par virement) : la migration 2026-12-02 a déjà baissé leur montant,
-// mais rien ne les a prévenues. Reconnues par leur DERNIÈRE facture de formule (table invoices, hors
-// option Site internet, hors facture annulée) à 29,99 € HT. Rien n'est modifié en base ; avec --apply
-// --email, chacune reçoit UNE fois l'e-mail « votre abonnement baisse à 20,99 € HT » (carnet cron_envois :
-// clé fondateur-prix-<centimes> pour l'offre fondateur, pro-prix-<centimes> pour Pro).
+// Associations passées à un ancien prix sans ce script (création ou changement de formule depuis le cockpit
+// ou l'appli du Fondateur, paiement par virement) : les migrations 2026-12-02 et 2026-12-04 ont déjà baissé
+// leur montant, mais rien ne les a prévenues. Reconnues par leur DERNIÈRE facture de formule (table invoices,
+// hors option Site internet, hors facture annulée) à un ancien prix (29,99 € ou 20,99 € HT) PLUS ÉLEVÉ que le
+// prix actuel de leur formule. Rien n'est modifié en base ; avec --apply --email, chacune reçoit UNE fois
+// l'e-mail « votre abonnement baisse » (carnet cron_envois : clé fondateur-prix-<centimes> pour l'offre
+// fondateur, pro-prix-<centimes> pour Pro). Une dernière facture MOINS chère que le prix actuel (Pro :
+// 20,99 € HT → 21,99 € HT) est une hausse : signalée seulement, à annoncer 30 jours avant (CGU, article 4).
 $pro_cents = (int)$assokit['price_cents'];
-$pro_eur = number_format($pro_cents / 100, 2, ',', ' ') . ' €';
-echo "\n3. Autres associations facturées " . $old_eur . " HT sur Pro ou l’offre fondateur (baisse à annoncer)\n";
+$pro_eur = $akf_eur($pro_cents);
+echo "\n3. Autres associations facturées à un ancien prix (" . implode(' ou ', array_map($akf_eur, AKF_OLD_FOND_CENTS)) . " HT) sur Pro ou l’offre fondateur\n";
 $p3_plans = [];
-if ($fond_cents < AKF_OLD_FOND_CENTS) $p3_plans[(int)$fond['id']] = ['label' => 'offre fondateur', 'cents' => $fond_cents, 'eur' => $fond_eur, 'key' => $key_prix];
-if ($transformed && $pro_cents > 0 && $pro_cents < AKF_OLD_FOND_CENTS) $p3_plans[(int)$assokit['id']] = ['label' => 'Pro', 'cents' => $pro_cents, 'eur' => $pro_eur, 'key' => 'pro-prix-' . $pro_cents];
+$p3_plans[(int)$fond['id']] = ['label' => 'offre fondateur', 'cents' => $fond_cents, 'eur' => $fond_eur, 'key' => $key_prix];
+if ($transformed && $pro_cents > 0) $p3_plans[(int)$assokit['id']] = ['label' => 'Pro', 'cents' => $pro_cents, 'eur' => $pro_eur, 'key' => 'pro-prix-' . $pro_cents];
 if (!isset($icols['org_id'], $icols['amount_ht_cents'])) {
     echo "Table invoices absente ou incomplète : rien à vérifier.\n";
-} elseif (!$p3_plans) {
-    echo "Ni Pro ni l’offre fondateur ne sont sous " . $old_eur . " HT en base : aucune baisse à annoncer.\n";
 } else {
     $order = ak_sub_order('s2');
     $ids = implode(',', array_map('intval', array_keys($p3_plans)));
@@ -454,25 +492,36 @@ if (!isset($icols['org_id'], $icols['amount_ht_cents'])) {
         ORDER BY o.id");
     $rows3 = $q3 ? $q3->fetchAll(PDO::FETCH_ASSOC) : [];
     // Dernière facture de formule ($last_invoice : hors option Site internet et hors facture annulée)
-    $todo3 = []; $done3 = 0;
+    $todo3 = []; $done3 = 0; $hausse3 = [];
     foreach ($rows3 as $r) {
         $oid = (int)$r['org_id'];
         if (isset($done_orgs[$oid]) || isset($p2_orgs[$oid])) continue;   // déjà traitée en partie 1 ou 2
         $inv = $last_invoice($oid);
-        if (!$inv || (int)$inv['amount_ht_cents'] !== AKF_OLD_FOND_CENTS) continue;
+        $inv_c = $inv ? (int)$inv['amount_ht_cents'] : 0;
+        if (!in_array($inv_c, AKF_OLD_FOND_CENTS, true)) continue;
         $plan = $p3_plans[(int)$r['plan_id']];
+        if ($inv_c === (int)$plan['cents']) continue;   // facturée au prix actuel : rien à annoncer
+        if ($inv_c < (int)$plan['cents']) {             // hausse (Pro 20,99 → 21,99 € HT) : jamais d'e-mail automatique
+            $hausse3[] = "  - n° {$oid} « {$r['name']} » ({$plan['label']}, dernière facture à " . $akf_eur($inv_c) . " HT, prix actuel {$plan['eur']} HT)";
+            continue;
+        }
         if ($once_done($oid, $plan['key'])) { $done3++; continue; }
-        $todo3[] = $r + ['plan' => $plan, 'invoice_number' => (string)($inv['invoice_number'] ?? '')];
+        $todo3[] = $r + ['plan' => $plan, 'invoice_number' => (string)($inv['invoice_number'] ?? ''), 'old_eur' => $akf_eur($inv_c)];
     }
     if (!$todo3) {
-        echo "Aucune association à prévenir" . ($done3 ? " ({$done3} déjà prévenue(s))" : '') . ".\n";
+        echo "Aucune baisse à annoncer" . ($done3 ? " ({$done3} association(s) déjà prévenue(s))" : '') . ".\n";
     } else {
-        echo count($todo3) . " association(s) dont la dernière facture est à " . $old_eur . " HT"
+        echo count($todo3) . " association(s) dont la dernière facture est à un ancien prix plus élevé"
            . ($send_email && $apply ? " : e-mail « votre abonnement baisse » (une seule fois) :" : " (à prévenir : relancez avec --apply --email, ou écrivez-leur à la main) :") . "\n";
+    }
+    if ($hausse3) {
+        echo "⚠ " . count($hausse3) . " association(s) dont la dernière facture est MOINS chère que le prix actuel de leur formule (hausse) :"
+           . " aucun e-mail automatique ; une hausse s’annonce par e-mail au moins 30 jours avant (CGU, article 4) :\n" . implode("\n", $hausse3) . "\n";
     }
     foreach ($todo3 as $r) {
         $oid = (int)$r['org_id'];
         $plan = $r['plan'];
+        $old_eur = $r['old_eur'];
         echo "  - n° {$oid} « {$r['name']} » ({$plan['label']}, dernière facture " . ($r['invoice_number'] !== '' ? $r['invoice_number'] . ' ' : '')
            . "à {$old_eur} HT, prochaine à {$plan['eur']} HT)\n";
         if (!$apply || !$want_email) continue;
@@ -523,6 +572,9 @@ try {
           . (isset($pcols['is_custom_quote']) ? " AND COALESCE(p.is_custom_quote, 0) = 0" : '') . "
         ORDER BY o.id");
     $rows4 = $q4 ? $q4->fetchAll(PDO::FETCH_ASSOC) : [];
+    // Prix de Pro : lu en base une fois la ligne assokit transformée, sinon celui de la grille de référence
+    $pro_ref_cents = $transformed ? $pro_cents
+        : (function_exists('ak_grid_reference') ? (int)(ak_grid_reference()['assokit']['price'] ?? 0) : 0);
     if (!$rows4) echo "Aucune.\n";
     foreach ($rows4 as $r) {
         $inv = $last_invoice((int)$r['org_id']);
@@ -532,8 +584,8 @@ try {
             $pm === 'free_grant' ? '« Offert » (jamais facturée)' : ($pm !== '' ? $pm : 'non renseigné'),
             !empty($r['current_period_end']) ? ', échéance ' . date('d/m/Y', strtotime((string)$r['current_period_end'])) : ', sans échéance',
             $inv ? ', dernière facture ' . ak_format_price_cents((int)$inv['amount_ht_cents']) : ', aucune facture')) . "\n";
-        if ($pm !== 'free_grant' && (int)$r['price_cents'] > $fond_cents) {
-            echo "      ⚠ cette formule coûte plus que Pro et l’offre fondateur (" . $fond_eur . " HT) : à régler à la main (docs/stripe-mise-en-service.md).\n";
+        if ($pm !== 'free_grant' && $pro_ref_cents > 0 && (int)$r['price_cents'] > $pro_ref_cents) {
+            echo "      ⚠ cette formule coûte plus que Pro (" . $akf_eur($pro_ref_cents) . " HT) : à régler à la main (docs/stripe-mise-en-service.md).\n";
         }
     }
 } catch (Throwable $e) {

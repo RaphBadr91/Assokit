@@ -56,7 +56,7 @@ const AK_SIGNUP_FORMS = [
     'tpe'  => ['Micro-entreprise / auto-entrepreneur', 'Entreprise individuelle (EI)', 'EURL', 'SARL', 'SASU', 'SAS', 'SCOP', 'Profession libérale', 'Autre'],
 ];
 const AK_SIGNUP_SIZES = [
-    'asso' => ['Moins de 20 adhérents', '20 à 50 adhérents', '51 à 150 adhérents', '151 à 500 adhérents', 'Plus de 500 adhérents'],
+    'asso' => ['Jusqu\'à 20 adhérents', '21 à 50 adhérents', '51 à 150 adhérents', '151 à 500 adhérents', 'Plus de 500 adhérents'],
     'tpe'  => ['Seul(e)', '2 à 5 personnes', '6 à 10 personnes', '11 à 20 personnes', 'Plus de 20 personnes'],
 ];
 const AK_SIGNUP_SECTORS = [

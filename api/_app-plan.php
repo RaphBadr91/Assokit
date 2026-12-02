@@ -203,7 +203,7 @@ if (!function_exists('app_plan_load')) {
 
     /**
      * Ajout d'un membre (fiche adhérent, bureau compris) : null = permis, sinon le message, neutre et
-     * sans nom de formule : « Votre formule permet 50 membres (bureau compris) : limite atteinte. »
+     * sans nom de formule : « Votre formule permet 20 membres (bureau compris) : limite atteinte. »
      * null tant que la grille n'est pas en service, pour un compte plateforme (Fondateur, super-admin,
      * y compris quand il incarne un compte de l'association) et en cas de doute.
      */

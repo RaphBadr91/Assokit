@@ -11,7 +11,7 @@
  * --------------------------------------------------------------
  */
 require_once __DIR__ . '/includes-public.php';
-// Grille 2026 (includes-pricing.php) : Essentiel, Pro, Équipe « dès 19,99 € HT/mois ». L'option domaine
+// Grille 2026 (includes-pricing.php) : Essentiel, Pro, Équipe « dès 14,99 € HT/mois ». L'option domaine
 // personnel n'est plus présentée : la fonction n'est pas livrée (fondateur-domains.php, phase 1).
 require_once __DIR__ . '/includes-pricing.php';
 $offer_from = ak_offer_from_price();

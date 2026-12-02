@@ -2,6 +2,12 @@ SET NAMES utf8mb4;
 -- ============================================================
 -- Pro et offre fondateur : 20,99 € HT/mois (au lieu de 29,99 €)
 -- ============================================================
+-- REMPLACÉE par la grille du 04/12/2026 (migrations/2026-12-04-grille-1499-2199.sql) : Essentiel 14,99 € HT
+-- et 20 membres, Pro 21,99 € HT, offre fondateur 14,99 € HT. Gardée telle quelle (déjà lancée en production) :
+-- elle ne vise que les valeurs EXACTES 2999 / 29,99 et n'écrit 2099 que sur une ligne encore à 2999. Relancée
+-- après 2026-12-04 (ou après la relance de 2026-11-09, qui pose 2199), elle ne change rien. Sur une base où
+-- une ligne serait encore à 2999, lancez 2026-12-04 ensuite : elle remet 2099 à la nouvelle grille.
+--
 -- Décision du fondateur du 02/12/2026 : la formule Pro (slug technique « assokit ») passe à
 -- 20,99 € HT/mois (2099 centimes), et l'offre fondateur (slug « fondateur », masquée) suit le
 -- prix de Pro : 20,99 € HT/mois, prix et fonctions toujours garantis 12 mois. Essentiel

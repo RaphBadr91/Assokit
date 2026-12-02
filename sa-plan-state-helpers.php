@@ -213,7 +213,7 @@ if (!function_exists('sa_plan_tone_class')) {
 
 if (!function_exists('sa_plan_price_label')) {
     /**
-     * Prix lisible d'un plan (asso_plans.price_cents est HT) : « 20,99 € HT/mois », « Gratuit », « Sur devis ».
+     * Prix lisible d'un plan (asso_plans.price_cents est HT) : « 21,99 € HT/mois », « Gratuit », « Sur devis ».
      * Un devis Sur-mesure chiffré (ligne « sur-mesure-<client> » à 450 €) affiche son prix ; « Sur devis »
      * seulement à 0 € (Sur-mesure, ou toute ligne sur devis).
      */
@@ -286,8 +286,8 @@ if (!function_exists('sa_plans_list')) {
     /**
      * Plans réels (asso_plans) pour les listes déroulantes, dans l'ordre d'affichage :
      * [['id', 'slug', 'label', 'price_cents', 'is_trial', 'is_visible', 'is_custom_quote', 'client_specific', 'option']].
-     * « option » = libellé prêt à afficher : « Pro — 20,99 € HT/mois », « Sur-mesure — sur devis »,
-     * « Offre fondateur — 20,99 € HT/mois · garantie 12 mois ».
+     * « option » = libellé prêt à afficher : « Pro — 21,99 € HT/mois », « Sur-mesure — sur devis »,
+     * « Offre fondateur — 14,99 € HT/mois · garantie 12 mois ».
      * client_specific : ligne « sur-mesure-<client> » (devis d'une seule association, sa_custom_quote_plan) ;
      * sa_plans_for_org() ne la propose qu'à cette association.
      */
@@ -431,7 +431,7 @@ if (!function_exists('sa_plan_usage_lines')) {
      * et les limit_* de la ligne asso_plans $ps['plan_id'], ou de la formule équivalente d'un compte historique) :
      * membres (bureau compris), gestionnaires, crédits IA du mois, e-mails groupés du mois.
      * Chaque ligne : ['key', 'label', 'used', 'limit' (null = sans plafond, 0 = non inclus), 'pct' (null),
-     * 'warn' (≥ 90 %), 'text' (« 47/50 membres », « 12 crédits IA (sans plafond) », « 0 e-mail (non inclus) »)].
+     * 'warn' (≥ 90 %), 'text' (« 18/20 membres », « 12 crédits IA (sans plafond) », « 0 e-mail (non inclus) »)].
      * $ps : un élément de sa_org_plan_states() / ak_org_plan_state() ; il doit porter org_id ou être passé avec.
      */
     function sa_plan_usage_lines(PDO $pdo, array $ps, ?int $org_id = null): array {
@@ -490,7 +490,7 @@ if (!function_exists('sa_plan_usage_lines')) {
 }
 
 if (!function_exists('sa_plan_usage_summary')) {
-    /** « 47/50 membres · 3/3 gestionnaires · 12/150 crédits IA · 80/1 000 e-mails » (texte brut). */
+    /** « 18/20 membres · 3/3 gestionnaires · 12/150 crédits IA · 80/1 000 e-mails » (texte brut). */
     function sa_plan_usage_summary(array $lines): string {
         return implode(' · ', array_column($lines, 'text'));
     }

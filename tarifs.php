@@ -79,14 +79,14 @@ $nb = "\u{00A0}";
 $fi = fn($n) => number_format((int)$n, 0, ',', "\u{00A0}");
 // « 1 € » pour un montant rond, sinon « 0,70 € » (espaces insécables)
 $eur = fn(int $cents) => ($cents % 100 === 0 ? number_format(intdiv($cents, 100), 0, ',', $nb) : number_format($cents / 100, 2, ',', $nb)) . $nb . '€';
-// Volumes d'une carte : « Jusqu'à 50 membres · 3 gestionnaires » (une limite vide = sans plafond)
+// Volumes d'une carte : « Jusqu'à 20 membres · 3 gestionnaires » (une limite vide = sans plafond)
 $vol = function (string $slug) use ($P, $fi, $nb): string {
     $a = $P[$slug]['adherents'] ?? null; $m = $P[$slug]['managers'] ?? null;
     $ta = $a === null ? 'Membres sans plafond' : 'Jusqu’à ' . $fi($a) . $nb . 'membres';
     $tm = $m === null ? 'gestionnaires sans plafond' : $fi($m) . $nb . 'gestionnaire' . ($m > 1 ? 's' : '');
     return $ta . ' · ' . $tm;
 };
-// « jusqu'à 50 membres » (FAQ)
+// « jusqu'à 20 membres » (FAQ)
 $upto = function (string $slug) use ($P, $fi): string {
     $a = $P[$slug]['adherents'] ?? null;
     return $a === null ? 'sans plafond de membres' : 'jusqu’à ' . $fi($a) . ' membres';
@@ -103,7 +103,7 @@ $amt = fn(array $p) => str_replace("{$nb}€", '', $p['ht']);
 $per = fn(array $p) => '€' . $nb . 'HT/mois';
 $ttc_line = fn(array $p) => $p['has_vat'] ? 'soit ' . $p['ttc'] . ' TTC par mois' : '';
 
-// « Seulement 1 € de plus qu'Essentiel » : écart CALCULÉ depuis les prix lus (base, ou grille de
+// « Seulement 7 € de plus qu'Essentiel » : écart CALCULÉ depuis les prix lus (base, ou grille de
 // référence si la ligne manque) ; masqué si l'un des prix est inconnu ou si l'écart est nul ou négatif.
 // « HT » ajouté seulement si la TVA s'applique (sans TVA, le prix HT est le prix payé).
 $c_ess = (int)($P['ak-essentiel']['price'] ?? 0);

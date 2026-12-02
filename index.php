@@ -8,12 +8,12 @@
  * --------------------------------------------------------------
  */
 require_once __DIR__ . '/includes-public.php';
-// Grille : essai Pro gratuit 14 jours, puis Essentiel, Pro, Équipe « dès 19,99 € HT/mois »
+// Grille : essai Pro gratuit 14 jours, puis Essentiel, Pro, Équipe « dès 14,99 € HT/mois »
 // (includes-pricing.php : dernier relevé des prix en base, la page n'ouvre pas la base)
 require_once __DIR__ . '/includes-pricing.php';
 require_once __DIR__ . '/_landing-seo.php';   // bloc « Tarifs » commun (ak_landing_pricing / ak_plan_cards)
 $offer_from = ak_offer_from_price();
-// Volumes de la grille (« de 50 à 3 000 membres ») : lus comme les prix, jamais écrits en dur
+// Volumes de la grille (« de 20 à 3 000 membres ») : lus comme les prix, jamais écrits en dur
 $home_grid = ak_pricing_state()['plans'];
 $home_fmt = fn($n) => number_format((int)$n, 0, ',', "\u{00A0}");
 // Option « Site internet Assokit » : prix du dernier relevé (clé « site » d'uploads/offer-price.json) ;

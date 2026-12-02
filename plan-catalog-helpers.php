@@ -53,7 +53,7 @@ if (!function_exists('ak_plan_catalog_role')) {
     function ak_plan_catalog_role(array $p): string {
         $slug = (string)($p['slug'] ?? '');
         $days = defined('AK_TRIAL_DAYS') ? (int)AK_TRIAL_DAYS : 14;
-        if ($slug === 'fondateur') return 'Clients de la première heure : fonctions actuelles, prix garanti 12 mois (cli-rattacher-fondateur.php). Prélevée au prix Stripe de Pro.';
+        if ($slug === 'fondateur') return 'Clients de la première heure : fonctions actuelles, prix garanti 12 mois (cli-rattacher-fondateur.php). Payée sur facture ; prix Stripe à part (jamais vendue en ligne).';
         if ($slug === 'pro-essai' || !empty($p['is_trial'])) return 'Essai gratuit de ' . $days . "\u{00A0}jours (fonctions Pro)";
         if ($slug === 'demarrage') return 'Accès limité : fin d’essai non convertie, résiliation, impayé';
         if ($slug === 'sur-mesure') return 'Formule de la page Tarifs, sur devis (fédérations, collectivités)';
@@ -97,11 +97,12 @@ if (!function_exists('ak_plan_catalog_guard')) {
                 throw new AkPlanCatalogException('Ce slug est réservé à la grille : la migration crée cette formule elle-même.');
             }
         }
-        // Offre fondateur : prix garanti 12 mois aux clients rattachés, et prélevé au prix Stripe de Pro.
-        // Changer price_cents ici ne changerait que l'affichage et le MRR, pas ce que paie la carte.
+        // Offre fondateur : prix garanti 12 mois aux clients rattachés (14,99 € HT depuis la grille du 04/12/2026,
+        // posé par migrations/2026-12-04-grille-1499-2199.sql ; prix Stripe à part, stripe-setup-helpers.php).
+        // Le changer ici modifierait la facture des clients rattachés pendant leur garantie.
         if ($action === 'update' && $old_slug === 'fondateur' && array_key_exists('price_cents', $data)
             && (int)$data['price_cents'] !== (int)($old['price_cents'] ?? 0)) {
-            throw new AkPlanCatalogException('Offre fondateur : le prix est garanti 12 mois aux clients rattachés et prélevé au prix Stripe de Pro. Il ne se modifie pas ici.');
+            throw new AkPlanCatalogException('Offre fondateur : le prix est garanti 12 mois aux clients rattachés. Il ne se modifie pas ici.');
         }
         if (ak_plan_never_visible($slug) || ak_plan_never_visible($old_slug)) $data['is_visible'] = 0;
     }

@@ -1,4 +1,4 @@
-> **Document historique (Sprint 3), tarifs périmés.** Les prix en vigueur sont ceux de la base (`asso_plans`), affichés sur la page Tarifs : Essentiel 19,99 € HT/mois, Pro 20,99 € HT/mois, Équipe 59,99 € HT/mois, Sur-mesure sur devis (grille du 02/12/2026). Ne pas s'en servir comme référence.
+> **Document historique (Sprint 3), tarifs périmés.** Les prix en vigueur sont ceux de la base (`asso_plans`), affichés sur la page Tarifs : Essentiel 14,99 € HT/mois (20 membres), Pro 21,99 € HT/mois (500 membres), Équipe 59,99 € HT/mois, Sur-mesure sur devis (grille du 04/12/2026). Ne pas s'en servir comme référence.
 
 # 🔧 CORRECTION — Sprint 3 Paquet 1 BIS
 

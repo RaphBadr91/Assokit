@@ -1,17 +1,19 @@
 -- ============================================================
--- Grille tarifaire : nouvelles limites de membres (Essentiel 50, Équipe 3 000)
+-- Grille tarifaire : nouvelles limites de membres (Essentiel 20, Équipe 3 000)
 -- ============================================================
--- Décision du fondateur, prise avant la mise en production de la grille :
---   - Essentiel (ak-essentiel) : jusqu'à 50 membres (bureau compris), au lieu de 100 ;
+-- Décisions du fondateur :
+--   - Essentiel (ak-essentiel) : jusqu'à 20 membres (bureau compris) depuis la grille du 04/12/2026
+--     (100 dans la première version de la grille, puis 50) ;
 --   - Équipe (ak-equipe) : jusqu'à 3 000 membres (bureau compris), au lieu de 2 000,
 --     présentée comme « Structures avec une équipe et petites fédérations » ;
 --   - Sur-mesure : « Fédérations, ligues, collectivités territoriales ».
 -- Pro, les prix, les slugs et les fonctions ne changent pas.
 --
 -- 2026-11-09-grille-tarifaire.sql pose déjà ces valeurs sur une installation neuve. Cette
--- migration ne sert que si l'ancienne version de 2026-11-09-grille-tarifaire.sql (100 et
--- 2 000 membres) a déjà tourné : sa marque grille_version = 202611 empêche alors toute
--- réécriture des valeurs par une relance.
+-- migration ne sert que si une ancienne version de 2026-11-09-grille-tarifaire.sql (Essentiel à
+-- 100 ou 50 membres, Équipe à 2 000) a déjà tourné : sa marque grille_version = 202611 empêche
+-- alors toute réécriture des valeurs par une relance. Le prix d'Essentiel (19,99 → 14,99 € HT) est
+-- changé par 2026-12-04-grille-1499-2199.sql, qui pose aussi les 20 membres (sans effet après celle-ci).
 --
 -- Idempotent : chaque valeur n'est réécrite que si elle vaut encore EXACTEMENT l'ancienne
 -- valeur de la grille (accroches comparées octet par octet, en utf8mb4_bin : une accroche
@@ -28,9 +30,11 @@ SET @ak_grille = (SELECT COUNT(*) FROM information_schema.COLUMNS
                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'asso_plans'
                     AND COLUMN_NAME IN ('limit_adherents', 'tagline', 'grille_version', 'updated_at'));
 
--- Essentiel : 100 → 50 membres (bureau compris)
+-- Essentiel : 100 ou 50 (anciennes valeurs de la grille) → 20 membres (bureau compris).
+-- Rien n'est supprimé : une association Essentiel qui a déjà plus de 20 membres les garde tous ; seul
+-- l'ajout d'un membre est refusé (ak_can_add_adherent, plan-helpers.php), avec le lien « Passer à Pro ».
 SET @ak_sql = IF(@ak_grille = 4,
-  'UPDATE asso_plans SET limit_adherents = 50, updated_at = NOW() WHERE slug = ''ak-essentiel'' AND COALESCE(grille_version, 0) >= 202611 AND limit_adherents = 100',
+  'UPDATE asso_plans SET limit_adherents = 20, updated_at = NOW() WHERE slug = ''ak-essentiel'' AND COALESCE(grille_version, 0) >= 202611 AND limit_adherents IN (100, 50)',
   'DO 0');
 PREPARE ak_stmt FROM @ak_sql;
 EXECUTE ak_stmt;

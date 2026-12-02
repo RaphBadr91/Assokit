@@ -114,7 +114,7 @@ function ak_upsell_pro_info(PDO $pdo): array {
     return $out;
 }
 
-/** « 20,99 € HT/mois », ou '' si le prix n'est pas connu. */
+/** « 21,99 € HT/mois », ou '' si le prix n'est pas connu. */
 function ak_upsell_month_label(?int $cents): string {
     if ($cents === null || $cents <= 0 || !function_exists('ak_price_eur')) return '';
     return ak_price_eur($cents) . "\u{00A0}HT/mois";
@@ -125,7 +125,7 @@ function ak_upsell_month_label(?int $cents): string {
  * Essentiel (ligne `ak-essentiel`), lue en base :
  *   'features' : libellés COMPLETS d'ak_plan_feature_keys des fonctions à 1 dans Pro et à 0 dans
  *                Essentiel (colonne absente d'un côté : ignorée ; domaine personnel jamais cité) ;
- *   'limits'   : « 500 membres au lieu de 50 », « 300 crédits IA par mois au lieu de 30 »…
+ *   'limits'   : « 500 membres au lieu de 20 », « 300 crédits IA par mois au lieu de 30 »…
  *                (limites plus hautes, ou sans plafond, dans Pro).
  * Jamais de valeur codée en dur : rien si une des deux lignes manque.
  */
