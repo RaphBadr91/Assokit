@@ -118,7 +118,31 @@ try {
                                 AND COALESCE(grille_version, 0) >= " . (int)AK_GRID_VERSION . " AND price_cents > 0")->fetchAll(PDO::FETCH_KEY_PAIR);
 } catch (Throwable $e) { $grid_rows = []; }
 if (count($grid_rows) < 3) {
-    fwrite(STDERR, "La grille (Essentiel, Pro, Équipe) n'est pas en base (asso_plans.grille_version) : lancez d'abord les migrations de la grille.\n");
+    // Raison exacte, formule par formule (Pro = slug technique « assokit », à la grille seulement une fois
+    // transformée par la relance de 2026-11-09 : avant, son prix en base est l'ancien prix de 49,99 €).
+    $why = [];
+    try {
+        $by = [];
+        foreach ($pdo->query("SELECT slug, price_cents, grille_version FROM asso_plans WHERE slug IN ('ak-essentiel','assokit','ak-equipe','pro') ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $by[$r['slug']] ??= $r;
+        }
+        foreach (['ak-essentiel' => 'Essentiel', 'assokit' => 'Pro', 'ak-equipe' => 'Équipe'] as $s => $n) {
+            if (isset($grid_rows[$s])) continue;
+            if (!isset($by[$s])) {
+                $why[] = ($s === 'assokit' && isset($by['pro']))
+                    ? "Pro : aucune ligne « assokit », la formule historique s'appelle « pro » : lancez php migrations/run.php 2026-12-03-formule-historique-pro.sql, puis php cli-rattacher-fondateur.php --apply --email, puis relancez php migrations/run.php 2026-11-09-grille-tarifaire.sql"
+                    : "{$n} : ligne « {$s} » absente";
+            } elseif ((int)($by[$s]['grille_version'] ?? 0) < (int)AK_GRID_VERSION) {
+                $why[] = $s === 'assokit'
+                    ? "Pro : la ligne « assokit » est encore la formule historique (" . number_format((int)$by[$s]['price_cents'] / 100, 2, ',', ' ') . " € HT) : rattachez ses clients (php cli-rattacher-fondateur.php --apply --email), puis relancez php migrations/run.php 2026-11-09-grille-tarifaire.sql"
+                    : "{$n} : valeurs de la grille pas encore posées (ligne « {$s} »)";
+            } else {
+                $why[] = "{$n} : prix nul en base (ligne « {$s} »)";
+            }
+        }
+    } catch (Throwable $e) {}
+    fwrite(STDERR, "La grille (Essentiel, Pro, Équipe) n'est pas en base (asso_plans.grille_version) : lancez d'abord les migrations de la grille.\n"
+        . ($why ? "  - " . implode("\n  - ", $why) . "\n" : ''));
     exit(1);
 }
 $FORMULAS = ['ak-essentiel' => 'Essentiel', 'assokit' => 'Pro', 'ak-equipe' => 'Équipe'];

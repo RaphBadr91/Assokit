@@ -21,6 +21,8 @@
  *   3) relancer la migration 2026-11-09 : assokit devient Pro (20,99 € HT) ; puis lancer 2026-12-02-pro-20-99.sql.
  * Le script refuse de rattacher tant que l'offre fondateur est encore à 29,99 € HT en base (première
  * version de la migration 2026-11-09) : lancez d'abord 2026-12-02-pro-20-99.sql.
+ * Base où la formule historique s'appelle « pro » (et pas « assokit ») : lancez d'abord
+ * migrations/2026-12-03-formule-historique-pro.sql (le script le signale), puis les étapes 2) et 3).
  *
  * 1. Rattachement (liste d'ak_fondateur_candidates, plan-helpers.php : formule courante assokit
  *    en cours, ou ancien libellé rattaché à assokit ; hors démos, hors essais, hors anciens clients résiliés) :
@@ -30,8 +32,14 @@
  *   - sans ligne d'abonnement (compte historique) : ak_org_set_plan(fondateur) ;
  *   - garantie price_locked_until = maintenant + 12 mois ;
  *   - ancien montant mensuel des comptes historiques (organizations.monthly_price_cents) : 4999 → prix de
- *     l'offre fondateur (sinon le renouvellement le signale « montant à confirmer ») ;
+ *     l'offre fondateur (sinon le renouvellement le signale « montant à confirmer ») ; ancienne table
+ *     subscriptions : price_ht 49,99 → prix de l'offre (comme ak_org_set_plan) ;
  *   - note datée dans asso_subscriptions.notes.
+ *   Association OFFERTE (abonnement « Offert », ou rien de payé : ancien montant 0 ou vide sans aucune facture
+ *   de formule, sans abonnement par carte) : rattachée de même (fonctions actuelles gardées, garantie de
+ *   12 mois), mais sa ligne passe en « Offert » (payment_mode free_grant : jamais facturée par le
+ *   renouvellement, hors MRR), son ancien montant n'est pas touché, et elle ne reçoit AUCUN e-mail de prix.
+ *   La liste (sans --apply) dit pour chacune : « payante … e-mail » ou « OFFERTE ».
  *   Relancé, il ne refait rien : les associations rattachées ne sont plus dans la liste.
  *
  * 2. Associations DÉJÀ rattachées à 29,99 € HT (première version de l'offre fondateur : ancien montant
@@ -47,11 +55,14 @@
  *    et avec --apply --email reçoivent UNE fois l'e-mail « votre abonnement passe de 29,99 € HT à 20,99 € HT »
  *    (carnet cron_envois, clé fondateur-prix-<centimes> ou pro-prix-<centimes>). Rien n'est modifié en base.
  *
+ * 4. Associations sur une ancienne formule PAYANTE masquée hors grille (ex. « essentiel » à 29,99 € HT) :
+ *    LISTÉES seulement (paiement, échéance, dernière facture), jamais modifiées : décision du Fondateur.
+ *
  * Lancez-le toujours avec --email : l'e-mail d'annonce (« 49,99 € HT → 20,99 € HT, prix et
  * fonctions garantis jusqu'au … ») est la seule information écrite de l'offre fondateur
  * (cgu.php renvoie aux « conditions communiquées par e-mail »). Il n'est envoyé qu'aux
  * associations qui payaient bien 49,99 € HT, abonnement en cours, hors « Offert » ; les
- * autres sont signalées, à prévenir à la main. Jamais d'e-mail en double : chaque annonce est
+ * associations offertes n'en reçoivent aucun ; les autres sont signalées, à prévenir à la main. Jamais d'e-mail en double : chaque annonce est
  * inscrite dans le carnet cron_envois ; sans ce carnet, aucun e-mail n'est envoyé.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -78,7 +89,11 @@ if (!function_exists('ak_fondateur_candidates') || !function_exists('ak_plan_by_
 $fond = ak_plan_by_slug($pdo, 'fondateur');
 $assokit = ak_plan_by_slug($pdo, 'assokit');
 if (!$fond || !$assokit) {
-    fwrite(STDERR, "Ligne « fondateur » ou « assokit » absente : lancez d'abord php migrations/run.php 2026-11-09-grille-tarifaire.sql\n"); exit(1);
+    // Formule historique enregistrée sous le slug « pro » (production) : la migration du 03/12/2026 la renomme
+    $hint = ($fond && !$assokit && ak_plan_by_slug($pdo, 'pro'))
+        ? "la formule historique est enregistrée sous le slug « pro » : lancez d'abord php migrations/run.php 2026-12-03-formule-historique-pro.sql"
+        : "lancez d'abord php migrations/run.php 2026-11-09-grille-tarifaire.sql";
+    fwrite(STDERR, "Ligne « fondateur » ou « assokit » absente : {$hint}\n"); exit(1);
 }
 $scols = ak_db_columns($pdo, 'asso_subscriptions');
 if (!isset($scols['price_locked_until'])) { fwrite(STDERR, "Colonne asso_subscriptions.price_locked_until absente : lancez d'abord la migration 2026-11-09-grille-tarifaire.sql\n"); exit(1); }
@@ -140,6 +155,28 @@ $stripe_follow = function (array $live) use ($pdo, $opts, $fond) {
     }
 };
 $ok = 0; $fail = 0; $stripe_seen = 0; $done_orgs = [];
+$todo = []; $todo3 = [];   // parties 2 et 3 : associations à traiter (vides si la partie ne s'applique pas)
+
+// Dernière facture de FORMULE d'une association (table invoices) : hors option Site internet (plan_code « site-… »,
+// site_subscription_id) et hors facture annulée. Sert à reconnaître ce qu'une association paie vraiment (parties 1, 3 et 4).
+$icols = ak_db_columns($pdo, 'invoices');
+$last_inv = isset($icols['org_id'], $icols['amount_ht_cents'])
+    ? $pdo->prepare("SELECT amount_ht_cents" . (isset($icols['invoice_number']) ? ", invoice_number" : ", '' AS invoice_number") . " FROM invoices WHERE org_id = ?"
+        . (isset($icols['plan_code']) ? " AND COALESCE(plan_code, '') NOT LIKE 'site-%'" : '')
+        . (isset($icols['site_subscription_id']) ? " AND site_subscription_id IS NULL" : '')
+        . (isset($icols['status']) ? " AND COALESCE(status, '') NOT IN ('cancelled', 'canceled', 'void', 'rejected')" : '')
+        . " ORDER BY " . (isset($icols['issued_at']) ? "COALESCE(issued_at, created_at)" : "id") . " DESC, id DESC LIMIT 1")
+    : null;
+$last_invoice = function (int $oid) use ($last_inv): ?array {
+    if (!$last_inv) return null;
+    $last_inv->execute([$oid]);
+    $inv = $last_inv->fetch(PDO::FETCH_ASSOC) ?: null;
+    $last_inv->closeCursor();
+    return $inv;
+};
+$free_ok = isset($scols['payment_mode']) && ak_db_accepts($pdo, 'asso_subscriptions', 'payment_mode', 'free_grant');
+$has_legacy_price = isset(ak_db_columns($pdo, 'subscriptions')['price_ht'], ak_db_columns($pdo, 'subscriptions')['org_id']);
+$offered_n = 0;
 
 // ============================================================
 // 1. Rattachement des clients à 49,99 € HT
@@ -171,23 +208,41 @@ foreach ($cands as $c) {
     $done_orgs[$oid] = true;
     $stripe_q->execute([$oid]);
     $live = $stripe_q->fetch(PDO::FETCH_ASSOC) ?: null;
-    $line = sprintf("  - n° %d « %s » (%s)%s%s", $oid, $c['name'], $c['source'],
-        $c['monthly_price_cents'] !== null ? ', ancien montant ' . ak_format_price_cents((int)$c['monthly_price_cents']) : '',
-        $live ? ', abonnement par carte ' . $live['stripe_subscription_id'] : '');
-    echo html_entity_decode($line) . "\n";
     if ($live) $stripe_seen++;
-    // E-mail « 49,99 € HT → 20,99 € HT » : seulement si c'est vrai (ancien montant de 49,99 €,
-    // abonnement en cours, pas « Offert »). Lu AVANT le rattachement.
+    // Ce que l'association paie aujourd'hui, lu AVANT le rattachement :
+    //   - ancien montant mensuel payant (organizations.monthly_price_cents > 0) ;
+    //   - sinon le montant de sa dernière facture de formule (abonnement facturé sur la ligne d'abonnement) ;
+    //   - sinon, montant inconnu (NULL) et ligne d'abonnement : le prix de la formule historique (règle d'avant) ;
+    //   - sinon 0 : rien n'est payé.
+    // « Offerte » : abonnement « Offert » (free_grant), ou rien de payé, sans abonnement par carte. Une association
+    // offerte est rattachée comme les autres (fonctions actuelles gardées, garantie de 12 mois), mais sans
+    // facturation (abonnement passé en « Offert ») et SANS e-mail de prix : elle ne paie rien, ni avant ni après.
     $sub_mode = ''; $sub_status = (string)($c['subscription_status'] ?? '');
     if (!empty($c['subscription_id']) && isset($scols['payment_mode'])) {
         $pm = $pdo->prepare("SELECT COALESCE(payment_mode, '') FROM asso_subscriptions WHERE id = ?");
         $pm->execute([(int)$c['subscription_id']]);
         $sub_mode = (string)$pm->fetchColumn();
     }
-    $old_cents = ($c['monthly_price_cents'] !== null && (int)$c['monthly_price_cents'] > 0)
-        ? (int)$c['monthly_price_cents'] : (!empty($c['subscription_id']) ? (int)$assokit['price_cents'] : 0);
-    $mail_ok = $old_cents === 4999 && $sub_mode !== 'free_grant'
+    $monthly = $c['monthly_price_cents'];
+    $inv = $last_invoice($oid);
+    $inv_cents = $inv ? (int)$inv['amount_ht_cents'] : 0;
+    if ($monthly !== null && (int)$monthly > 0) $old_cents = (int)$monthly;
+    elseif ($inv_cents > 0) $old_cents = $inv_cents;
+    elseif ($monthly === null && !empty($c['subscription_id'])) $old_cents = (int)$assokit['price_cents'];
+    else $old_cents = 0;
+    $offered = !$live && ($sub_mode === 'free_grant' || $old_cents === 0);
+    $mail_ok = !$offered && $old_cents === 4999 && $sub_mode !== 'free_grant'
         && ($sub_status === '' || in_array($sub_status, ['active', 'overdue', 'past_due', 'pending_payment'], true));
+    $line = sprintf("  - n° %d « %s » (%s)%s%s%s", $oid, $c['name'], $c['source'],
+        $monthly !== null ? ', ancien montant ' . ak_format_price_cents((int)$monthly) : '',
+        $inv ? ', dernière facture ' . ak_format_price_cents($inv_cents) : ', aucune facture',
+        $live ? ', abonnement par carte ' . $live['stripe_subscription_id'] : '');
+    $what = $offered
+        ? 'OFFERTE : rattachée sans facturation (abonnement « Offert »), aucun e-mail de prix'
+        : ($mail_ok ? 'payante : ' . $fond_eur . ' HT/mois, e-mail « 49,99 € HT → ' . $fond_eur . ' HT »'
+                    : 'payante : ' . $fond_eur . ' HT/mois, PAS d’e-mail automatique (' . ($old_cents !== 4999 ? 'paie ' . html_entity_decode(ak_format_price_cents($old_cents)) : 'abonnement « ' . ($sub_mode === 'free_grant' ? 'Offert' : $sub_status) . ' »') . ')');
+    echo html_entity_decode($line) . "\n      → " . $what . "\n";
+    if ($offered) $offered_n++;
     if (!$apply) continue;
     try {
         if (!empty($c['subscription_id'])) {
@@ -211,13 +266,32 @@ foreach ($cands as $c) {
         $until = date('Y-m-d 23:59:59', strtotime('+12 months'));
         $pdo->prepare("UPDATE asso_subscriptions SET price_locked_until = ? WHERE id = ? AND plan_id = ?")->execute([$until, $sid, (int)$fond['id']]);
         if (isset($scols['notes'])) {
-            $note = '|fondateur:' . date('Y-m-d') . ' rattaché à l’offre fondateur (' . $fond_eur . ' HT), garanti jusqu’au ' . date('d/m/Y', strtotime($until)) . '|';
+            $note = $offered
+                ? '|fondateur:' . date('Y-m-d') . ' rattaché à l’offre fondateur, OFFERT (aucune facturation, aucun e-mail de prix), fonctions garanties jusqu’au ' . date('d/m/Y', strtotime($until)) . '|'
+                : '|fondateur:' . date('Y-m-d') . ' rattaché à l’offre fondateur (' . $fond_eur . ' HT), garanti jusqu’au ' . date('d/m/Y', strtotime($until)) . '|';
             $pdo->prepare("UPDATE asso_subscriptions SET notes = CONCAT(COALESCE(notes, ''), ?) WHERE id = ?")->execute([$note, $sid]);
         }
-        $pdo->prepare("UPDATE organizations SET monthly_price_cents = ? WHERE id = ? AND COALESCE(monthly_price_cents, 0) > 0")->execute([$fond_cents, $oid]);
-        echo "      ✓ rattachée, garantie jusqu’au " . date('d/m/Y', strtotime($until)) . "\n";
+        if ($offered) {
+            // Association offerte : la ligne passe en « Offert » (le renouvellement ne la facture jamais,
+            // le MRR ne la compte pas) ; son ancien montant (0 ou vide) n'est pas touché.
+            if ($free_ok) {
+                $pdo->prepare("UPDATE asso_subscriptions SET payment_mode = 'free_grant' WHERE id = ? AND COALESCE(payment_mode, '') <> 'stripe'")->execute([$sid]);
+            } else {
+                echo "      ⚠ colonne asso_subscriptions.payment_mode absente ou sans la valeur « free_grant » : vérifiez dans le cockpit qu’elle n’est pas facturée.\n";
+            }
+        } else {
+            $pdo->prepare("UPDATE organizations SET monthly_price_cents = ? WHERE id = ? AND COALESCE(monthly_price_cents, 0) > 0")->execute([$fond_cents, $oid]);
+            // Ancienne table subscriptions (fiche du cockpit, page Abonnement) : 49,99 € HT → prix de l'offre, comme ak_org_set_plan
+            if ($has_legacy_price) {
+                $pdo->prepare("UPDATE subscriptions SET price_ht = ? WHERE org_id = ? AND price_ht = 49.99")->execute([round($fond_cents / 100, 2), $oid]);
+            }
+        }
+        echo $offered ? "      ✓ rattachée, offerte (abonnement « Offert », aucune facturation), fonctions garanties jusqu’au " . date('d/m/Y', strtotime($until)) . "\n"
+                      : "      ✓ rattachée, garantie jusqu’au " . date('d/m/Y', strtotime($until)) . "\n";
         if ($live) $stripe_follow($live);
-        if ($want_email && !$mail_ok) {
+        if ($offered) {
+            if ($want_email) echo "      – aucun e-mail de prix : association offerte\n";
+        } elseif ($want_email && !$mail_ok) {
             echo "      ⚠ e-mail d’annonce NON envoyé : " . ($sub_mode === 'free_grant' ? 'abonnement « Offert »'
                  : ($old_cents !== 4999 ? 'ancien montant ' . html_entity_decode(ak_format_price_cents($old_cents)) . ' (pas 49,99 €)' : 'abonnement « ' . $sub_status . ' »'))
                  . " : prévenez cette association à la main.\n";
@@ -360,7 +434,6 @@ if ($fond_cents >= AKF_OLD_FOND_CENTS) {
 $pro_cents = (int)$assokit['price_cents'];
 $pro_eur = number_format($pro_cents / 100, 2, ',', ' ') . ' €';
 echo "\n3. Autres associations facturées " . $old_eur . " HT sur Pro ou l’offre fondateur (baisse à annoncer)\n";
-$icols = ak_db_columns($pdo, 'invoices');
 $p3_plans = [];
 if ($fond_cents < AKF_OLD_FOND_CENTS) $p3_plans[(int)$fond['id']] = ['label' => 'offre fondateur', 'cents' => $fond_cents, 'eur' => $fond_eur, 'key' => $key_prix];
 if ($transformed && $pro_cents > 0 && $pro_cents < AKF_OLD_FOND_CENTS) $p3_plans[(int)$assokit['id']] = ['label' => 'Pro', 'cents' => $pro_cents, 'eur' => $pro_eur, 'key' => 'pro-prix-' . $pro_cents];
@@ -380,19 +453,12 @@ if (!isset($icols['org_id'], $icols['amount_ht_cents'])) {
         WHERE s.plan_id IN ($ids) AND o.deleted_at IS NULL AND COALESCE(o.slug, '') NOT LIKE 'demo%'
         ORDER BY o.id");
     $rows3 = $q3 ? $q3->fetchAll(PDO::FETCH_ASSOC) : [];
-    // Dernière facture de formule : hors option Site internet (plan_code « site-… », site_subscription_id) et hors annulée
-    $last_inv = $pdo->prepare("SELECT amount_ht_cents" . (isset($icols['invoice_number']) ? ", invoice_number" : ", '' AS invoice_number") . " FROM invoices WHERE org_id = ?"
-        . (isset($icols['plan_code']) ? " AND COALESCE(plan_code, '') NOT LIKE 'site-%'" : '')
-        . (isset($icols['site_subscription_id']) ? " AND site_subscription_id IS NULL" : '')
-        . (isset($icols['status']) ? " AND COALESCE(status, '') NOT IN ('cancelled', 'canceled', 'void', 'rejected')" : '')
-        . " ORDER BY " . (isset($icols['issued_at']) ? "COALESCE(issued_at, created_at)" : "id") . " DESC, id DESC LIMIT 1");
+    // Dernière facture de formule ($last_invoice : hors option Site internet et hors facture annulée)
     $todo3 = []; $done3 = 0;
     foreach ($rows3 as $r) {
         $oid = (int)$r['org_id'];
         if (isset($done_orgs[$oid]) || isset($p2_orgs[$oid])) continue;   // déjà traitée en partie 1 ou 2
-        $last_inv->execute([$oid]);
-        $inv = $last_inv->fetch(PDO::FETCH_ASSOC) ?: null;
-        $last_inv->closeCursor();
+        $inv = $last_invoice($oid);
         if (!$inv || (int)$inv['amount_ht_cents'] !== AKF_OLD_FOND_CENTS) continue;
         $plan = $p3_plans[(int)$r['plan_id']];
         if ($once_done($oid, $plan['key'])) { $done3++; continue; }
@@ -431,9 +497,57 @@ if (!isset($icols['org_id'], $icols['amount_ht_cents'])) {
     }
 }
 
+// ============================================================
+// 4. Anciennes formules payantes masquées, hors grille (ex. « essentiel » à 29,99 € HT) : LISTE seulement
+// ============================================================
+// Rien n'est modifié : ces associations gardent leur formule, leurs fonctions et leur prix tant que le Fondateur
+// ne décide pas (docs/stripe-mise-en-service.md, « Formule historique enregistrée sous le slug pro »).
+echo "\n4. Associations sur une ancienne formule payante masquée, hors grille (liste seulement, rien n’est modifié)\n";
+try {
+    $grid_slugs = ['assokit', 'fondateur', 'ak-essentiel', 'ak-equipe', 'sur-mesure', 'pro-essai', 'demarrage'];
+    $pcols = ak_db_columns($pdo, 'asso_plans');
+    $order = ak_sub_order('s2');
+    $q4 = $pdo->query("
+        SELECT o.id AS org_id, o.name, p.slug, p.name AS plan_name, p.price_cents, s.status"
+             . (isset($scols['payment_mode']) ? ", COALESCE(s.payment_mode, '') AS payment_mode" : ", '' AS payment_mode")
+             . (isset($scols['current_period_end']) ? ", s.current_period_end" : ", NULL AS current_period_end") . "
+        FROM organizations o
+        JOIN asso_subscriptions s ON s.id = (SELECT s2.id FROM asso_subscriptions s2 JOIN asso_plans p2 ON p2.id = s2.plan_id
+                                             WHERE s2.org_id = o.id ORDER BY $order LIMIT 1)
+        JOIN asso_plans p ON p.id = s.plan_id
+        WHERE o.deleted_at IS NULL AND COALESCE(o.slug, '') NOT LIKE 'demo%'
+          AND s.status IN ('active', 'overdue', 'past_due', 'pending_payment')
+          AND COALESCE(p.price_cents, 0) > 0
+          AND COALESCE(p.slug, '') NOT IN ('" . implode("','", $grid_slugs) . "') AND COALESCE(p.slug, '') NOT LIKE 'sur-mesure%'"
+          . (isset($pcols['is_visible']) ? " AND COALESCE(p.is_visible, 0) = 0" : '')
+          . (isset($pcols['is_custom_quote']) ? " AND COALESCE(p.is_custom_quote, 0) = 0" : '') . "
+        ORDER BY o.id");
+    $rows4 = $q4 ? $q4->fetchAll(PDO::FETCH_ASSOC) : [];
+    if (!$rows4) echo "Aucune.\n";
+    foreach ($rows4 as $r) {
+        $inv = $last_invoice((int)$r['org_id']);
+        $pm = (string)$r['payment_mode'];
+        echo html_entity_decode(sprintf("  - n° %d « %s » : formule masquée « %s » (slug %s, %s HT/mois), abonnement « %s », paiement %s%s%s",
+            (int)$r['org_id'], $r['name'], $r['plan_name'], $r['slug'], ak_format_price_cents((int)$r['price_cents']), $r['status'],
+            $pm === 'free_grant' ? '« Offert » (jamais facturée)' : ($pm !== '' ? $pm : 'non renseigné'),
+            !empty($r['current_period_end']) ? ', échéance ' . date('d/m/Y', strtotime((string)$r['current_period_end'])) : ', sans échéance',
+            $inv ? ', dernière facture ' . ak_format_price_cents((int)$inv['amount_ht_cents']) : ', aucune facture')) . "\n";
+        if ($pm !== 'free_grant' && (int)$r['price_cents'] > $fond_cents) {
+            echo "      ⚠ cette formule coûte plus que Pro et l’offre fondateur (" . $fond_eur . " HT) : à régler à la main (docs/stripe-mise-en-service.md).\n";
+        }
+    }
+} catch (Throwable $e) {
+    echo "Lecture impossible : " . $e->getMessage() . "\n";
+}
+
 if (!$apply) {
+    // Rien à rattacher (partie 1), à passer au prix actuel (partie 2) ni à prévenir (partie 3) : ne pas inviter à relancer.
+    if (!$cands && !$todo && !$todo3) {
+        echo "\nRien à appliquer : aucune association à rattacher ni à prévenir (relancer avec --apply --email ne changerait rien).\n";
+        exit(0);
+    }
     echo "\nRelancez avec --apply" . ($want_email ? '' : ' --email') . " pour appliquer" . ($stripe_seen ? " ({$stripe_seen} abonnement(s) par carte : signalés, non modifiés sans --stripe-prix)" : '') . ".\n";
     exit(0);
 }
-echo "\n{$ok} association(s) traitée(s), {$fail} échec(s)." . (!$transformed && $fail === 0 && $cands ? " Relancez maintenant la migration 2026-11-09 : assokit deviendra Pro." : '') . "\n";
+echo "\n{$ok} association(s) traitée(s)" . ($offered_n ? " (dont {$offered_n} offerte(s), sans facturation)" : '') . ", {$fail} échec(s)." . (!$transformed && $fail === 0 && $cands ? " Relancez maintenant la migration 2026-11-09 : assokit deviendra Pro." : '') . "\n";
 exit($fail ? 1 : 0);
