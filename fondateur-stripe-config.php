@@ -74,15 +74,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         switch ($action) {
             case 'save_keys':
                 // Champ laissé vide = clé déjà enregistrée gardée (les secrets ne sont jamais réaffichés)
-                $pk = trim((string)($_POST['stripe_publishable_key'] ?? ''));
-                $sk = trim((string)($_POST['stripe_secret_key'] ?? ''));
-                $whs = trim((string)($_POST['stripe_webhook_secret'] ?? ''));
+                // Copier-coller depuis Stripe : espaces, retours à la ligne, espaces insécables ou
+                // caractères invisibles parasites retirés (une clé Stripe n'en contient jamais).
+                $ak_clean_key = static function ($v): string {
+                    return (string)preg_replace('/[\s\x{00A0}\x{200B}-\x{200D}\x{2060}\x{FEFF}]+/u', '', (string)$v);
+                };
+                // Début de ce qui a été collé (5 caractères au plus, jamais la clé) pour un message d'erreur utile
+                $ak_key_hint = static function (string $v): string {
+                    if ($v === '') return '';
+                    return ' Ce qui a été collé commence par « ' . mb_substr($v, 0, 5) . ' » ('
+                        . mb_strlen($v) . ' caractères' . (mb_strpos($v, '…') !== false ? ', avec « … » : clé abrégée, utilisez l’icône copier de Stripe' : '') . ').';
+                };
+                $pk = $ak_clean_key($_POST['stripe_publishable_key'] ?? '');
+                $sk = $ak_clean_key($_POST['stripe_secret_key'] ?? '');
+                $whs = $ak_clean_key($_POST['stripe_webhook_secret'] ?? '');
                 if ($pk === '' && $sk === '' && $whs === '') throw new Exception('Aucune clé saisie.');
-                if ($pk !== '' && !preg_match('/^pk_(test|live)_[A-Za-z0-9]+$/', $pk)) {
-                    throw new Exception('Format de clé publique invalide (pk_test_… ou pk_live_…).');
+                if ($pk !== '' && !preg_match('/^pk_(test|live)_[A-Za-z0-9_]{10,}$/', $pk)) {
+                    throw new Exception('Format de clé publique invalide (pk_test_… ou pk_live_…).' . $ak_key_hint($pk));
                 }
-                if ($sk !== '' && !preg_match('/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/', $sk)) {
-                    throw new Exception('Format de clé secrète invalide (sk_test_… ou sk_live_… ; ou clé restreinte rk_…).');
+                if ($sk !== '' && !preg_match('/^(sk|rk)_(test|live)_[A-Za-z0-9_]{10,}$/', $sk)) {
+                    throw new Exception('Format de clé secrète invalide (sk_test_… ou sk_live_… ; ou clé restreinte rk_…).' . $ak_key_hint($sk));
                 }
                 if ($whs !== '' && !preg_match('/^whsec_[A-Za-z0-9+\/=]+$/', $whs)) {
                     throw new Exception('Format de secret de webhook invalide (whsec_…).');
