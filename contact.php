@@ -228,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $confirm_html .= '<p style="margin:0 0 18px;line-height:1.6;font-size:15px;"><strong>Notre équipe humaine</strong> vous répondra <strong>en moins de 24h ouvrées</strong>. Pas de bot, pas de FAQ qui tourne en rond — juste de vraies réponses, par de vraies personnes 🌿</p>';
                 $confirm_html .= '<p style="margin:0 0 24px;line-height:1.6;font-size:14px;color:#475569;">En attendant, n\'hésitez pas à explorer nos <a href="https://assokit.fr/fonctionnalites" style="color:#047857;font-weight:600;">fonctionnalités</a> ou consulter nos <a href="https://assokit.fr/tarifs" style="color:#047857;font-weight:600;">tarifs</a>.</p>';
                 $confirm_html .= '<hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0;">';
-                $confirm_html .= '<p style="margin:0;font-size:13px;color:#64748B;line-height:1.5;">À très vite,<br><strong style="color:#0F172A;">L\'équipe Assokit</strong> · Édité par RBPS · Évry, France 🇫🇷</p>';
+                $confirm_html .= '<p style="margin:0;font-size:13px;color:#64748B;line-height:1.5;">À très vite,<br><strong style="color:#0F172A;">L\'équipe Assokit</strong> · Édité par ' . htmlspecialchars(pub_legal_identity()['name']) . '</p>';
                 $confirm_html .= '</div>';
                 $confirm_html .= '<p style="text-align:center;font-size:12px;color:#64748B;margin:18px 0 0;">Vous recevez cet email suite à votre demande sur <a href="https://assokit.fr" style="color:#64748B;">assokit.fr</a></p>';
                 $confirm_html .= '</div>';
@@ -395,7 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <label class="contact-consent">
               <input type="checkbox" name="consent" required <?= !empty($_POST['consent']) ? 'checked' : '' ?>>
               <span>
-                J'accepte que mes informations soient utilisées par <strong>RBPS</strong> (éditeur d'Assokit, basé à Évry) pour traiter ma demande, conformément à la <a href="/confidentialite">politique de confidentialité</a>. Mes données ne sont jamais revendues.
+                J'accepte que mes informations soient utilisées par <strong><?= htmlspecialchars(pub_legal_identity()['name']) ?></strong> (éditeur d'Assokit) pour traiter ma demande, conformément à la <a href="/confidentialite">politique de confidentialité</a>. Mes données ne sont jamais revendues.
                 <span class="contact-req">*</span>
               </span>
             </label>
@@ -437,7 +437,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="contact-info-label">Société éditrice</div>
             <?php $legal = pub_legal_identity(); // paramètres société (super-admin) ?>
             <div class="contact-info-value contact-info-rbps"><?= htmlspecialchars($legal['name']) ?></div>
-            <div class="contact-info-sub"><?= htmlspecialchars($legal['city'] ?: 'Évry') ?> · France 🇫🇷<br><?= $legal['siren'] !== '' ? 'SIREN ' . htmlspecialchars($legal['siren']) : 'En cours d\'immatriculation' ?></div>
+            <?php // Ville et pays : adresse des paramètres société, jamais supposés ; numéro : libellé selon le pays
+                  $legal_sub = array_filter([
+                      htmlspecialchars($legal['location']),
+                      $legal['siren'] !== '' ? htmlspecialchars($legal['reg_label'] . ' ' . $legal['siren'])
+                          : (!$legal['configured'] ? 'En cours d\'immatriculation' : ''),
+                  ]); ?>
+            <?php if ($legal_sub): ?><div class="contact-info-sub"><?= implode('<br>', $legal_sub) ?></div><?php endif; ?>
           </div>
 
           <hr class="contact-info-divider">

@@ -31,7 +31,7 @@ const AK_SEO_PAGES = [
     // ============================================================
     'plans' => [
         'title' => 'Tarifs Assokit — Essentiel, Pro, Équipe, Sur-mesure, essai gratuit 14 jours',
-        'description' => 'Essai Pro gratuit 14 jours sans carte bancaire, puis Essentiel, Pro ou Équipe dès 19,99 € HT/mois, sans engagement, ou Sur-mesure sur devis.',
+        'description' => 'Gérez votre association sans y passer vos soirées. Essentiel, Pro ou Équipe : 14 jours d\'essai gratuit, sans carte bancaire, sans engagement. Sur-mesure sur devis.',
         'keywords' => 'tarif logiciel association, prix gestion asso, abonnement Assokit, essai gratuit logiciel association, sans engagement',
         'canonical' => '/tarifs',
         'og_image' => 'https://assokit.fr/assets/og-assokit-home.png',
@@ -114,7 +114,7 @@ const AK_SEO_PAGES = [
     // ============================================================
     'mentions-legales' => [
         'title' => 'Mentions légales — Assokit',
-        'description' => 'Mentions légales d\'Assokit, édité par RBPS basée à Évry, France.',
+        'description' => 'Mentions légales d\'Assokit : éditeur, hébergement, propriété intellectuelle et marque.',
         'canonical' => '/mentions-legales',
         'page_type' => 'website',
         'noindex' => false, // Google aime les mentions légales pour le E-A-T
@@ -198,7 +198,7 @@ const AK_SEO_FAQS = [
         ],
         [
             'q' => 'Y a-t-il des frais cachés ?',
-            'a' => 'Non : les prix sont affichés HT et le montant à payer est indiqué avant tout paiement. Pas de frais d\'installation pour les formules ; l\'option Site internet, facultative, comporte des frais de création de 60,00 € HT, indiqués avant la commande. Pas de frais de résiliation. Toute hausse de prix est annoncée 30 jours avant.',
+            'a' => 'Non : les prix sont affichés HT et le montant à payer est indiqué avant tout paiement. Pas de frais d\'installation pour les formules ; l\'option Site internet, facultative, comporte des frais de création, indiqués sur la page Tarifs et avant la commande. Pas de frais de résiliation. Toute hausse de prix est annoncée 30 jours avant.',
         ],
     ],
 

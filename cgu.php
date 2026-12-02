@@ -1,5 +1,10 @@
 <?php
+require_once __DIR__ . '/config.php';          // paramètres société (identité de l'éditeur)
 require_once __DIR__ . '/includes-public.php';
+// Éditeur du Service : nom légal saisi dans Assokit › Paramètres société (pub_legal_identity ;
+// « RBPS » tant qu'il n'est pas renseigné). Calculé une fois, échappé, repris dans tous les articles.
+$editeur = pub_legal_identity()['name'];
+$editeur_h = pub_h($editeur);
 // ak_billing_hidden() : page vue dans l'application mobile (ou par un compte de démonstration). Le
 // contrat reste le même, mais l'app ne décrit ni le mode de paiement ni le lien Tarifs (masqué par
 // l'app, ce qui laissait « décrites sur la page  : ») : Apple 3.1.1 / 3.1.3 f, paiements Google Play.
@@ -39,7 +44,7 @@ render_public_nav('');
   <div class="pub-container-narrow">
     <article class="pub-article-content">
       <h2>1. Objet</h2>
-      <p>Les présentes conditions générales (CGU/CGV) régissent l'utilisation du service Assokit, édité par RBPS, accessible à l'adresse <a href="https://assokit.fr">assokit.fr</a>. En s'inscrivant, l'utilisateur accepte sans réserve les présentes conditions.</p>
+      <p>Les présentes conditions générales (CGU/CGV) régissent l'utilisation du service Assokit, édité par <?= $editeur_h ?>, accessible à l'adresse <a href="https://assokit.fr">assokit.fr</a>. En s'inscrivant, l'utilisateur accepte sans réserve les présentes conditions.</p>
 
       <h2>2. Définitions</h2>
       <ul>
@@ -82,7 +87,7 @@ render_public_nav('');
            l'ouverture commerciale de l'option (durée minimale, frais de création non remboursables, impayé,
            rôle d'hébergeur au sens de la LCEN et du règlement européen sur les services numériques). -->
       <h2 id="option-site-internet">4 bis. Option « Site internet Assokit »</h2>
-      <p>L’option « Site internet Assokit » est un service facultatif, distinct des formules : RBPS prépare, met en ligne et héberge un site internet de présentation de la structure, que la structure modifie et republie ensuite elle-même depuis son espace.</p>
+      <p>L’option « Site internet Assokit » est un service facultatif, distinct des formules : <?= $editeur_h ?> prépare, met en ligne et héberge un site internet de présentation de la structure, que la structure modifie et republie ensuite elle-même depuis son espace.</p>
       <ul>
         <li><strong>Souscription.</strong> L’option est commandée depuis l’espace de la structure (rubrique « Mon abonnement »), par un administrateur, lorsque la structure est abonnée à une formule payante : Essentiel, Pro, Équipe, offre fondateur ou Sur-mesure. Elle ne peut pas être commandée pendant un essai gratuit tant qu’aucune formule n’a été souscrite. La commande vaut acceptation du présent article, dans sa version en vigueur à cette date.</li>
         <li><strong>Contenu du site.</strong> Le site présente la structure à partir des informations qu’elle saisit (présentation, activités, horaires, lieux, contact) et de celles de son espace qu’elle choisit d’y afficher (événements, projets, campagnes d’adhésion et de dons), ainsi que ses mentions légales. Il est accessible à l’adresse <code>https://assokit.fr/site/&lt;identifiant&gt;</code>, l’identifiant étant choisi lors de la commande. Le nom de domaine personnel (par exemple « www.mon-association.fr ») n’est pas inclus.</li>
@@ -91,8 +96,8 @@ render_public_nav('');
         <li><strong>Durée minimale.</strong> L’option est souscrite pour une durée minimale de 12 mois à compter du début de la première mensualité (paiement de la commande par carte, ou date de la première facture mensuelle en cas de paiement par virement). À l’issue de cette période, elle se poursuit de mois en mois et reste résiliable à tout moment. Aucune hausse de prix ne s’applique pendant la durée minimale ; ensuite, la règle des 30 jours de l’article 4 s’applique.</li>
         <li><strong>Résiliation.</strong> La structure peut demander la résiliation de l’option à tout moment depuis son espace. L’engagement court jusqu’à son terme : une résiliation demandée pendant la durée minimale prend effet à la fin de celle-ci, les mensualités restant dues jusque-là ; demandée ensuite, elle prend effet à la fin de la période mensuelle en cours, déjà payée. La date d’effet est indiquée dans l’espace et confirmée par e-mail. Aucune autre somme n’est due.</li>
         <li><strong>Frais de création.</strong> Ils rémunèrent la préparation et la mise en ligne du site ; ils ne sont pas remboursables une fois le site préparé.</li>
-        <li><strong>Mise en ligne.</strong> RBPS prépare le site à partir des informations fournies par la structure et le met en ligne, sans délai garanti. La structure le modifie et le republie ensuite elle-même depuis son espace.</li>
-        <li><strong>Responsabilité du contenu.</strong> La structure est l’éditrice de son site : elle est seule responsable de son contenu (textes, images, liens) et des mentions légales qui doivent y figurer, qu’elle renseigne et tient à jour. L’article 7 (obligations de l’Utilisateur, contenus inacceptables) s’applique au site. RBPS en est l’hébergeur : un contenu manifestement illicite qui lui est signalé peut être retiré, ou le site mis hors ligne. Un espace suspendu n’a plus de site accessible au public.</li>
+        <li><strong>Mise en ligne.</strong> <?= $editeur_h ?> prépare le site à partir des informations fournies par la structure et le met en ligne, sans délai garanti. La structure le modifie et le republie ensuite elle-même depuis son espace.</li>
+        <li><strong>Responsabilité du contenu.</strong> La structure est l’éditrice de son site : elle est seule responsable de son contenu (textes, images, liens) et des mentions légales qui doivent y figurer, qu’elle renseigne et tient à jour. L’article 7 (obligations de l’Utilisateur, contenus inacceptables) s’applique au site. <?= $editeur_h ?> en est l’hébergeur : un contenu manifestement illicite qui lui est signalé peut être retiré, ou le site mis hors ligne. Un espace suspendu n’a plus de site accessible au public.</li>
         <li><strong>Hébergement.</strong> Le site est hébergé en France, avec le reste du Service (article 6).</li>
         <li><strong>Défaut de paiement.</strong> En cas de paiement refusé ou de facture impayée, la structure est prévenue par e-mail et dispose de <strong>15 jours</strong> pour régulariser. Sans régularisation, le site est mis hors ligne ; son contenu est conservé et le site est remis en ligne après régularisation. Les mensualités de la durée minimale restent dues.</li>
         <li><strong>Lien avec la formule.</strong> Une fois commandée, l’option ne dépend plus de la formule : si l’abonnement à la formule prend fin, l’option continue jusqu’à sa résiliation et le site reste en ligne ; en accès limité, il ne peut plus être modifié ni republié.</li>
@@ -101,9 +106,9 @@ render_public_nav('');
 <?php endif; ?>
 
       <h2>5. Propriété des données</h2>
-      <p><strong>Vos données vous appartiennent.</strong> RBPS ne s'octroie aucun droit sur les données téléversées par l'Utilisateur. Un export complet est disponible à tout moment.</p>
+      <p><strong>Vos données vous appartiennent.</strong> <?= $editeur_h ?> ne s'octroie aucun droit sur les données téléversées par l'Utilisateur. Un export complet est disponible à tout moment.</p>
 
-      <h2>6. Engagements de RBPS</h2>
+      <h2>6. Engagements de <?= $editeur_h ?></h2>
       <ul>
         <li>Disponibilité de service supérieure à 99% sur l'année</li>
         <li>Hébergement en France (O2Switch, Clermont-Ferrand)</li>
@@ -123,7 +128,7 @@ render_public_nav('');
       </ul>
 
       <h3 id="contenus-inacceptables">Contenus inacceptables et signalements : tolérance zéro</h3>
-      <p>RBPS applique une <strong>tolérance zéro</strong> envers les contenus inacceptables et les utilisateurs abusifs. Sont notamment interdits, dans les messages, les documents et tout contenu partagé sur le Service : les contenus illicites, haineux ou discriminatoires, le harcèlement et les menaces, les contenus à caractère sexuel, les contenus violents, les propos diffamatoires ou injurieux, ainsi que le spam.</p>
+      <p><?= $editeur_h ?> applique une <strong>tolérance zéro</strong> envers les contenus inacceptables et les utilisateurs abusifs. Sont notamment interdits, dans les messages, les documents et tout contenu partagé sur le Service : les contenus illicites, haineux ou discriminatoires, le harcèlement et les menaces, les contenus à caractère sexuel, les contenus violents, les propos diffamatoires ou injurieux, ainsi que le spam.</p>
       <p><strong>Signaler un contenu</strong> : dans l’application, appuyez longuement sur un message, puis touchez <strong>« Signaler ce message »</strong> ; vous pouvez aussi masquer les messages de son auteur. Sur le site comme dans l’application, vous pouvez également écrire au support (rubrique « Support ») ou à <a href="mailto:contact@assokit.fr?subject=Signalement">contact@assokit.fr</a>.</p>
       <p>Tout signalement est <strong>examiné sous 24 heures</strong>. Un contenu contraire aux présentes conditions est <strong>retiré</strong>, et son auteur peut être <strong>exclu</strong> du Service (compte désactivé), sans préjudice des signalements aux autorités compétentes lorsque la loi l’impose.</p>
 
@@ -131,16 +136,16 @@ render_public_nav('');
       <p>L’abonnement est <strong>sans engagement de durée</strong><?= $cgu_in_app ? ' (hors options à durée minimale, voir l’article 4)' : ' (hors option Site internet, voir <a href="#option-site-internet">article 4 bis</a>)' ?>. L'Utilisateur peut le résilier à tout moment, sans frais, <?= $cgu_in_app ? 'depuis son espace sur le site' : 'depuis son espace (rubrique « Mon abonnement »)' ?> ou par e-mail. La résiliation prend effet à la <strong>fin de la période mensuelle en cours</strong>, déjà payée : l’accès à la formule est maintenu jusqu’à cette date et aucun nouveau prélèvement n’a lieu. Aucun remboursement au prorata n’est effectué pour la période entamée. La résiliation est confirmée par e-mail, avec la date de fin d’accès.<?= $cgu_in_app ? '' : ' Une souscription faite pendant l’essai gratuit peut être annulée sans frais jusqu’au premier prélèvement (§ 4) : rien n’est prélevé et l’essai continue jusqu’à sa fin.' ?></p>
       <p>Après la résiliation de l’abonnement, le compte passe en accès limité : les données restent conservées et exportables, et l’Utilisateur peut reprendre un abonnement à tout moment.</p>
       <p><strong>Suppression d’un compte personnel par son titulaire</strong> (depuis son espace, sur le site ou dans l’application) : les données d’identification du compte sont anonymisées immédiatement et la connexion n’est plus possible ; il appartient donc à l’Utilisateur d’exporter ses données avant (Paramètres › Compte). Les contenus qu’il a partagés dans son association restent dans les dossiers de celle-ci, signés « Compte supprimé », tant que l’association utilise le Service. Un compte retiré par un administrateur de l’association reste 30 jours dans la corbeille de l’association, puis il est anonymisé de la même façon.</p>
-      <p><strong>Fermeture de l’espace d’une association</strong> (sur demande à <a href="mailto:contact@assokit.fr">contact@assokit.fr</a>, ou depuis l’application, Paramètres › Supprimer mon compte, quand le compte est le seul de l’association) : RBPS conserve les données 30 jours pour permettre de les exporter, puis les supprime définitivement, à l’exception des pièces comptables, conservées 10 ans (obligation comptable). Le détail figure sur la page <a href="/suppression-compte">Supprimer votre compte</a>.</p>
+      <p><strong>Fermeture de l’espace d’une association</strong> (sur demande à <a href="mailto:contact@assokit.fr">contact@assokit.fr</a>, ou depuis l’application, Paramètres › Supprimer mon compte, quand le compte est le seul de l’association) : <?= $editeur_h ?> conserve les données 30 jours pour permettre de les exporter, puis les supprime définitivement, à l’exception des pièces comptables, conservées 10 ans (obligation comptable). Le détail figure sur la page <a href="/suppression-compte">Supprimer votre compte</a>.</p>
 
       <h2>9. Propriété intellectuelle</h2>
-      <p>Le Service — son code source, sa conception, son architecture, ses interfaces, ses textes, ses bases de données, sa marque et son identité visuelle — est la propriété exclusive de <strong>Raphaël Badr Pujol-Siwane</strong>, auteur et titulaire de l'ensemble des droits de propriété intellectuelle qui s'y attachent, y compris ceux portant sur l'innovation qu'il met en œuvre. RBPS exploite le Service sur autorisation du titulaire des droits.</p>
+      <p>Le Service — son code source, sa conception, son architecture, ses interfaces, ses textes, ses bases de données, sa marque et son identité visuelle — est la propriété exclusive de <strong>Raphaël Badr Pujol-Siwane</strong>, auteur et titulaire de l'ensemble des droits de propriété intellectuelle qui s'y attachent, y compris ceux portant sur l'innovation qu'il met en œuvre. <?= $editeur_h ?> exploite le Service sur autorisation du titulaire des droits.</p>
       <p>« Assokit » est une <strong>marque déposée</strong> auprès de l'INPI sous le numéro national <strong>26 5259962</strong> (dépôt du 20 mai 2026). Le logo et l'identité visuelle sont protégés au même titre.</p>
       <p>Aucune licence n'est accordée à l'Utilisateur en dehors d'un droit d'usage personnel, non exclusif et non cessible du Service pendant la durée de son abonnement. Sont notamment interdites, sans autorisation écrite préalable : la reproduction, l'adaptation, la traduction, la diffusion, la mise à disposition de tiers, la décompilation en dehors des cas prévus par la loi, ainsi que l'extraction ou la réutilisation substantielle des bases de données.</p>
       <p>Les contenus téléversés par l'Utilisateur (données de son association, documents, fichiers) restent sa propriété pleine et entière. L'ensemble est régi par le droit français, et notamment par le Code de la propriété intellectuelle. Voir également les <a href="/mentions-legales">mentions légales</a>.</p>
 
       <h2>10. Limitation de responsabilité</h2>
-      <p>RBPS ne pourra être tenue responsable des dommages indirects (perte d'exploitation, perte de bénéfices, etc.) résultant de l'utilisation du Service. Sa responsabilité est en tout état de cause limitée au montant des sommes versées par l'Utilisateur sur les 12 derniers mois.</p>
+      <p><?= $editeur_h ?> ne pourra être tenue responsable des dommages indirects (perte d'exploitation, perte de bénéfices, etc.) résultant de l'utilisation du Service. Sa responsabilité est en tout état de cause limitée au montant des sommes versées par l'Utilisateur sur les 12 derniers mois.</p>
 
       <h2 id="integrations">11. Intégrations tierces (Google API)</h2>
       <p>Le Service propose des intégrations optionnelles avec des services tiers, notamment <strong>Google Calendar</strong>, qui sont soumises aux conditions d'utilisation du fournisseur tiers concerné.</p>
@@ -151,21 +156,21 @@ render_public_nav('');
       </ul>
       <p>L'utilisation et le transfert des données reçues des API Google par Assokit respectent la <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, y compris les exigences de <strong>Limited Use</strong>. Les conditions détaillées d'usage des données Google figurent dans notre <a href="/confidentialite#google-api">politique de confidentialité — section 12</a>.</p>
       <p>L'Utilisateur peut révoquer cette autorisation à tout moment depuis son espace Assokit (Paramètres → Intégrations → Déconnecter) ou depuis son compte Google (<a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>).</p>
-      <p>RBPS ne saurait être tenue responsable d'une indisponibilité, d'une limitation, d'une modification ou d'une suppression des API Google indépendante de sa volonté.</p>
+      <p><?= $editeur_h ?> ne saurait être tenue responsable d'une indisponibilité, d'une limitation, d'une modification ou d'une suppression des API Google indépendante de sa volonté.</p>
 
       <h2 id="paiements-en-ligne">11 bis. Paiements en ligne reçus par l’Utilisateur (Stripe Connect)</h2>
       <p>Le Service permet à la structure (association, entreprise) de faire payer en ligne, par carte bancaire, Apple Pay, Google Pay ou prélèvement SEPA, ses propres <strong>factures</strong>, <strong>cotisations</strong> et <strong>dons</strong>, par l’intermédiaire du prestataire de paiement <strong>Stripe</strong> (Stripe Payments Europe, Ltd., Irlande).</p>
       <ul>
         <li><strong>Compte Stripe de la structure.</strong> Pour activer cette fonction, la structure ouvre son propre compte Stripe depuis son espace (« Paiements en ligne ») et accepte, auprès de Stripe, les conditions de service de Stripe (<a href="https://stripe.com/fr/legal/ssa" target="_blank" rel="noopener">accord de services Stripe</a>, y compris l’accord applicable aux comptes connectés). Stripe vérifie son identité, celle de son représentant légal et son compte bancaire.</li>
         <li><strong>La structure est le vendeur.</strong> Elle est seule bénéficiaire des paiements : les fonds sont versés directement par le payeur sur le compte Stripe de la structure, puis par Stripe sur son compte bancaire. Elle reste seule responsable de ce qu’elle vend ou collecte, de ses prix, de ses factures, de ses remboursements, des contestations de paiement et de ses obligations comptables, fiscales et, le cas échéant, de délivrance des reçus fiscaux (Assokit n’émet aucun reçu fiscal).</li>
-        <li><strong>Assokit est un intermédiaire technique.</strong> RBPS fournit le logiciel qui affiche les liens de paiement et enregistre les paiements reçus ; elle n’encaisse, ne détient et ne transfère aucun fonds, n’est pas un prestataire de services de paiement et n’est pas partie aux transactions entre la structure et ses payeurs.</li>
-        <li><strong>Frais.</strong> Les frais de Stripe sont à la charge de la structure et prélevés par Stripe sur chaque paiement, selon ses tarifs. RBPS ne prélève <strong>aucune commission</strong> sur ces paiements à ce jour ; toute commission future serait annoncée dans les conditions de l’article 12.</li>
-        <li><strong>Données des payeurs.</strong> Assokit traite, pour le compte de la structure, le nom, l’adresse e-mail, le montant et les références Stripe de chaque paiement (enregistrement du paiement, reçu envoyé au payeur). Les données de carte et les coordonnées bancaires des payeurs sont traitées par Stripe ; RBPS n’y a jamais accès.</li>
+        <li><strong>Assokit est un intermédiaire technique.</strong> <?= $editeur_h ?> fournit le logiciel qui affiche les liens de paiement et enregistre les paiements reçus ; elle n’encaisse, ne détient et ne transfère aucun fonds, n’est pas un prestataire de services de paiement et n’est pas partie aux transactions entre la structure et ses payeurs.</li>
+        <li><strong>Frais.</strong> Les frais de Stripe sont à la charge de la structure et prélevés par Stripe sur chaque paiement, selon ses tarifs. <?= $editeur_h ?> ne prélève <strong>aucune commission</strong> sur ces paiements à ce jour ; toute commission future serait annoncée dans les conditions de l’article 12.</li>
+        <li><strong>Données des payeurs.</strong> Assokit traite, pour le compte de la structure, le nom, l’adresse e-mail, le montant et les références Stripe de chaque paiement (enregistrement du paiement, reçu envoyé au payeur). Les données de carte et les coordonnées bancaires des payeurs sont traitées par Stripe ; <?= $editeur_h ?> n’y a jamais accès.</li>
         <li><strong>Déconnexion.</strong> La structure peut désactiver les paiements en ligne à tout moment depuis son espace ; son compte Stripe et les fonds qui s’y trouvent restent les siens. Stripe peut limiter ou fermer un compte selon ses propres conditions.</li>
       </ul>
 
       <h2>12. Modifications</h2>
-      <p>RBPS se réserve le droit de modifier les présentes conditions. Les Utilisateurs seront informés par email au moins 30 jours avant l'entrée en vigueur des modifications substantielles.</p>
+      <p><?= $editeur_h ?> se réserve le droit de modifier les présentes conditions. Les Utilisateurs seront informés par email au moins 30 jours avant l'entrée en vigueur des modifications substantielles.</p>
 
       <h2>13. Droit applicable et juridiction</h2>
       <p>Les présentes conditions sont soumises au droit français. En cas de litige, et après tentative de résolution amiable, les tribunaux français seront seuls compétents.</p>

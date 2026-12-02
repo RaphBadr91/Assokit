@@ -2,11 +2,14 @@
 /**
  * a-propos.php — PATCH 6.1
  * --------------------------------------------------------------
- * Sans mention Latitude91 → "société en cours d'immatriculation à Évry"
- * Édité par RBPS
+ * Sans mention Latitude91. Éditeur : société des Paramètres société (Assokit › Paramètres
+ * société, pub_legal_identity) ; « RBPS » tant que le nom légal n'est pas renseigné, sans
+ * nationalité ni ville écrites en dur (elles viennent de l'adresse saisie).
  * --------------------------------------------------------------
  */
+require_once __DIR__ . '/config.php';          // paramètres société (identité de l'éditeur)
 require_once __DIR__ . '/includes-public.php';
+$L = pub_legal_identity();
 
 $breadcrumb = build_breadcrumb_jsonld([
     ['name' => 'Accueil',   'url' => '/'],
@@ -69,10 +72,12 @@ render_public_nav('a-propos');
         « Notre obsession : que vous oubliez Assokit. Qu'il s'efface derrière ce qui compte vraiment.<br>Pas qu'il devienne votre nouvelle corvée. »
       </blockquote>
 
-      <h2 style="font-size:28px;color:var(--c-encre);">Édité par RBPS</h2>
+      <h2 style="font-size:28px;color:var(--c-encre);">Édité par <?= pub_h($L['name']) ?></h2>
       <p>
-        Assokit est un produit édité par <strong>RBPS</strong>, structure française basée à <strong>Évry</strong>,
-        actuellement <strong>en cours d'immatriculation</strong>.
+        Assokit est un produit édité par <strong><?= pub_h($L['name']) ?></strong><?php
+        if ($L['location'] !== ''): ?>, dont le siège est situé à <strong><?= pub_h($L['location']) ?></strong><?php endif;
+        if (!$L['configured']): ?>, actuellement <strong>en cours d'immatriculation</strong><?php endif; ?>.
+        Les informations légales complètes figurent dans les <a href="/mentions-legales">mentions légales</a>.
       </p>
       <p>
         Nous sommes une <strong>petite équipe</strong>, avec une exigence haute sur trois choses :

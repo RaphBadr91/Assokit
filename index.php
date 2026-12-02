@@ -11,13 +11,17 @@ require_once __DIR__ . '/includes-public.php';
 // Grille : essai Pro gratuit 14 jours, puis Essentiel, Pro, Équipe « dès 19,99 € HT/mois »
 // (includes-pricing.php : dernier relevé des prix en base, la page n'ouvre pas la base)
 require_once __DIR__ . '/includes-pricing.php';
+require_once __DIR__ . '/_landing-seo.php';   // bloc « Tarifs » commun (ak_landing_pricing / ak_plan_cards)
 $offer_from = ak_offer_from_price();
+// Volumes de la grille (« de 50 à 3 000 membres ») : lus comme les prix, jamais écrits en dur
+$home_grid = ak_pricing_state()['plans'];
+$home_fmt = fn($n) => number_format((int)$n, 0, ',', "\u{00A0}");
 // Option « Site internet Assokit » : prix du dernier relevé (clé « site » d'uploads/offer-price.json) ;
 // rien n'est affiché tant qu'elle n'est pas proposée à la vente (Pilotage › Plans tarifaires)
 $site_opt = ak_site_option_price(null);
 $site_opt_line = $site_opt['sellable']
-    ? 'En option, avec toute formule payante, nous préparons et mettons en ligne le site internet de votre structure : '
-      . $site_opt['setup_label'] . ' de création, puis ' . $site_opt['monthly_label'] . ', engagement minimum de ' . $site_opt['min_months'] . ' mois.'
+    ? 'Option Site internet : votre site pro, hébergé et mis à jour depuis Assokit. '
+      . ak_eur_short($site_opt['setup_cents']) . ' HT à la création, puis ' . ak_eur_short($site_opt['monthly_cents']) . ' HT/mois (engagement ' . $site_opt['min_months'] . ' mois).'
     : '';
 
 // === FAQ (source unique : alimente le schema FAQPage ET la section visible) ===
@@ -36,7 +40,7 @@ $home_faqs = [
     ],
     [
         'q' => "Combien coûte Assokit ?",
-        'a' => "Assokit se teste gratuitement pendant 14 jours, sans carte bancaire et sans engagement, avec toutes les fonctions de la formule Pro. Ensuite, vous choisissez votre formule, " . $offer_from . " : Essentiel (" . ak_plan_price('ak-essentiel')['per_month'] . "), Pro (" . ak_plan_price('assokit')['per_month'] . ") ou Équipe (" . ak_plan_price('ak-equipe')['per_month'] . "), résiliable à tout moment. Équipe convient aussi aux petites fédérations qui réunissent leurs membres dans un seul espace ; les grandes fédérations, les ligues, les têtes de réseau et les collectivités territoriales qui suivent plusieurs structures peuvent demander une offre Sur-mesure, sur devis."
+        'a' => "14 jours d'essai gratuit, sans carte bancaire, avec toutes les fonctions de Pro. Ensuite : Essentiel (" . ak_plan_price('ak-essentiel')['per_month'] . "), Pro (" . ak_plan_price('assokit')['per_month'] . ") ou Équipe (" . ak_plan_price('ak-equipe')['per_month'] . "), sans engagement. Fédération ou collectivité ? Offre sur-mesure, sur devis."
             . ($site_opt_line !== '' ? ' ' . $site_opt_line : ''),
     ],
     [
@@ -1051,7 +1055,7 @@ render_public_nav('');
           <span>🇫🇷 Hébergé en France</span>
           <span>🔒 Respect du RGPD</span>
           <span>⚡ Support sous 24 h ouvrées</span>
-          <span>🏢 Édité par RBPS</span>
+          <span>🏢 Édité par <?= pub_h(pub_legal_identity()['name']) ?></span>
           <span>💚 Données sécurisées</span>
         </div>
         <p class="pub-hero-motto">Simple à prendre en main. Puissant au quotidien. <em>Humain quand il le faut.</em></p>
@@ -1254,19 +1258,16 @@ render_public_nav('');
         <div class="pub-promise-ico">📈</div>
         <h3>Un outil qui grandit avec vous</h3>
         <p class="pub-promise-tagline">Essentiel, Pro, Équipe · vos données vous suivent.</p>
-        <p>Vous démarrez petit, vous grandissez tranquillement : de 50 à 3&nbsp;000 membres, vous changez de formule sans rien migrer ni ressaisir. Au-delà, ou pour une grande fédération, un réseau ou une collectivité qui suit plusieurs structures, l’offre Sur-mesure prend le relais.</p>
+        <p>Vous démarrez petit, vous grandissez tranquillement<?php if (!empty($home_grid['ak-essentiel']['adherents']) && !empty($home_grid['ak-equipe']['adherents'])): ?> : de <?= pub_h($home_fmt($home_grid['ak-essentiel']['adherents'])) ?> à <?= pub_h($home_fmt($home_grid['ak-equipe']['adherents'])) ?> membres<?php endif; ?>, vous changez de formule sans rien migrer ni ressaisir. Au-delà, ou pour une grande fédération, un réseau ou une collectivité qui suit plusieurs structures, l’offre Sur-mesure prend le relais.</p>
       </div>
 
       <!-- 7 — Prix clairs (l'ancienne promesse « domaine personnel » est retirée : fonction non livrée) -->
       <div class="pub-promise">
         <span class="pub-promise-num">07</span>
         <div class="pub-promise-ico">💶</div>
-        <h3>Des prix clairs, <?= $site_opt_line !== '' ? 'des formules sans engagement' : 'sans engagement' ?></h3>
-        <p class="pub-promise-tagline">Trois formules <?= pub_h($offer_from) ?> · essai gratuit de 14 jours · Sur-mesure sur devis.</p>
-        <p>Essentiel (<?= pub_h(ak_plan_price('ak-essentiel')['per_month']) ?>), Pro (<?= pub_h(ak_plan_price('assokit')['per_month']) ?>) ou Équipe (<?= pub_h(ak_plan_price('ak-equipe')['per_month']) ?>) : vous choisissez jusqu’où Assokit travaille à votre place, et vous changez de formule quand vous voulez. <?= pub_h(ak_vat_note()) ?> <a href="/tarifs" style="color:var(--c-emeraude-dark);font-weight:600;">Comparer les formules</a></p>
-        <?php if ($site_opt_line !== ''): ?>
-        <p class="ak-upsell"><?= pub_h($site_opt_line) ?> <a href="/tarifs#option-site-internet" style="color:var(--c-emeraude-dark);font-weight:600;">Découvrir l’option Site internet</a></p>
-        <?php endif; ?>
+        <h3>Des prix clairs, sans engagement</h3>
+        <p class="pub-promise-tagline">Essentiel, Pro, Équipe <?= pub_h($offer_from) ?> · 14 jours d’essai gratuit.</p>
+        <p>Vous choisissez jusqu’où Assokit travaille à votre place, et vous changez de formule quand vous voulez. <a href="#formules" style="color:var(--c-emeraude-dark);font-weight:600;">Voir les formules</a></p>
       </div>
 
     </div>
@@ -1468,6 +1469,11 @@ render_public_nav('');
     </div>
   </div>
 </section>
+
+<!-- ============================================================ -->
+<!-- TARIFS : les trois formules (ak_landing_pricing, _landing-seo.php ; prix et volumes en base) -->
+<!-- ============================================================ -->
+<?php ak_landing_pricing('Gérez votre association <em>sans y passer vos soirées</em>.'); ?>
 
 <!-- ============================================================ -->
 <!-- FAQ (rich results Google : FAQPage) -->

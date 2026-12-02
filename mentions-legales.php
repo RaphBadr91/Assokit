@@ -3,10 +3,13 @@ require_once __DIR__ . '/config.php';          // paramètres société (identit
 require_once __DIR__ . '/includes-public.php';
 
 $L = pub_legal_identity();
+// LCEN art. 6-III : une personne morale doit indiquer son siège social. Aucune adresse n'est inventée :
+// tant qu'elle manque dans Paramètres société, le journal d'erreurs le signale à chaque affichage.
+if ($L['address'] === '') error_log('[mentions-legales] adresse du siège social absente des Paramètres société (/fondateur-cockpit/societe)');
 
 render_public_head([
     'title'       => 'Mentions légales',
-    'description' => 'Mentions légales du site Assokit, édité par RBPS.',
+    'description' => 'Mentions légales du site Assokit, édité par ' . $L['name'] . ' : éditeur, hébergement, propriété intellectuelle et marque.',
     'path'        => '/mentions-legales',
 ]);
 render_public_nav('');
@@ -16,18 +19,21 @@ render_public_nav('');
     <div class="pub-breadcrumb"><a href="/">Accueil</a><span class="pub-breadcrumb-sep">›</span><strong style="color:var(--c-encre);">Mentions légales</strong></div>
     <h1 class="pub-h1" style="font-size:36px;">Mentions légales</h1>
     <?php /* Date de version : à changer seulement quand le texte change */ ?>
-    <p class="pub-tagline">Version du 12/10/2026</p>
+    <p class="pub-tagline">Version du 02/12/2026</p>
   </div>
 </section>
 <section class="pub-section" style="padding-top:0;">
   <div class="pub-container-narrow">
     <article class="pub-article-content">
       <h2>Éditeur du site</h2>
-      <p>Le site <strong>assokit.fr</strong> est édité par <strong><?= pub_h($L['name']) ?></strong>, structure française basée à <strong><?= pub_h($L['city'] ?: 'Évry') ?></strong>.</p>
+      <?php /* Identité de l'éditeur : Paramètres société (pub_legal_identity). Aucune nationalité ni
+               ville n'est écrite en dur : elles viennent de l'adresse saisie, et sont omises sans elle. */ ?>
+      <p>Le site <strong>assokit.fr</strong> est édité par <strong><?= pub_h($L['name']) ?></strong><?= $L['location'] !== '' ? ', dont le siège est situé à ' . pub_h($L['location']) : '' ?>.</p>
       <ul>
-        <li>Forme juridique : <?= $L['form'] !== '' ? pub_h($L['form']) . ($L['capital'] !== '' ? ' au capital de ' . pub_h($L['capital']) : '') : 'en cours d’immatriculation en France' ?></li>
-        <li>Siège social : <?= pub_h($L['address'] ?: 'Évry, France') ?></li>
-        <?php if ($L['siren'] !== ''): ?><li>SIREN : <?= pub_h($L['siren']) ?><?= $L['rcs'] !== '' ? ' · ' . pub_h($L['rcs']) : '' ?></li><?php endif; ?>
+        <?php if ($L['form'] !== ''): ?><li>Forme juridique : <?= pub_h($L['form']) . ($L['capital'] !== '' ? ' au capital de ' . pub_h($L['capital']) : '') ?></li>
+        <?php elseif (!$L['configured']): ?><li>Statut : société en cours d’immatriculation</li><?php endif; ?>
+        <?php if ($L['address'] !== ''): ?><li>Siège social : <?= pub_h($L['address']) ?></li><?php endif; ?>
+        <?php if ($L['siren'] !== ''): ?><li><?= pub_h($L['reg_label']) ?> : <?= pub_h($L['siren']) ?><?= $L['rcs'] !== '' ? ' · ' . pub_h($L['rcs']) : '' ?></li><?php endif; ?>
         <?php if ($L['vat'] !== ''): ?><li>N° de TVA intracommunautaire : <?= pub_h($L['vat']) ?></li><?php endif; ?>
         <li>Téléphone : <a href="tel:<?= pub_h(preg_replace('/[^0-9+]/', '', $L['phone'])) ?>"><?= pub_h($L['phone']) ?></a></li>
         <li>Email : <a href="mailto:<?= pub_h($L['email']) ?>"><?= pub_h($L['email']) ?></a></li>
@@ -77,11 +83,11 @@ render_public_nav('');
         usage de la marque, de sa dénomination ou de son logo sans autorisation engage la
         responsabilité de son auteur au sens de l'article L713-2 du Code de la propriété
         intellectuelle.</p>
-      <p>L'exploitation du site et du service est assurée par <strong>RBPS</strong>, sur autorisation
+      <p>L'exploitation du site et du service est assurée par <strong><?= pub_h($L['name']) ?></strong>, sur autorisation
         du titulaire des droits.</p>
 
       <h2>Limitation de responsabilité</h2>
-      <p>RBPS met tout en œuvre pour assurer l'exactitude des informations diffusées sur ce site mais ne saurait être tenue responsable d'erreurs ou omissions. L'utilisateur est seul responsable de l'utilisation qu'il fait des informations.</p>
+      <p><?= pub_h($L['name']) ?> met tout en œuvre pour assurer l'exactitude des informations diffusées sur ce site mais ne saurait être tenue responsable d'erreurs ou omissions. L'utilisateur est seul responsable de l'utilisation qu'il fait des informations.</p>
 
       <h2>Droit applicable</h2>
       <p>Assokit, sa marque, son logo et son code source sont régis par le <strong>droit français</strong>,

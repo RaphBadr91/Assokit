@@ -172,22 +172,33 @@ function ak_seo_render(array $opts = []): void {
  * Render le JSON-LD Organization (à mettre une seule fois, dans le footer global).
  */
 function ak_seo_render_organization_jsonld(): void {
+    // Société éditrice : Paramètres société (company_settings, company-helpers.php) quand la base est
+    // ouverte ; « RBPS » sinon. L'adresse n'est donnée que si elle est renseignée (jamais supposée).
+    $co = [];
+    if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO && is_file(__DIR__ . '/company-helpers.php')) {
+        require_once __DIR__ . '/company-helpers.php';
+        $co = ak_company() ?: [];
+    }
+    $cv = static fn(string $k): string => trim((string) ($co[$k] ?? ''));
+    $address = array_filter([
+        '@type' => 'PostalAddress',
+        'streetAddress' => $cv('address_street'),
+        'addressLocality' => $cv('address_city'),
+        'postalCode' => $cv('address_zip'),
+        'addressCountry' => strtoupper($cv('address_country')),
+    ], static fn($v) => $v !== '');
     $data = [
         '@context' => 'https://schema.org',
         '@type' => 'Organization',
         'name' => 'Assokit',
-        'legalName' => 'RBPS',
+        'legalName' => $cv('legal_name') !== '' ? $cv('legal_name') : 'RBPS',
         'url' => AK_SEO_BASE_URL,
         'logo' => AK_SEO_BASE_URL . '/assets/logo.png',
         'description' => 'Logiciel français de gestion d\'associations loi 1901 et TPE.',
         'foundingDate' => '2026',
-        'address' => [
-            '@type' => 'PostalAddress',
-            'addressLocality' => 'Évry',
-            'addressRegion' => 'Île-de-France',
-            'postalCode' => '91000',
-            'addressCountry' => 'FR',
-        ],
+    ];
+    if (count($address) > 1) $data['address'] = $address;
+    $data += [
         'contactPoint' => [
             '@type' => 'ContactPoint',
             'email' => 'contact@assokit.fr',
@@ -201,7 +212,8 @@ function ak_seo_render_organization_jsonld(): void {
         ],
     ];
     echo "\n" . '<script type="application/ld+json">' . "\n";
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    // JSON_HEX_TAG : une valeur saisie dans les paramètres ne peut pas fermer la balise <script>
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP);
     echo "\n" . '</script>' . "\n";
 }
 

@@ -133,7 +133,7 @@ require __DIR__ . '/_landing-premium.php';
   </div>
 </section>
 
-<?php ak_landing_pricing(); ?>
+<?php ak_landing_pricing('Trois formules, <em>sans engagement</em>', 'neutre'); ?>
 
 <!-- ===== FAQ ===== -->
 <section class="pub-section">

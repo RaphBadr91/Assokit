@@ -35,29 +35,69 @@ if (!function_exists('pub_legal_identity')) {
     /**
      * Identité légale de l'éditeur (mentions légales, confidentialité, contact).
      * Lue dans les paramètres société (super-admin › Paramètres société, table
-     * company_settings, voir company-helpers.php) quand la page a chargé config.php ;
-     * un champ vide garde la valeur affichée jusqu'ici, ou '' si aucune.
+     * company_settings, voir company-helpers.php) quand la page a chargé config.php ; sinon dans
+     * le dernier relevé uploads/legal-identity.json, réécrit à chaque lecture en base (accueil,
+     * pied de page). Nom légal vide : « RBPS ». Aucune ville ni aucun pays n'est supposé : 'location'
+     * (« Ville, Pays ») et 'address' restent vides tant que l'adresse n'est pas renseignée.
+     * 'reg_label' : « SIREN » (siège en France), « Company number » (autre pays) ou « Numéro
+     * d'immatriculation » (pays non renseigné), pour le numéro saisi dans le champ SIREN.
      * Texte brut, à échapper à l'affichage.
      */
     function pub_legal_identity(): array {
         static $id = null;
         if ($id !== null) return $id;
-        $c = [];
+        // Champs publics des paramètres société (affichés dans les mentions légales) : seuls ceux-ci
+        // sont gardés dans le relevé AK_LEGAL_CACHE_FILE (jamais l'IBAN, le BIC ni les e-mails internes).
+        $public_keys = ['legal_name', 'legal_form', 'capital_cents', 'siren', 'rcs_city', 'rcs_number',
+            'vat_subject', 'vat_number', 'address_street', 'address_complement', 'address_zip', 'address_city',
+            'address_country', 'phone', 'email_legal', 'legal_rep_first_name', 'legal_rep_last_name', 'legal_rep_role'];
+        $cache_file = defined('AK_LEGAL_CACHE_FILE') ? AK_LEGAL_CACHE_FILE : __DIR__ . '/uploads/legal-identity.json';
+        $c = null;
         if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO && is_file(__DIR__ . '/company-helpers.php')) {
             require_once __DIR__ . '/company-helpers.php';
-            $c = ak_company() ?: [];
+            $row = ak_company() ?: [];
+            if (isset($row['id'])) {
+                // Ligne lue : relevé réécrit pour les pages qui n'ouvrent pas la base (accueil, pied de page)
+                $c = array_intersect_key($row, array_flip($public_keys));
+                $json = json_encode($c, JSON_UNESCAPED_UNICODE);
+                if ($json !== false && @file_get_contents($cache_file) !== $json && is_dir(dirname($cache_file))) {
+                    @file_put_contents($cache_file, $json, LOCK_EX);
+                }
+            }
+        }
+        if ($c === null) {
+            // Page sans base (ou paramètres illisibles) : dernier relevé des paramètres société
+            $saved = is_file($cache_file) ? json_decode((string) @file_get_contents($cache_file), true) : null;
+            $c = is_array($saved) ? array_intersect_key($saved, array_flip($public_keys)) : [];
         }
         $get = static fn(string $k): string => trim((string) ($c[$k] ?? ''));
-        $address = $c ? str_replace("\n", ', ', ak_company_address_multiline()) : '';
-        if ($address !== '' && in_array($get('address_country'), ['', 'FR'], true)) $address .= ', France';
+        // Pays : code ISO saisi dans les paramètres (mêmes pays que le formulaire) ; vide = non renseigné,
+        // jamais supposé.
+        $countries = ['FR' => 'France', 'BE' => 'Belgique', 'CH' => 'Suisse', 'LU' => 'Luxembourg', 'CA' => 'Canada',
+            'MA' => 'Maroc', 'TN' => 'Tunisie', 'DZ' => 'Algérie', 'DE' => 'Allemagne', 'ES' => 'Espagne', 'IT' => 'Italie',
+            'PT' => 'Portugal', 'GB' => 'Royaume-Uni', 'US' => 'États-Unis'];
+        $cc = strtoupper($get('address_country'));
+        $country = $cc === '' ? '' : ($countries[$cc] ?? $cc);
+        $city = $get('address_city');
+        $address = implode(', ', array_filter([
+            $get('address_street'), $get('address_complement'),
+            trim($get('address_zip') . ' ' . $city), $country,
+        ], static fn($v) => $v !== ''));
         $capital = (int) ($c['capital_cents'] ?? 0);
+        // Numéro d'immatriculation (champ « SIREN » des paramètres) : libellé selon le pays du siège
+        $reg_label = $cc === '' ? 'Numéro d’immatriculation' : ($cc === 'FR' ? 'SIREN' : 'Company number');
         return $id = [
             'name'     => $get('legal_name') ?: 'RBPS',
+            'configured' => $get('legal_name') !== '',
             'form'     => $get('legal_form'),
             'capital'  => $capital > 0 ? number_format($capital / 100, 0, ',', "\u{00A0}") . "\u{00A0}€" : '',
             'address'  => $address,
-            'city'     => $get('address_city'),
+            'city'     => $city,
+            'country_code' => $cc,
+            'country'  => $country,
+            'location' => implode(', ', array_filter([$city, $country], static fn($v) => $v !== '')),
             'siren'    => $get('siren'),
+            'reg_label' => $reg_label,
             'rcs'      => ($get('rcs_city') !== '' && $get('rcs_number') !== '') ? 'RCS ' . $get('rcs_city') . ' ' . $get('rcs_number') : '',
             'vat'      => (int) ($c['vat_subject'] ?? 0) === 1 ? $get('vat_number') : '',
             'phone'    => $get('phone') ?: '+33 7 56 89 73 36',
@@ -486,7 +526,7 @@ if (!function_exists('render_public_footer')) {
               </div>
             </div>
             <div class="pub-footer-bottom">
-              <p>© <?= $year ?> Assokit · Édité par RBPS</p>
+              <p>© <?= $year ?> Assokit · Édité par <?= pub_h(pub_legal_identity()['name']) ?></p>
             </div>
           </div>
         </footer>
@@ -503,7 +543,7 @@ if (!function_exists('render_public_footer')) {
                   <span class="pub-logo-text">Assokit</span>
                 </div>
                 <p>L'allié quotidien des associations loi 1901 et des petites entreprises engagées.</p>
-                <p class="pub-footer-by">Édité par <strong style="color:rgba(255,255,255,0.85);">RBPS</strong></p>
+                <p class="pub-footer-by">Édité par <strong style="color:rgba(255,255,255,0.85);"><?= pub_h(pub_legal_identity()['name']) ?></strong></p>
               </div>
 
               <div class="pub-footer-col">
@@ -564,7 +604,7 @@ if (!function_exists('render_public_footer')) {
             </div>
 
             <div class="pub-footer-bottom">
-              <p>© <?= $year ?> Assokit · Édité par RBPS · Pensé en France 🇫🇷</p>
+              <p>© <?= $year ?> Assokit · Édité par <?= pub_h(pub_legal_identity()['name']) ?> · Pensé en France 🇫🇷</p>
               <p class="pub-footer-tagline">🌿 Hébergé en France · Respect du RGPD · Vos données restent les vôtres.</p>
             </div>
           </div>

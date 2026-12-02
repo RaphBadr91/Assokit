@@ -251,7 +251,7 @@ require __DIR__ . '/_landing-premium.php';
   </div>
 </section>
 
-<?php ak_landing_pricing(); ?>
+<?php ak_landing_pricing('Gérez votre association <em>sans y passer vos soirées</em>.'); ?>
 <?php ak_landing_siblings('/logiciel-association'); ?>
 
 <!-- FAQ -->

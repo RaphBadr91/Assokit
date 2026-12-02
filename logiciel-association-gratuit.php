@@ -158,7 +158,7 @@ require __DIR__ . '/_landing-premium.php';
   </div>
 </section>
 
-<?php ak_landing_pricing('toutes les fonctions de la formule Pro, avec vos vraies données'); ?>
+<?php ak_landing_pricing('Gérez votre association <em>sans y passer vos soirées</em>.'); ?>
 <?php ak_landing_siblings('/logiciel-association-gratuit'); ?>
 
 <!-- FAQ -->
