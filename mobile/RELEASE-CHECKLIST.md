@@ -42,16 +42,23 @@ bundle `fr.assokit.app`. EAS gère les certificats de signature tout seul si tu 
 
 ### 0-bis. Mises à jour suivantes : OTA sans repasser par un build
 
-**`expo-updates` est maintenant dans `package.json`** (il manquait : sans ce module natif dans le
-binaire, un `eas update` n'était reçu par aucun build et la publication partait dans le vide).
-Une fois **ce** build installé sur TestFlight, toute modification JS ultérieure part en OTA :
+Voir le détail dans `store/app-store/publication-ios.md`, étape 10 (iPhone **et** Android). L'essentiel :
 
 ```bash
-eas update --channel production --message "…"
+cd ~/assokit-build/mobile && git pull && npx eas-cli@latest update --channel production --platform all --message "…"
 ```
 
-Rappel : l'OTA ne couvre que le JavaScript. Ajouter un module natif, changer une permission ou une
-icône impose un nouveau `eas build`.
+- Les téléphones s'ouvrent directement sur la nouvelle version (vérification ≤ 4 s pendant
+  l'écran de lancement), sinon au prochain moment sûr ou via la bannière « Nouvelle version
+  prête ». Pas de Face ID redemandé pour ce rechargement. Logique : `ota.js` (testée sous node).
+- OTA = JavaScript, textes, écrans. Module natif, permission, icône, `app.json` natif, Expo/React
+  Native → nouveau build **et** `expo.version` à `1.0.2` (`runtimeVersion` = `appVersion`).
+- Règle Apple 2.5.2 / 3.3.1 : pas de changement de la finalité de l'app par OTA.
+- Vérifier : Paramètres › « Version 1.0.1 · mise à jour du <date> ».
+- Retour arrière : `npx eas-cli@latest update:republish --branch production` ou
+  `npx eas-cli@latest update:rollback`.
+- `app.json › updates.checkAutomatically` = `"NEVER"` : seule l'app vérifie et télécharge (pas
+  de double téléchargement) ; effectif au prochain build.
 
 ## 0-ter. Correctifs déjà intégrés (nécessitent un rebuild pour être actifs)
 

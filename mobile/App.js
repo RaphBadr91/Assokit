@@ -26,6 +26,7 @@ import {
   AppState,
   Dimensions,
   TurboModuleRegistry,
+  Keyboard,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -38,7 +39,57 @@ import * as SecureStore from 'expo-secure-store';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
-import * as Updates from 'expo-updates';
+import { createOtaController, otaEnabled, readUnlockToken, formatVersionLine, OTA_KEYS } from './ota';
+
+// expo-updates et expo-splash-screen sont chargés sans import statique : un binaire sans leur module
+// natif (Expo Go, web, ancien build) lèverait une exception dès le chargement du fichier. Absents :
+// null, et l'app démarre comme avant, sans mise à jour OTA.
+let Updates = null;
+try { Updates = require('expo-updates'); } catch (e) { Updates = null; }
+let SplashScreen = null;
+try { SplashScreen = require('expo-splash-screen'); } catch (e) { SplashScreen = null; }
+
+/* ────────────────────────────────────────────────────────────────────
+ * Mises à jour OTA (logique dans ota.js, testée sous node)
+ * Build de production uniquement (Updates.isEnabled && !__DEV__) : au démarrage à froid, l'écran
+ * de lancement reste affiché ≤ 4 s le temps de vérifier ; mise à jour prête → rechargement immédiat
+ * (un seul lancement). Sinon elle s'applique au prochain moment sûr (retour au premier plan, rien
+ * en cours de saisie) ou par la bannière « Nouvelle version prête ».
+ * ──────────────────────────────────────────────────────────────────── */
+const OTA_ACTIVE = (() => {
+  try { return otaEnabled({ hasModule: !!Updates, isEnabled: Updates ? Updates.isEnabled : false, dev: __DEV__, platform: Platform.OS }); } catch (e) { return false; }
+})();
+const OTA_RUNNING_ID = (() => {
+  try { return Updates && Updates.updateId ? String(Updates.updateId).toLowerCase() : null; } catch (e) { return null; }
+})();
+// État de l'interface lu par la logique OTA (moment sûr, onglet à rouvrir, déverrouillage)
+const OTA_UI = { welcome: false, keyboard: false, updating: false, shell: null };
+const ota = createOtaController({
+  Updates,
+  store: SecureStore,
+  active: OTA_ACTIVE,
+  runningId: OTA_RUNNING_ID,
+  getUi: () => OTA_UI,
+  // Jeton Face ID écrit seulement si la session est réellement connectée (AppShell authed), pas dès
+  // qu'un chemin est ouvert : Face ID annulé puis « Se connecter » donne path '/connexion' sans
+  // connexion, et un jeton y permettrait l'auto-login avec les identifiants mémorisés sans Face ID.
+  isUnlocked: () => !!(OTA_UI.shell && OTA_UI.shell.authed === true),
+  getNav: () => (OTA_UI.shell ? { tab: OTA_UI.shell.tab, menuScreen: OTA_UI.shell.menuScreen } : null),
+  // Écran natif pendant le rechargement : même vert et même image que l'écran de lancement
+  reloadOptions: { backgroundColor: '#059669', image: require('./assets/splash.png'), imageResizeMode: 'cover', imageFullScreen: true, fade: true },
+});
+if (OTA_ACTIVE && SplashScreen) {
+  try { SplashScreen.preventAutoHideAsync().catch(() => {}); } catch (e) {}
+}
+function hideSplash() {
+  if (!SplashScreen) return;
+  try { const p = SplashScreen.hideAsync(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
+function useOtaState() {
+  const [s, setS] = useState(() => ota.getState());
+  useEffect(() => ota.subscribe(setS), []);
+  return s;
+}
 
 const BASE = 'https://assokit.fr';
 
@@ -1150,7 +1201,7 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
  * D'où cette ligne discrète en bas des réglages. UI_REV est incrémenté à
  * la main quand l'interface change de façon visible.
  */
-const UI_REV = '2026-12-stores';
+const UI_REV = '2026-12-ota';
 
 function BuildStamp() {
   // updateId absent, ou lancement embarqué : c'est le bundle du binaire qui
@@ -1161,21 +1212,94 @@ function BuildStamp() {
   // d'expo-updates. Cet écran porte la suppression de compte exigée par
   // Apple : il ne doit jamais tomber.
   let canal = 'sans OTA', bundle = 'embarqué';
+  let version = { main: 'Version ' + (Constants.nativeAppVersion || '?'), sub: '' };
   try {
-    canal = Updates.channel || 'sans canal';
-    if (Updates.isEmbeddedLaunch === false && Updates.updateId) {
+    canal = (Updates && Updates.channel) || 'sans canal';
+    if (Updates && Updates.isEmbeddedLaunch === false && Updates.updateId) {
       bundle = 'OTA ' + String(Updates.updateId).slice(0, 8);
     }
+    version = formatVersionLine({
+      appVersion: Constants.nativeAppVersion || (Constants.expoConfig && Constants.expoConfig.version) || '?',
+      isEmbeddedLaunch: Updates ? Updates.isEmbeddedLaunch : true,
+      createdAt: Updates ? Updates.createdAt : null,
+      updateId: Updates ? Updates.updateId : null,
+    });
   } catch (e) { /* binaire sans expo-updates */ }
 
   const ligne = 'v' + (Constants.nativeAppVersion || '?')
     + ' (' + (Constants.nativeBuildVersion || '?') + ')'
     + ' · ' + UI_REV + ' · ' + canal + ' · ' + bundle;
 
+  // « Rechercher une mise à jour » : vérifie, télécharge, recharge (écran « Mise à jour d'Assokit… »)
+  const [chk, setChk] = useState('');   // '' | 'busy' | 'latest' | 'error' | 'blocked' | 'unavailable'
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const onCheck = async () => {
+    if (chk === 'busy') return;
+    setChk('busy');
+    let r = 'error';
+    try { r = await ota.checkNow(); } catch (e) { r = 'error'; }
+    if (mounted.current) setChk(r === 'reloading' ? 'busy' : r);
+  };
+  const MSG = {
+    latest: 'Vous avez la dernière version.',
+    error: 'Vérification impossible. Vérifiez votre connexion internet, puis réessayez.',
+    blocked: 'La mise à jour n’a pas pu être installée. Réessayez plus tard.',
+    unavailable: 'Les mises à jour automatiques ne sont pas actives sur cette version de test.',
+  };
+
   return (
-    <View style={{ marginTop: 22, alignItems: 'center' }} accessible accessibilityLabel={'Version : ' + ligne}>
-      <Text selectable style={{ fontSize: 11.5, color: INK_3, textAlign: 'center' }}>{ligne}</Text>
+    <View style={{ marginTop: 22, alignItems: 'center' }}>
+      <View accessible accessibilityLabel={version.main + (version.sub ? ', ' + version.sub : '')} style={{ alignItems: 'center' }}>
+        <Text style={{ fontSize: 13.5, fontWeight: '600', color: INK_2, textAlign: 'center' }}>{version.main}</Text>
+        {version.sub ? <Text selectable style={{ fontSize: 11.5, color: INK_3, marginTop: 2 }}>{version.sub}</Text> : null}
+      </View>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Rechercher une mise à jour" accessibilityState={{ busy: chk === 'busy' }}
+        onPress={onCheck} disabled={chk === 'busy'} activeOpacity={0.8}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1.5, borderColor: '#A7F3D0', backgroundColor: '#ECFDF5' }}>
+        {chk === 'busy' ? <ActivityIndicator size="small" color="#065F46" /> : <Ionicons name="refresh" size={16} color="#065F46" />}
+        <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#065F46' }}>{chk === 'busy' ? 'Recherche…' : 'Rechercher une mise à jour'}</Text>
+      </TouchableOpacity>
+      {MSG[chk] ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: MUTE, marginTop: 8, textAlign: 'center', paddingHorizontal: 12 }}>{MSG[chk]}</Text> : null}
+      <View style={{ marginTop: 14 }} accessible accessibilityLabel={'Version : ' + ligne}>
+        <Text selectable style={{ fontSize: 11.5, color: INK_3, textAlign: 'center' }}>{ligne}</Text>
+      </View>
     </View>
+  );
+}
+
+/* Rechargement OTA : bref écran « Mise à jour d'Assokit… » puis bannière « Nouvelle version prête ».
+   La bannière ne bloque rien (elle se ferme, et la mise à jour s'appliquera au prochain moment sûr). */
+function OtaLayer() {
+  const s = useOtaState();
+  useEffect(() => { OTA_UI.updating = !!s.updating; }, [s.updating]);
+  if (s.updating) {
+    return (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#059669', alignItems: 'center', justifyContent: 'center', zIndex: 2000, elevation: 2000 }]}
+        accessible accessibilityLiveRegion="polite" accessibilityLabel="Mise à jour d'Assokit en cours">
+        <ActivityIndicator size="large" color="#fff" />
+        <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700', marginTop: 16, letterSpacing: 0.2 }}>Mise à jour d’Assokit…</Text>
+      </View>
+    );
+  }
+  if (!s.banner) return null;
+  return (
+    <SafeAreaView pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1500, elevation: 1500 }}>
+      <View pointerEvents="box-none" style={{ paddingTop: (Platform.OS === 'android' ? SYS_INSETS.top : 0) + 8, paddingHorizontal: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0B3B2A', borderRadius: 14, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, ...SH_CARD }}>
+          <Ionicons name="sparkles-outline" size={16} color="#A7F3D0" />
+          <Text style={{ flex: 1, color: '#fff', fontSize: 13.5, fontWeight: '600', marginLeft: 8 }} numberOfLines={1}>Nouvelle version prête</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mettre à jour Assokit maintenant" onPress={() => { ota.applyFromBanner(); }}
+            activeOpacity={0.85} style={{ backgroundColor: '#10B981', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 }}>
+            <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>Mettre à jour</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Plus tard" onPress={() => ota.dismissBanner()} hitSlop={8}
+            style={{ paddingHorizontal: 8, paddingVertical: 8 }}>
+            <Ionicons name="close" size={18} color="#CDEFE0" />
+          </TouchableOpacity>
+        </View>
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -8017,7 +8141,7 @@ function NativeSettings({ data, onBack, onSave, saving, error, onLogo, logoBusy,
 // Dernière réponse à une notification push déjà traitée (identifiant) : une même réponse, rendue de
 // nouveau par getLastNotificationResponseAsync (nouvel abonnement, remontage), n'est jamais rejouée.
 let lastPushTap = '';
-function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, onLogout, onExitToWelcome }) {
+function AppShell({ startPath, pushToken, autoCreds, restoreNav, onSaveCreds, onClearCreds, onLogout, onExitToWelcome }) {
   const webRef = useRef(null);
   const pushRegistered = useRef(false);
   const founderInit = useRef(false);
@@ -8720,6 +8844,18 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
     else if (screen === 'coach') fetchCoach();
     else if (screen === 'settings') { setSettingsErr(''); setAccount(null); fetchAccount(); inject(FETCH_CSRF_JS); }
   }, [clearDetail, closeForm, fetchEvents, fetchChannels, fetchSubInv, fetchQuotes, fetchStats, fetchNotifs, fetchFounder, fetchCoti, fetchGrants, fetchDash, fetchOrgSettings, fetchPeople, fetchAssemblies, fetchAttendance, fetchBroadcasts, fetchTickets, fetchCoach, fetchAccount, fetchMail, mailView, inject]);
+
+  // Rechargement dû à une mise à jour OTA : une fois la session reprise, on rouvre l'onglet (et
+  // l'écran du menu) où se trouvait l'utilisateur. Une seule fois.
+  const navRestored = useRef(false);
+  useEffect(() => {
+    if (!authed || navRestored.current || !restoreNav) return;
+    navRestored.current = true;
+    const t = restoreNav.tab;
+    if (t === 'menu' && restoreNav.menuScreen) openMenuScreen(restoreNav.menuScreen);
+    else if (t === 'menu') { setActive('menu'); setMenuScreen(null); }
+    else if (t === 'projets' || t === 'factures' || t === 'people') { setMenuScreen(null); setActive(t); }
+  }, [authed, restoreNav, openMenuScreen]);
 
   // Retour d'une page du site ouverte depuis un écran natif (fil d'un ticket support) : on
   // revient sur cet écran, relu, et l'accueil (badge Support) est relu lui aussi.
@@ -10137,6 +10273,21 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
   const showNetErr = !!webErr && !loggingOut && (webErr.dead || showWeb || !authed);
   netErrShown.current = showNetErr;
 
+  // Mises à jour OTA : ce que fait l'utilisateur en ce moment (ota.js › isSafeMoment). Formulaire
+  // ouvert, message en cours, envoi, page du site affichée… : jamais de rechargement automatique.
+  const otaBusy = !!(submitting || loginBusy || actBusy || settingsBusy || orgBusy || pwBusy || logoBusy || fileBusy || pdfBusy
+    || scanning || msgActBusy || aiSaving || aiReportBusy || fdReplyBusy || fdCtcReplyBusy || fdOrgEditBusy || fdCreateBusy
+    || blogGenBusy || blogTopicBusy || mailBusy || coachGen || fdDirBusy || fdProspectsBusy || fdPlansMBusy || fdSettingsBusy
+    || fdBillBusy || fdBusyId);
+  useEffect(() => {
+    OTA_UI.shell = {
+      authed, tab: active, menuScreen, form: !!form, submitting: !!submitting, sending: !!sendingMsg, busy: otaBusy,
+      webMode: !!webMode || showWeb, authPage: !!authPage, loggingOut: !!loggingOut, chatOpen: !!openChannel,
+      mailThread: !!mailOpenId, mailDraft: !!mailDraft, aiReport: !!aiReport,
+    };
+  });
+  useEffect(() => () => { OTA_UI.shell = null; }, []);
+
   // Zone de statut : sur l'accueil elle prolonge le dégradé vert de l'en-tête.
   // Deux SafeAreaView superposées — la première (flex: 0) ne couvre que l'encoche,
   // la seconde le reste. Sans ça, iOS laissait un bandeau blanc au-dessus du
@@ -10751,6 +10902,40 @@ export default function App() {
   const [pushToken, setPushToken] = useState(null);
   const [autoCreds, setAutoCreds] = useState(null);
   const [ready, setReady] = useState(false);
+  // Démarrage à froid : vérification OTA (≤ 4 s, écran de lancement affiché) avant Face ID.
+  // Hors production (développement, Expo Go, web) : rien à attendre.
+  const [booted, setBooted] = useState(!OTA_ACTIVE);
+  // Onglet / écran du menu à rouvrir après un rechargement dû à une mise à jour
+  const [restoreNav, setRestoreNav] = useState(null);
+  useEffect(() => {
+    if (!OTA_ACTIVE) { hideSplash(); return undefined; }
+    let done = false;
+    const finish = () => { if (done) return; done = true; hideSplash(); setBooted(true); };
+    // Filet de sécurité : jamais d'écran de lancement bloqué (rechargement qui n'aboutit pas…)
+    const safety = setTimeout(finish, 9000);
+    ota.boot().then((r) => { if (!r || r.action !== 'reloading') finish(); }, finish);
+    return () => clearTimeout(safety);
+  }, []);
+  // Retour au premier plan, clavier ouvert : lus par la logique OTA (moment sûr)
+  useEffect(() => {
+    const subs = [
+      AppState.addEventListener('change', (st) => { try { ota.onAppState(st); } catch (e) {} }),
+      Keyboard.addListener('keyboardDidShow', () => { OTA_UI.keyboard = true; }),
+      Keyboard.addListener('keyboardDidHide', () => { OTA_UI.keyboard = false; }),
+    ];
+    // Mise à jour signalée prête par le module natif (équivalent de useUpdates().isUpdatePending)
+    try {
+      if (OTA_ACTIVE && Updates && Updates.addUpdatesStateChangeListener) {
+        subs.push(Updates.addUpdatesStateChangeListener((ev) => {
+          const c = ev && ev.context;
+          const pid = c && ((c.downloadedManifest && c.downloadedManifest.id) || (c.downloadedUpdate && c.downloadedUpdate.updateId));
+          if (c && c.isUpdatePending && pid) ota.onNativePending(pid);
+        }));
+      }
+    } catch (e) {}
+    return () => subs.forEach((s) => { try { s.remove(); } catch (e) {} });
+  }, []);
+  useEffect(() => { OTA_UI.welcome = ready && !path; }, [ready, path]);
   // Identifiants (re)mémorisés : connexion réussie, mot de passe ou e-mail changé dans l'app.
   // Ceux du Face ID de cette session suivent aussi (reconnexion après une session expirée).
   const onSaveCreds = useCallback((c) => {
@@ -10760,7 +10945,20 @@ export default function App() {
 
   // Au lancement : si des identifiants sont mémorisés, déverrouiller par Face ID puis auto-login
   useEffect(() => {
+    if (!booted) return;
     (async () => {
+      // Rechargement dû à une mise à jour OTA alors que l'app était déverrouillée : jeton à usage
+      // unique (≤ 60 s, voir ota.js), effacé AVANT d'être pris en compte. Effacement impossible,
+      // jeton périmé ou absent (démarrage à froid) : Face ID est demandé comme d'habitude.
+      let otaUnlock = null;
+      try {
+        const raw = await SecureStore.getItemAsync(OTA_KEYS.token);
+        if (raw !== null && raw !== undefined) {
+          await SecureStore.deleteItemAsync(OTA_KEYS.token);
+          const t = readUnlockToken(raw, Date.now(), OTA_RUNNING_ID);
+          if (t.valid) otaUnlock = t;
+        }
+      } catch (e) { otaUnlock = null; }
       try {
         const em = await SecureStore.getItemAsync('ak_email');
         const pw = await SecureStore.getItemAsync('ak_pass');
@@ -10769,22 +10967,29 @@ export default function App() {
           // ou si l'appareil n'a pas de biometrie (SecureStore reste protege
           // par le verrou d'appareil). Toute erreur => on refuse l'auto-login.
           let ok = false;
-          try {
-            const hasHw = await LocalAuthentication.hasHardwareAsync();
-            const enrolled = await LocalAuthentication.isEnrolledAsync();
-            if (hasHw && enrolled) {
-              const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Déverrouiller Assokit', fallbackLabel: 'Code', cancelLabel: 'Annuler' });
-              ok = !!r.success;
-            } else {
-              ok = true;
-            }
-          } catch (e) { ok = false; }
-          if (ok) { setAutoCreds({ email: em, password: pw }); setPath('/connexion'); }
+          if (otaUnlock) {
+            ok = true;
+          } else {
+            try {
+              const hasHw = await LocalAuthentication.hasHardwareAsync();
+              const enrolled = await LocalAuthentication.isEnrolledAsync();
+              if (hasHw && enrolled) {
+                const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Déverrouiller Assokit', fallbackLabel: 'Code', cancelLabel: 'Annuler' });
+                ok = !!r.success;
+              } else {
+                ok = true;
+              }
+            } catch (e) { ok = false; }
+          }
+          if (ok) {
+            if (otaUnlock && otaUnlock.nav) setRestoreNav(otaUnlock.nav);
+            setAutoCreds({ email: em, password: pw }); setPath('/connexion');
+          }
         }
       } catch (e) {}
       setReady(true);
     })();
-  }, []);
+  }, [booted]);
 
   // Permission des notifications : demandée une fois l'accueil passé (et après Face ID au
   // lancement), plus en même temps que la demande Face ID. Déjà accordée : pas de nouvelle demande.
@@ -10813,22 +11018,30 @@ export default function App() {
     })();
   }, [ready, path]);
 
+  let screen;
   if (!ready) {
-    return <View style={{ flex: 1, backgroundColor: '#059669', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#fff" /></View>;
-  }
-  if (!path) {
-    return <WelcomeScreen onLogin={() => setPath('/connexion')} onSignup={() => setPath('/signup')} onLegal={(p) => setPath(p)} />;
+    screen = <View style={{ flex: 1, backgroundColor: '#059669', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#fff" /></View>;
+  } else if (!path) {
+    screen = <WelcomeScreen onLogin={() => setPath('/connexion')} onSignup={() => setPath('/signup')} onLegal={(p) => setPath(p)} />;
+  } else {
+    screen = (
+      <AppShell
+        startPath={path}
+        pushToken={pushToken}
+        autoCreds={autoCreds}
+        restoreNav={restoreNav}
+        onSaveCreds={onSaveCreds}
+        onClearCreds={clearCreds}
+        onLogout={async () => { await clearCreds(); setAutoCreds(null); setRestoreNav(null); setPath(null); }}
+        onExitToWelcome={() => { setRestoreNav(null); setPath(null); }}
+      />
+    );
   }
   return (
-    <AppShell
-      startPath={path}
-      pushToken={pushToken}
-      autoCreds={autoCreds}
-      onSaveCreds={onSaveCreds}
-      onClearCreds={clearCreds}
-      onLogout={async () => { await clearCreds(); setAutoCreds(null); setPath(null); }}
-      onExitToWelcome={() => setPath(null)}
-    />
+    <View style={{ flex: 1 }}>
+      {screen}
+      <OtaLayer />
+    </View>
   );
 }
 

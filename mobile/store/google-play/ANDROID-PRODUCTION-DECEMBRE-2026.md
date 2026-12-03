@@ -91,3 +91,60 @@ npx eas-cli@latest build --platform android --profile production
 
 Sur Android, le bouton « Créer mon espace » crée un vrai espace en essai de 14 jours
 (ensuite accès limité, aucun achat dans l'app).
+
+## 8. Mettre à jour l'app sans repasser par Apple/Google
+
+**Changement de JavaScript seulement** (écrans, textes, corrections) : pas de build, pas de
+nouvel examen. Une seule commande, sur votre ordinateur :
+
+```bash
+cd ~/assokit-build/mobile && git pull && npx eas-cli@latest update --channel production --platform all --message "Ce qui change"
+```
+
+(Si `package.json` a changé depuis la dernière fois : `npm ci` juste avant.)
+
+**Ce que voient les utilisateurs (iPhone et Android).** À l'ouverture suivante, l'app vérifie
+pendant l'écran de lancement (4 s au plus) et s'ouvre directement sur la nouvelle version :
+un seul lancement, pas besoin de la fermer deux fois. Réseau lent ou absent : l'app s'ouvre
+normalement et la mise à jour s'installe au prochain moment sûr (retour dans l'app après 5 min
+d'absence, rien en cours de saisie : bref écran « Mise à jour d'Assokit… »), ou quand
+l'utilisateur touche la bannière « Nouvelle version prête · Mettre à jour ». Ce rechargement ne
+redemande pas Face ID et rouvre le même onglet. Au démarrage à froid, Face ID est demandé
+comme toujours.
+
+**Part en OTA** : tout le JavaScript (`App.js`, `ota.js`), les textes, les écrans, les couleurs,
+les images utilisées par le code.
+
+**Exige un nouveau build** (et un nouvel examen Apple/Google) : un nouveau module natif
+(`npm install` d'un paquet `expo-…` ou `react-native-…`), une permission ou son texte (Face ID,
+appareil photo, photos), l'icône, l'écran de lancement, tout ce qui est natif dans `app.json`
+(`ios`, `android`, `plugins`, `updates`, `version`), une mise à jour d'Expo ou de React Native.
+Dans ce cas, passer d'abord `app.json › expo.version` à `1.0.2`.
+
+**Pourquoi `1.0.2` ?** `runtimeVersion` suit la version de l'app (`appVersion`) : une mise à jour
+publiée depuis le dépôt en `1.0.1` n'atteint que les apps `1.0.1`. Un JavaScript qui
+appellerait du code natif absent ne peut donc jamais arriver sur un ancien binaire.
+
+**Règle Apple 2.5.2 / 3.3.1** (Google applique la même) : l'OTA sert à corriger et à améliorer.
+Jamais changer la finalité de l'app, ajouter un service ou des achats, ni rien qui contournerait
+l'examen. Dans le doute : nouveau build, soumis à l'examen.
+
+**Vérifier** : fermer puis rouvrir l'app › Plus › Paramètres, tout en bas : « Version 1.0.1 · mise
+à jour du <date> » et un code de 8 caractères (identique à celui d'expo.dev › projet assokit ›
+Updates). Le bouton « Rechercher une mise à jour » force la vérification (« Vous avez la dernière
+version » sinon).
+
+**Revenir en arrière** si une mise à jour pose problème :
+
+```bash
+npx eas-cli@latest update:republish --branch production   # republier une mise à jour précédente (choisir dans la liste)
+npx eas-cli@latest update:rollback                         # ou revenir à la version contenue dans le build
+```
+
+Si l'app plante au démarrage après une mise à jour, le téléphone revient tout seul à la version
+précédente, et Assokit ne retente jamais la même mise à jour en boucle.
+
+Réglage technique (`app.json › updates`) : `checkAutomatically: "NEVER"`. C'est le code de l'app
+qui vérifie et télécharge (démarrage, retour au premier plan, bouton) : un seul téléchargement à
+la fois. Ce réglage prend effet au prochain build ; les builds 1.0.1 déjà installés reçoivent
+quand même cette logique par OTA.
