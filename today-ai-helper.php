@@ -726,6 +726,9 @@ function today_build_prompt(array $ctx): string
     // === ABONNEMENT ASSOKIT (admin) ===
     $sub = $ctx['subscription'] ?? null;
     $sub_status = is_array($sub) ? (string)($sub['status'] ?? '') : '';
+    // Toute suggestion sur l'abonnement Assokit est marquée par l'IA (« abonnement »: true) : l'application la
+    // retire à coup sûr (today_filter_billing, Apple 3.1.1 / 3.1.3), le site la garde
+    $sub_flag = "- Toute suggestion liée à l'abonnement Assokit (formule, plan, essai, accès, échéance, paiement de l'abonnement) DOIT porter \"abonnement\": true\n";
     if ($profile === 'admin' && $sub_status === 'trial') {
         // Essai gratuit en cours : toujours dit à l'IA (sinon elle parle d'un « plan gratuit »)
         $days = isset($sub['days_until']) ? (int)$sub['days_until'] : null;
@@ -744,20 +747,22 @@ function today_build_prompt(array $ctx): string
                 $prompt .= "- Rappeler de choisir une formule avant la fin de l'essai : suggestion avec le mot « formule » et le lien /mon-asso-plan (page Mon abonnement)\n";
             }
         }
-        $prompt .= "\n";
+        $prompt .= $sub_flag . "\n";
     } elseif ($profile === 'admin' && $sub_status === 'trial_expired') {
         $prompt .= "🔔 ABONNEMENT ASSOKIT :\n";
         $prompt .= "- " . ($sub['label'] ?? 'Essai terminé') . " : l'association n'a pas encore choisi de formule"
                  // Plan rétrogradé par la fin d'essai (Démarrage) ; tant que le cron n'est pas passé, la ligne est encore l'essai
                  . (!empty($sub['plan_label']) && stripos((string)$sub['plan_label'], 'essai') === false && $sub['plan_label'] !== '—'
                     ? " (plan actuel : {$sub['plan_label']}, fonctionnalités limitées)" : '') . "\n";
-        $prompt .= "- Inviter à choisir une formule : suggestion avec le mot « formule » et le lien /mon-asso-plan (page Mon abonnement) ; les données sont conservées\n\n";
+        $prompt .= "- Inviter à choisir une formule : suggestion avec le mot « formule » et le lien /mon-asso-plan (page Mon abonnement) ; les données sont conservées\n";
+        $prompt .= $sub_flag . "\n";
     } elseif ($profile === 'admin' && !empty($sub) && isset($sub['days_until'])) {
         $days = (int)$sub['days_until'];
         if ($days >= 0 && $days <= 14) {
             $prompt .= "🔔 ABONNEMENT ASSOKIT :\n";
             $prompt .= "- Prochaine échéance dans {$days} jours\n";
-            $prompt .= "- Plan actuel : " . ($sub['plan_type'] ?? 'standard') . "\n\n";
+            $prompt .= "- Plan actuel : " . ($sub['plan_type'] ?? 'standard') . "\n";
+            $prompt .= $sub_flag . "\n";
         }
     }
 
@@ -813,9 +818,10 @@ function today_build_prompt(array $ctx): string
     }
     $prompt .= "- un \"link\" URL relative, choisie UNIQUEMENT dans cette liste : " . implode(', ', $links) . "\n";
     $prompt .= "- un \"link_label\" bouton court (max 25 car)\n";
-    $prompt .= "- une \"priority\" : \"urgent\" | \"important\" | \"info\"\n\n";
+    $prompt .= "- une \"priority\" : \"urgent\" | \"important\" | \"info\"\n";
+    $prompt .= "- un \"abonnement\" booléen : true pour TOUTE suggestion liée à l'abonnement Assokit (formule, plan, essai, accès, échéance, paiement de l'abonnement), false sinon\n\n";
     $prompt .= "RÉPONDS UNIQUEMENT AVEC UN JSON VALIDE, aucun autre texte avant ou après.\n";
-    $prompt .= "Format : {\"suggestions\": [...]}\n";
+    $prompt .= "Format : {\"suggestions\": [{\"icon\": \"…\", \"title\": \"…\", \"description\": \"…\", \"link\": \"…\", \"link_label\": \"…\", \"priority\": \"…\", \"abonnement\": false}, ...]}\n";
     $prompt .= "Ton français, ton naturel et motivant. Évite les généralités.";
 
     return $prompt;
@@ -876,9 +882,21 @@ function today_call_claude(string $prompt, array $ledger = []): array
         return ['ok' => false, 'error' => 'JSON parse: ' . mb_substr($text, 0, 200), 'suggestions' => []];
     }
 
+    // Champ « abonnement » (suggestion liée à l'abonnement Assokit) conservé, normalisé en booléen
+    // (true, "true", 1, "oui") : il part tel quel dans le cache (suggestions_json) et sert au filtre de l'app
+    $suggestions = [];
+    foreach ((array)$parsed['suggestions'] as $sugg) {
+        if (!is_array($sugg)) continue;
+        if (array_key_exists('abonnement', $sugg)) $sugg['abonnement'] = today_sugg_is_billing($sugg);
+        $suggestions[] = $sugg;
+    }
+    if (!$suggestions) {
+        return ['ok' => false, 'error' => 'JSON parse: ' . mb_substr($text, 0, 200), 'suggestions' => []];
+    }
+
     return [
         'ok' => true,
-        'suggestions' => $parsed['suggestions'],
+        'suggestions' => $suggestions,
         'tokens_in' => (int)($data['usage']['input_tokens'] ?? 0),
         'tokens_out' => (int)($data['usage']['output_tokens'] ?? 0),
     ];
@@ -1241,9 +1259,23 @@ function today_generate_and_save(PDO $pdo, array $user, bool $force, ?array $cac
 }
 
 /**
+ * Suggestion marquée « abonnement Assokit » par l'IA ou par le repli statique (champ "abonnement").
+ */
+function today_sugg_is_billing(array $sugg): bool
+{
+    $v = $sugg['abonnement'] ?? false;
+    if (is_string($v)) return in_array(mb_strtolower(trim($v)), ['true', '1', 'oui', 'yes', 'vrai'], true);
+    return (bool)$v;
+}
+
+/**
  * Dans l'application (ak_billing_hidden) : retire toute suggestion qui invite à choisir une
- * formule, à s'abonner, à payer Assokit ou qui cite un prix d'abonnement, même rédigée par
- * l'IA (Apple 3.1.1 / 3.1.3, règles de paiement Google Play). Sur le site : liste inchangée.
+ * formule ou un plan, à s'abonner, à payer Assokit, à garder son accès, ou qui renvoie vers une
+ * page d'abonnement (Apple 3.1.1 / 3.1.3, règles de paiement Google Play). Sur le site : liste inchangée.
+ * Trois filets, dans l'ordre :
+ *  1. structurel : champ "abonnement" = true (posé par l'IA sur consigne, et par le repli statique) ;
+ *  2. lien relatif ou absolu (http(s)://(www.)assokit.fr/…) vers une page d'abonnement ou d'inscription ;
+ *  3. texte (caches anciens sans le champ, IA qui l'oublierait).
  * À appeler AVANT de compter les suggestions (le compteur suit les cartes affichées).
  * « € » seul n'est pas filtré : « 1 240 € en attente » reste une suggestion utile.
  */
@@ -1253,35 +1285,46 @@ function today_filter_billing(array $suggestions): array
     $out = [];
     foreach ($suggestions as $sugg) {
         if (!is_array($sugg)) continue;
-        $link = (string)($sugg['link'] ?? '');
-        // Lien relatif (« /tarifs », « tarifs ») ou absolu vers assokit.fr (« https://www.assokit.fr/mon-asso-plan »)
-        if (preg_match('#^(?:https?://(?:www\.)?assokit\.fr)?/?(tarifs|abonnement|mon-asso-plan|mon-asso-paiement|mon-asso-factures(?:\.php)?(?:[?/\#]|$)|mon-asso-annuler|mon-asso-site|plan-upsell|upgrade)#i', $link)) continue;
+        // 1. Marquée « abonnement » (sans aucun mot-clé possible)
+        if (today_sugg_is_billing($sugg)) continue;
+        // 2. Lien relatif (« /tarifs », « tarifs ») ou absolu vers assokit.fr (« https://www.assokit.fr/mon-asso-plan »)
+        $link = trim((string)($sugg['link'] ?? ''));
+        if (preg_match('#^(?:(?:https?:)?//(?:www\.)?assokit\.fr(?::\d+)?)?/?(tarifs|abonnement|mon-asso-plan|mon-asso-paiement|mon-asso-factures(?:\.php)?(?:[?/\#]|$)|mon-asso-annuler(?:-abonnement)?|mon-asso-site|plan-upsell|signup|upgrade)#i', $link)) continue;
         $text = (string)($sugg['title'] ?? '') . ' ' . (string)($sugg['description'] ?? '') . ' ' . (string)($sugg['link_label'] ?? '');
-        // Restent (activité de l'association) : « abonnés newsletter », « Essaie de relancer », « tarif des
+        // 3. Texte. Restent (activité de l'association) : « abonnés newsletter », « Essaie de relancer », « tarif des
         // cotisations », « espace pro », « Offre un café », « offres d'emploi », « Un essai de la sono »,
         // « séance d'essai », « 2 articles par mois », « Débloque la situation », « Prélèvement SEPA des
         // cotisations », « Paiement par carte bancaire reçu », « ton plan de communication »,
-        // « prochaine échéance de la subvention »
+        // « prochaine échéance de la subvention », « Réunion d'Équipe mardi »
         if (preg_match('/formule|abonnement|abonne-toi|abonnez-vous|souscri|premium|upgrade|moyen de paiement|activer mon|0\s*€ aujourd'
-            // offre d'Assokit (« ton offre », « l'offre Pro », « offre spéciale »), pas le verbe ni une offre d'emploi
-            . '|\b(ton|ta|votre|une|cette|nos|notre|l[\'’]|choisi\w*\s+(ton|ta|votre|une|l[\'’]))\s*offres?\b(?!\s+(d[\'’]\s*emploi|de\s+(b[ée]n[ée]volat|stage|mission|service\s+civique|partenariat|location|services?)))'
-            . '|\boffres?\s+(pro|essentiel|[ée]quipe|assokit|payante|premium|sup[ée]rieure|annuelle|mensuelle|sp[ée]ciale|de\s+lancement|promo\w*|limit[ée]e|d[ée]couverte)\b'
-            // essai d'Assokit (« ton essai », « jours d'essai », « essais gratuits »), pas « un essai de la sono »
+            // offre d'Assokit (« choisis ton offre », « l'offre Pro »), pas le verbe ni une offre d'emploi
+            . '|\bchoisi\w*\s+(ton|ta|votre|une|l[\'’]|la)\s*offres?\b(?!\s+(d[\'’]\s*emploi|de\s+(b[ée]n[ée]volat|stage|mission|service\s+civique|partenariat|location|services?)))'
+            // (« l'offre de lancement », « Offre spéciale Noël » : « Offre » en début de champ, majuscule)
+            . '|(\b(l[\'’]|une|ton|ta|votre|cette|notre|nos|la)\s*offres?|(?-i:\b(Offres?|OFFRES?)))\s+(pro|essentiel|[ée]quipe|assokit|fondateur|sup[ée]rieure|payante|premium|annuelle|mensuelle|sp[ée]ciale|de\s+lancement|promo\w*|limit[ée]e|d[ée]couverte)\b'
+            // essai d'Assokit (« ton essai », « jours d'essai », « essai gratuit »), pas « un essai de la sono »
             . '|\b(ton|votre)\s+essai|(p[ée]riode|jours?|semaines?|mois|fin|version|compte)\s+d[\'’]\s*essai|\bessais?\s+(gratuits?|pro|assokit|offerts?)\b|(apr[eè]s|avant|fin\s+de|pendant)\s+l[\'’]\s*essai\b|\bessai\s+(se\s+termin|termin|expir|prend\s+fin)'
-            . '|acc[eè]s\s+complet|acc[eè]s\s+pro\b|garde[rz]?\s+(ton|votre)\s+acc[eè]s|p[ée]riode\s+gratuite|niveau\s+sup[ée]rieur|pense[rz]?\s+à\s+(la|ta|votre)\s+suite|choisi\w*\s+(ta|votre|la)\s+suite'
-            . '|tarifs?\s+(d[\'’]\s*)?assokit|nos\s+tarifs|\/tarifs|€\s*HT|HT\s*\/\s*mois|\/\s*mois|€[^.]{0,20}par\s+mois|par\s+mois\s+(seulement|HT|TTC)'
-            . '|\bpass(e|er|ez)\s+(à|en)\s+pro\b|\b(formule|offre|période|version)\s+pro\b|\bplan\s+(pro|actuel|assokit|sup[ée]rieur|payant|essentiel|[ée]quipe)\b|\b(ton|votre)\s+plan\b(?!\s+(de|d[\'’]|du|des)\b|\s*d[\'’])'
-            . '|d[ée]bloque[rz]?\s+(\S+\s+){0,2}(fonctionnalit|planning|module|coach|copilote|outils?\b|options?\b|acc[eè]s|illimit)|fonction\w*\s+d[ée]bloqu'
-            . '|premier\s+prélèvement|prélèvement\s+automatique|(ta|votre|une)\s+carte\s+bancaire'
+            . '|acc[eè]s\s+complet|acc[eè]s\s+pro\b|garde[rz]?\s+(ton|ta|votre|l[\'’])\s*acc[eè]s|p[ée]riode\s+gratuite|niveau\s+sup[ée]rieur|pense[rz]?\s+à\s+(la|ta|votre)\s+suite|choisi\w*\s+(ta|votre|la)\s+suite'
+            // prix d'abonnement : « par mois » seulement avec un montant en € ou en euros
+            . '|tarifs?\s+(d[\'’]\s*)?assokit|nos\s+tarifs|\/tarifs|€\s*HT|€[^.]{0,20}par\s+mois|\d+[,.]?\d*\s*(€|euros?\b)[^.]{0,20}(par\s+mois|\/\s*mois)'
+            // plan d'Assokit, pas « ton plan de communication »
+            . '|\bpass(e|er|ez)\s+(à|en)\s+pro\b|\b(formule|offre|période|version)\s+pro\b|\bplan\s+(pro|actuel|assokit|sup[ée]rieur|payant|essentiel|[ée]quipe)\b|\b(ton|votre|de)\s+plan\b(?!\s+(de|d[\'’]|du|des)\b|\s*d[\'’])'
+            . '|d[ée]bloque[rz]?\s+(le|la|les|tes|vos|ton|ta|votre|(toutes?|tous)(\s+(les|tes|vos))?|l[\'’])\s*(fonction|planning|module|coach|copilote|acc[eè]s|outil|option)|fonctionnalit\w*\s+d[ée]bloqu'
+            . '|premier\s+prélèvement|prélèvement\s+automatique|(ta|votre)\s+carte\s+bancaire'
             // renvoi vers le site pour payer (Apple 3.1.3) et « abonnement Assokit à renouveler »
-            . '|site\s+(web\s+)?(d[\'’]\s*)?assokit|(site|sur)\s+(www\.)?assokit\.fr(?![\/\w])|depuis\s+(un|ton|votre)\s+(navigateur|ordinateur)'
-            . '|[ée]ch[ée]ance\s+(\S+\s+){0,2}assokit|assokit\s+(\S+\s+){0,3}[ée]ch[ée]ance|prochaine\s+[ée]ch[ée]ance\s*(dans|le|:|$)|renouvel\w*\s+(\S+\s+){0,2}(assokit|plan|acc[eè]s)/iu', $text)) continue;
-        // Noms des formules (casse respectée : « l'essentiel », « ton équipe » restent), champ par champ,
-        // hors début de phrase (« Équipe : 2 nouveaux bénévoles », « Réunion d'Équipe » restent)
+            . '|site\s+(web\s+)?(d[\'’]\s*)?assokit|(site|sur)\s+(www\.)?assokit\.fr|depuis\s+(un|ton|votre)\s+(navigateur|ordinateur)'
+            . '|[ée]ch[ée]ance\s+(\S+\s+){0,2}assokit|assokit\s+(\S+\s+){0,3}[ée]ch[ée]ance'
+            . '|prochaine\s+[ée]ch[ée]ance\b(?!\s+(de\s+la|du|des|de\s+l[\'’])\s*(?!abonnement|assokit|plan|formule|essai)\w)'
+            . '|renouvel\w*\s+(\S+\s+){0,2}(assokit|plan|acc[eè]s)/iu', $text)) continue;
+        // Noms des formules, champ par champ. « Essentiel » (casse mixte) hors début de phrase (« L'essentiel
+        // de la semaine » reste) ; « Équipe » (casse mixte) seulement après formule / offre / plan / passer à-en /
+        // opter pour / choisir (« Réunion d'Équipe mardi », « Point avec l'Équipe technique » restent) ;
+        // en MAJUSCULES (« Passe en ESSENTIEL ») : mêmes règles
         foreach (['title', 'description', 'link_label'] as $__f) {
             $__v = (string)($sugg[$__f] ?? '');
-            if (preg_match('/(?<=[\p{Ll}\d,]\s)(Essentiel|Équipe|ESSENTIEL|ÉQUIPE)\b|(?<=[\'’])(Essentiel|ESSENTIEL)\b/u', $__v)
-                || preg_match('/\b(?i:pass\w*|opte[rz]?|choisi\w*|prends?|prenez)\s+(?i:à|en|pour)?\s*(?i:l)?[\'’]?\s*(Équipe|ÉQUIPE|Essentiel|ESSENTIEL)\b/u', $__v)) continue 2;
+            if (preg_match('/(?<=[\p{Ll}\d,]\s)(Essentiel|ESSENTIEL)\b|(?<=[\'’])(Essentiel|ESSENTIEL)\b/u', $__v)
+                || preg_match('/\b(?i:formules?|offres?|plans?)\s+(Équipe|ÉQUIPE|Essentiel|ESSENTIEL)\b/u', $__v)
+                || preg_match('/\b(?i:pass(?:e|er|ez|es)?)\s+(?i:à|en)\s+(Équipe|ÉQUIPE|Essentiel|ESSENTIEL)\b/u', $__v)
+                || preg_match('/\b(?i:opte[rz]?|choisi\w*|prends?|prenez)\s+(?i:pour\s+)?(?i:l[\'’]\s*)(Équipe|ÉQUIPE|Essentiel|ESSENTIEL)\b/u', $__v)) continue 2;
         }
         $out[] = $sugg;
     }
@@ -1753,6 +1796,7 @@ function today_fallback_suggestions(array $ctx): array
                 'link' => '/mon-asso-plan',
                 'link_label' => !empty($sub['activation_ok']) ? 'Activer mon abonnement' : 'Voir les formules',
                 'priority' => 'urgent',
+                'abonnement' => true,
             ];
         } elseif ($sub_status === 'trial_expired') {
             $out[] = [
@@ -1763,6 +1807,7 @@ function today_fallback_suggestions(array $ctx): array
                 'link' => '/mon-asso-plan',
                 'link_label' => !empty($sub['activation_ok']) ? 'Réactiver mon abonnement' : 'Choisir une formule',
                 'priority' => 'urgent',
+                'abonnement' => true,
             ];
         }
     }

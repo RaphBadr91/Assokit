@@ -77,6 +77,22 @@ function isAssokitUrl(u) {
   } catch (e) { return false; }
 }
 
+// Page de déconnexion du site : le CHEMIN seul compte (« /deconnexion », « /deconnexion.php?x=1 »,
+// « /Deconnexion/ »). « /connexion?next=/deconnexion », « /blog/deconnexion », « /deconnexion-test »
+// ou « /connexion-2fa » ne déconnectent pas. Le pathname du polyfill URL de React Native lit
+// « https://assokit.fr?next=/deconnexion » comme « /deconnexion » : il est recoupé avec le chemin
+// extrait à la main (texte avant ? et #), les deux doivent désigner /deconnexion.
+const LOGOUT_PATH_RE = /^\/deconnexion(\.php)?\/?$/i;
+function isLogoutUrl(u) {
+  if (!isAssokitUrl(u)) return false;
+  try {
+    const s = String(u);
+    const p = new URL(s).pathname;
+    const brut = s.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
+    return LOGOUT_PATH_RE.test(p) && LOGOUT_PATH_RE.test(brut);
+  } catch (e) { return false; }
+}
+
 /* ────────────────────────────────────────────────────────────────────
  * Zones sûres Android. Avec Expo SDK 57, l'app est « bord à bord » : elle
  * dessine sous la barre d'état et sous la barre de navigation (48 dp en
@@ -9758,9 +9774,9 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
             // l'avis de droits, « Annuler » du code 2FA…) : même chemin que le bouton natif. doLogout
             // envoie le jeton push de CE téléphone, qui ne reçoit plus les notifications du compte ;
             // la page chargée sans jeton ne retirait rien sur iPhone.
-            // Chemin seul, ancré : « /connexion?next=/deconnexion », « ?next=/deconnexion » ou « /blog/deconnexion »
-            // ne déconnectent pas (chemin extrait ici : le pathname du polyfill URL de React Native lit « ?…/x »)
-            if (isAssokitUrl(u) && /^\/deconnexion(\.php)?\/?$/i.test(u.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0])) { if (!loggingOut) doLogout(); return false; }
+            // Chemin seul, ancré (isLogoutUrl) : « /connexion?next=/deconnexion » ou « /blog/deconnexion »
+            // ne déconnectent pas
+            if (isLogoutUrl(u)) { if (!loggingOut) doLogout(); return false; }
             // Lien externe (hors assokit.fr) -> navigateur systeme, pas dans la WebView applicative
             if (/^https?:\/\//i.test(u) && !isAssokitUrl(u)) { Linking.openURL(u).catch(() => {}); return false; }
             // Paiements en ligne reçus par les associations (cotisations, dons, factures : Stripe Connect) :
