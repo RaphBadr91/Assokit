@@ -1001,10 +1001,13 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
             </View>
             <Text style={styles.lgHosted}>🇫🇷 Hébergé en France · Conforme RGPD</Text>
             {onLegal ? (
+              // Acceptation des conditions à la connexion (politique Google Play « contenu généré par
+              // les utilisateurs », règle 1.2 d'Apple) : les CGU interdisent tout contenu abusif.
               <Text style={styles.lgLegal}>
-                <Text style={styles.lgLegalLink} accessibilityRole="link" onPress={() => onLegal('/confidentialite')}>Confidentialité</Text>
-                {'  ·  '}
+                En vous connectant, vous acceptez les{' '}
                 <Text style={styles.lgLegalLink} accessibilityRole="link" onPress={() => onLegal('/cgu')}>Conditions générales</Text>
+                , qui interdisent tout contenu abusif (tolérance zéro), et notre{' '}
+                <Text style={styles.lgLegalLink} accessibilityRole="link" onPress={() => onLegal('/confidentialite')}>politique de confidentialité</Text>.
               </Text>
             ) : null}
           </ScrollView>
@@ -7864,6 +7867,9 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
   const [chanMsgs, setChanMsgs] = useState(null);
   const [chanLoading, setChanLoading] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
+  const lastSendRef = useRef(null);    // dernier envoi { chId, content } : renvoi après acceptation des CGU
+  const cguResumeRef = useRef(null);   // envoi en attente pendant la lecture des CGU (page du site)
+  const cguFnRef = useRef(null);       // { openChannel, ask } : fonctions définies plus bas, pour leaveWebReturn
   const [msgSendResult, setMsgSendResult] = useState(null); // {ok, seq} — signale à NativeChat le résultat d'envoi
   const msgSendSeq = useRef(0);
   // Appui long sur un message : signaler / supprimer (api/app-message-action.php)
@@ -8420,10 +8426,18 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
     if (!s) return false;
     openMenuScreen(s);
     fetchKpis(true);
+    // Retour de la lecture des CGU demandée à l'envoi d'un message : le canal se rouvre et la
+    // demande d'acceptation revient, avec le message en attente
+    const pend = cguResumeRef.current;
+    cguResumeRef.current = null;
+    if (s === 'messages' && pend && pend.channel && cguFnRef.current) {
+      cguFnRef.current.openChannel(pend.channel);
+      setTimeout(() => { if (cguFnRef.current) cguFnRef.current.ask(pend); }, 400);
+    }
     return true;
   }, [openMenuScreen, fetchKpis]);
   // Toute autre sortie du mode web (onglet, déconnexion…) oublie l'écran de retour
-  useEffect(() => { if (!webMode) webReturnRef.current = null; }, [webMode]);
+  useEffect(() => { if (!webMode) { webReturnRef.current = null; cguResumeRef.current = null; } }, [webMode]);
 
   const onFounderTile = useCallback((key, filter) => {
     if (key === 'associations') openFdOrgs(filter || 'all');
@@ -8627,11 +8641,37 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
     if (csrf) inject(postJS('/api/app-notif-read.php', { all: true, csrf }, '__aknotifread'));
   }, [csrf, inject, notifs]);
 
-  const sendMessage = useCallback((chId, content) => {
+  // acceptCgu : renvoi après « J'accepte » (refus cgu_required, voir askCgu)
+  const sendMessage = useCallback((chId, content, acceptCgu) => {
     if (!csrf) { inject(FETCH_CSRF_JS); return; }
+    lastSendRef.current = { chId, content };
     setSendingMsg(true);
-    inject(postJS('/api/app-send-message.php', { channel_id: chId, content, csrf }, '__akmsgsent'));
+    const payload = { channel_id: chId, content, csrf };
+    if (acceptCgu) payload.accept_cgu = true;
+    inject(postJS('/api/app-send-message.php', payload, '__akmsgsent'));
   }, [csrf, inject]);
+
+  // Conditions générales (tolérance zéro) pas encore acceptées par ce compte (membre invité, par
+  // exemple) : le serveur refuse l'envoi (cgu_required). On montre les conditions et on renvoie
+  // le message avec accept_cgu: true quand la personne accepte (politique Google Play « contenu
+  // généré par les utilisateurs », règle 1.2 d'Apple).
+  // (fonction simple, pas useCallback : openWeb, défini plus bas, est relu à chaque rendu)
+  const askCgu = (pending) => {
+    if (!pending || !pending.chId) return;
+    Alert.alert('Conditions générales',
+      'Avant d’écrire, acceptez les Conditions générales d’utilisation d’Assokit : aucun contenu abusif, haineux, harcelant ou illégal n’est toléré (tolérance zéro). Un tel contenu est retiré et son auteur peut être exclu.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Lire', onPress: () => {
+          // Retour de la page : réouverture du canal et nouvelle demande (leaveWebReturn)
+          cguResumeRef.current = pending;
+          openWeb('/cgu');
+          webReturnRef.current = 'messages';
+        } },
+        { text: 'J’accepte', onPress: () => sendMessage(pending.chId, pending.content, true) },
+      ]);
+  };
+  cguFnRef.current = { openChannel: openChannelFn, ask: askCgu };
 
   // Modération d'un message (règle 1.2 d'Apple) : « report » ouvre un ticket de support pré-rempli,
   // « delete » supprime le message (auteur ou administrateur, mêmes règles que le site).
@@ -9544,6 +9584,8 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
         setMsgSendResult({ ok: !!r.ok, seq: (msgSendSeq.current += 1) });
         if (r.ok) {
           if (openChannel) fetchChanMsgs(openChannel.id);
+        } else if (r.error === 'cgu_required' && lastSendRef.current) {
+          askCgu({ ...lastSendRef.current, channel: openChannel });
         } else {
           Alert.alert('Message non envoyé', r.message || 'Réessayez dans un instant. Votre message a été conservé.');
         }
