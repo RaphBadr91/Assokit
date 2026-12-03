@@ -37,7 +37,7 @@ Détails et captures : `publication-android.md`. Textes à coller : `contenu-de-
 ## 3. Fabriquer l'app (sur votre ordinateur, dans un dossier neuf)
 
 ```bash
-git clone <adresse de votre dépôt> ~/assokit-build
+git clone -b claude/new-session-36m7pw https://github.com/RaphBadr91/Assokit.git ~/assokit-build
 cd ~/assokit-build/mobile
 npm ci
 npx expo-doctor
