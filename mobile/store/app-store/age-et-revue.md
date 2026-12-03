@@ -71,6 +71,26 @@ bloquer et un contact. Ce qui existe, vérifié dans le code et sur le banc le 1
   - **« Supprimer le message »** : pour son auteur et pour un administrateur, avec les règles
     du site (`action-message-canal.php`, reprises dans `api/app-message-action.php`, action
     `delete`) ;
+- **pages de messages ouvertes dans l'app (WebView) et sur le site**, depuis le 07/12/2026
+  (`moderation-helpers.php`, migration `migrations/2026-12-07-moderation.sql`) :
+  - **discussions de projet** (`/projet/<id>/messages`, ouvertes par exemple depuis une
+    notification) : sous chaque message, **Signaler** (même ticket de support,
+    `api/app-message-action.php` avec `kind: 'project'`, limité aux projets de l'association),
+    **Masquer cette personne**, et **Supprimer** pour l'auteur, un administrateur ou un
+    coordinateur (suppression douce, `project_messages.deleted_at`) ;
+  - **canaux et messages privés du site** (`/messages`, par exemple « Message » depuis la fiche
+    d'un membre) : **Signaler** et **Masquer les messages de cette personne** sur chaque message
+    d'autrui, à côté de Répondre et Supprimer ;
+  - le masquage fait sur le site est **enregistré pour le compte** (`user_hidden_authors`) et
+    appliqué aussi à l'écran natif des canaux (`api/app-channel-messages.php`) ; il se défait
+    dans « Personnes masquées », sous la liste des canaux, ou « Réafficher » en haut d'une
+    discussion de projet ;
+- **acceptation des CGU avant d'écrire** : un membre invité coche « J'accepte les Conditions
+  générales » (tolérance zéro) en activant son compte (`definir-mot-de-passe.php`) ; un compte
+  qui ne l'a jamais fait voit la case une fois avant d'écrire sur le site, et l'envoi depuis
+  l'écran natif est refusé avec un message clair (`api/app-send-message.php`, `cgu_required`).
+  Les comptes de démonstration `@demo-f.assokit.fr` sont déjà acceptés : l'examinateur écrit
+  sans écran supplémentaire ;
 - un administrateur peut aussi **désactiver ou retirer un membre** (`supprimer-adherent.php`) ;
 - tout utilisateur peut écrire au support (**Plus › Support**) ou à `contact@assokit.fr` ;
 - les CGU (`cgu.php` § 7, « Contenus inacceptables et signalements : tolérance zéro », depuis le
@@ -152,23 +172,25 @@ minuit ne déconnecte personne.
 | Téléphone | `[+33 6 XX XX XX XX]` (format international, joignable en anglais aux heures de bureau américaines si possible) |
 | E-mail | `contact@assokit.fr` |
 
-### Notes (en anglais, 3955 caractères sur 4 000)
+### Notes (en anglais, 3925 caractères sur 4 000)
+
+**Mis à jour le 03/12/2026 (évaluateurs)** : SIGN-IN donne l'heure de la remise à zéro de DEMO F, « 00:00 Paris time (3 pm Pacific) », au lieu de « nightly » (inexact pour un évaluateur américain : ce qu'il a créé disparaît à 15 h, heure du Pacifique ; sa session reste ouverte). **Si vous passez le cron à 7 h** (voir `IOS-PRODUCTION-DECEMBRE-2026.md`), remplacez par « 07:00 Paris time (10 pm Pacific) » (un caractère de plus). ACCOUNT DELETION explique comment voir une **vraie** suppression : les comptes de démo partagés ne peuvent pas être supprimés, mais une demande d'espace envoyée depuis l'iPhone puis retirée (« Retirer ma demande ») anonymise le compte et efface ses données (vérifié au banc : `/retirer-demande` → 303 `?retrait=ok`, compte `deleted_…@anonyme.assokit.local`, connexion refusée ensuite). Pour rester sous 4 000 : liste « Plus » raccourcie (sans Statistiques, Émargement, Notifications), « no need to create an account » et « An e-mail confirms the activation » retirés, « calendar and general meetings » devient « calendar, meetings ». Recompté par programme : 3925 caractères Unicode (autant d'unités UTF-16), 3939 octets UTF-8, 3962 avec les retours à la ligne comptés double (CR LF). Le paragraphe USER-GENERATED CONTENT n'a pas été touché ; s'il s'allonge, recompter (marge : 38 caractères en CR LF).
 
 **Mis à jour le 03/12/2026** : le paragraphe « NOTHING IS SOLD IN THE APP » ne dit plus que l'app n'affiche « aucune formule » (faux depuis le 12/11/2026 : Plus › Paramètres montre la carte « Votre formule », nom et limites, sans prix ni bouton, et des fonctions grisées). Il dit maintenant : formule choisie et payée sur le web par l'organisation, aucun achat, prix, essai, bouton ou lien d'achat dans l'app, nom de la formule en lecture seule. Ne **pas** invoquer la règle 3.1.3(b) « multiplateforme » : elle exige que l'abonnement soit aussi vendu par achat intégré dans l'app. Garder 3.1.3(f) et 3.1.3(c). Pour rester sous 4 000 caractères, la phrase « Approved accounts are deleted… (below) » du paragraphe des demandes d'espace a été retirée (le paragraphe suivant le dit déjà). Recompté par programme : 3939 caractères Unicode (autant d'unités UTF-16), 3953 octets UTF-8, 3976 avec les 37 retours à la ligne comptés double (CR LF). Puis « Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; » (la carte « Votre formule » est aussi dans Plus) et, pour rester sous 4 000 même en CR LF, « reviewed by our team within 48 hours » devient « reviewed within 48 hours » : recompté par programme, 3955 caractères Unicode (autant d'unités UTF-16), 3970 octets UTF-8, 3992 avec les 37 retours à la ligne comptés double (CR LF).
 
 Compté par programme le 30/10/2026, après l'ajout du paragraphe « PAYMENTS TO ORGANISATIONS » (paiements en ligne reçus par les associations, voir `conformite-ios.md` § B1 bis) et le resserrement de quelques phrases (étapes de connexion, données de démo, Face ID, boîte mail, demande d’espace) : 3940 caractères Unicode, autant d'unités UTF-16 (aucun caractère hors du plan de base), 3954 octets UTF-8 ; texte du bloc ci-dessous seul, sans ses lignes de délimitation ni le retour à la ligne final. Ses 37 retours à la ligne comptés double (CR LF) : 3977, encore sous la limite. Avant : 3932 (23/10/2026), 3852 (19/10/2026, ajout du retrait), 3730.
 
 ```
-Assokit is the iPhone companion app of assokit.fr, a management service for French non-profit associations and small businesses: members and fees, projects, calendar and general meetings, quotes and invoices, team messaging. The app is in French.
+Assokit is the iPhone companion app of assokit.fr, a management service for French non-profit associations and small businesses: members and fees, projects, calendar, meetings, quotes and invoices, team messaging. The app is in French.
 
 SIGN-IN
 Use the account in Sign-In Information: admin@demo-f.assokit.fr / DemoFormation2026!
-Administrator of "DEMO F", a sample organisation with fictional data: no need to create an account. Its e-mails and texts are simulated. Data is reset nightly.
+Administrator of "DEMO F", a sample organisation with fictional data. Its e-mails and texts are simulated. Data is reset daily at 00:00 Paris time (3 pm Pacific): your changes are erased, you stay signed in.
 
 WHAT TO LOOK AT (native screens)
 - Home: key figures, today's events, quick actions.
 - Tabs: Projets, Membres, "+" (new invoice, quote, client, member, fee received, event, project, grant), Plus.
-- Plus: Factures, Devis, Clients, Statistiques, Agenda, Cotisations, Subventions, Assemblées, Émargement, Messages, Boîte mail, Notifications, Coach IA, Paramètres, Support.
+- Plus: Factures, Devis, Clients, Agenda, Cotisations, Subventions, Assemblées, Messages, Boîte mail, Coach IA, Paramètres, Support.
 - "+" > "Scanner une facture": photo of a supplier invoice, amounts read by AI. Camera access is asked only then.
 - Cotisations > "Enregistrer un paiement" only records a fee a member paid the association offline; nothing is paid in the app.
 - Amounts on screen are the organisation's own bookkeeping, not prices of our service.
@@ -180,12 +202,12 @@ PAYMENTS TO ORGANISATIONS
 On the web, an organisation can link its own Stripe account to be paid by its clients, members and donors. The app only offers "Partager le lien de paiement" (share sheet); these pages open in Safari and our server refuses checkout to the app (3.1.3(e), 3.2.2(iv)).
 
 NEW ORGANISATIONS: ACCOUNT REQUEST
-"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. An e-mail confirms the activation. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". A pending or refused request can be withdrawn and its data erased in the app: "Retirer ma demande" (Withdraw my request) on that page, under that message, or on the "Demande non validée" screen shown at sign-in after a refusal > e-mail, password, confirmation box.
+"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". A pending or refused request can be withdrawn and its data erased in the app: "Retirer ma demande" (Withdraw my request) on that page, under that message, or on the "Demande non validée" screen shown at sign-in after a refusal > e-mail, password, confirmation box.
 
 ACCOUNT DELETION (5.1.1(v))
 Plus > Paramètres > "Supprimer mon compte (RGPD)" at the bottom > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
-- The admin demo account cannot delete itself (only administrator; the reason is shown).
-- Member account membre@demo-f.assokit.fr / DemoFormation2026! shows the full flow; this shared account is protected at the last step (the message says so) so the demo keeps working.
+- Shared demo accounts cannot be deleted: the admin is the only administrator (reason shown); membre@demo-f.assokit.fr / DemoFormation2026! shows the flow up to the last step (message shown).
+- For a real deletion, withdraw an account request (above): account and data are erased.
 
 USER-GENERATED CONTENT
 Messages and documents are shared only inside one organisation, between invited members; no public profiles. In Plus > Messages, long-press a message to report it or hide its author; admins can delete it. A report opens a support ticket. Our terms have a zero-tolerance policy for objectionable content and abusive users: reports are reviewed within 24 hours, offending content is removed and its author can be excluded.

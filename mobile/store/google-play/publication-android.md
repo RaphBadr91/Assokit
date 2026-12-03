@@ -2,6 +2,8 @@
 
 Pour : le fondateur, sur le Mac. Application : `fr.assokit.app`, Expo SDK 57, version **1.0.1** (passée de 1.0.0 à 1.0.1 le 18/10/2026, voir l'étape 9), profil EAS `production` (fichier `.aab`).
 
+**Pressé ? La marche à suivre tient sur une page : `ANDROID-PRODUCTION-DECEMBRE-2026.md`** (avec les vérifications à faire avant d'envoyer en examen). Ce guide-ci en donne le détail.
+
 Les autres fichiers de ce dossier contiennent les textes à coller :
 
 | Fichier | Contenu |
@@ -134,6 +136,8 @@ Les éléments graphiques sont prêts : `icon-512.png`, `feature-graphic-1024x50
 Ces éléments sont **natifs** : ils n'arrivent pas par OTA, il faut qu'ils soient dans le tout premier `.aab`.
 
 - [ ] **Icône adaptative** : `mobile/assets/adaptive-icon.png` est un rond blanc sur fond transparent, réduit dans la zone sûre, et `app.json › android.adaptiveIcon` déclare aussi `monochromeImage` (icônes à thème d'Android 13 et plus). Le lanceur montrera le même dessin que `icon-512.png`.
+- [ ] **Permissions** (03/12/2026) : `app.json › android.blockedPermissions` bloque `AD_ID` **et** `android.permission.SYSTEM_ALERT_WINDOW` (« afficher par-dessus les autres applis », mise par le modèle de projet et inutile). Vérifié par `npx expo prebuild --platform android --no-install` : le manifeste porte `tools:node="remove"` pour les deux.
+- [ ] **Icône de notification** (03/12/2026) : `app.json › plugins › expo-notifications` déclare `"icon": "./assets/notification-icon.png"` (96 × 96, blanc sur transparent : le carré Assokit avec son rond évidé) et `"color": "#059669"`. Sans elle, Android affiche un carré blanc dans la barre d'état. Vérifié au prebuild : `res/drawable-*/notification_icon.png` (24 à 96 px) et les `meta-data` `default_notification_icon` / `default_notification_color` dans le manifeste.
 - [ ] **Zones sûres** : `react-native-safe-area-context` est dans `mobile/package.json` (version `~5.7.0`, celle d'Expo SDK 57) ; `npm install` doit l'installer. L'application lit la hauteur réelle de la barre d'état et de la barre de navigation Android (3 boutons ou gestes).
 - [ ] `git pull` fait sur le Mac **après** ces modifications (voir étape 4).
 
@@ -156,7 +160,8 @@ Télécharger le fichier : **https://expo.dev** › compte › projet **assokit*
 
 Ce build contient déjà :
 - le fichier Firebase `google-services.json` (suivi par git, donc envoyé à EAS) pour les notifications Android ;
-- le blocage de la permission `AD_ID` (`app.json › android.blockedPermissions`), cohérent avec la réponse « pas d'identifiant publicitaire » ;
+- le blocage de la permission `AD_ID` (`app.json › android.blockedPermissions`), cohérent avec la réponse « pas d'identifiant publicitaire », et celui de `SYSTEM_ALERT_WINDOW` ;
+- la petite icône des notifications (blanche, teintée en vert Assokit) ;
 - le bouton « Se connecter avec la biométrie » (le libellé « Face ID », marque d'Apple, n'apparaît plus que sur iPhone) ;
 - l'icône adaptative refaite et le module des zones sûres (voir plus haut) ;
 - la barre d'état teintée sur Android (vert foncé sur l'accueil, au lieu d'icônes blanches sur fond blanc) et le bas des écrans au-dessus de la barre de navigation ;
@@ -192,7 +197,7 @@ Le test interne est disponible en quelques minutes, sans examen complet.
 - [ ] Plus › Paramètres › **Politique de confidentialité** ouvre la politique dans l'application ; « Retour » ramène aux Paramètres. Sous le formulaire de connexion, « Confidentialité » ouvre la page dans le navigateur.
 - [ ] Agenda : un événement « Journée » s'affiche sur une ligne.
 - [ ] **+ › Scanner une facture** : Android demande l'appareil photo ; la photo est lue.
-- [ ] Notifications : accepter la demande au lancement ; envoyer une notification de test (voir 8.3).
+- [ ] Notifications : accepter la demande au lancement ; envoyer une notification de test (voir 8.3). Dans la barre d'état, la petite icône est le **carré Assokit blanc** (pas un carré blanc vide) et la notification dépliée est teintée en vert.
 - [ ] Déconnexion, puis reconnexion par empreinte (bouton « Se connecter avec la biométrie »).
 - [ ] Bouton retour Android : revient à l'écran précédent sans quitter l'application.
 - [ ] Plus › Paramètres › « Supprimer mon compte (RGPD) » : grisé avec la raison pour l'admin, actif pour le membre ; la dernière étape affiche « Compte de démonstration partagé : sa suppression est désactivée… Sur un vrai compte, cette étape anonymise immédiatement les données personnelles et ferme la session. »
@@ -310,7 +315,7 @@ npx eas-cli@latest update --channel production --message "…"
 
 ### Examen humain — causes de refus classiques
 
-1. **Connexion impossible** : compte de démo absent, mot de passe changé, double authentification activée, démo en cours de remise à zéro. → Tester les deux comptes depuis l'application juste avant chaque envoi. La démo est remise à zéro chaque nuit ; les mots de passe des comptes de démo ne peuvent pas être changés (`demo-guard.php`).
+1. **Connexion impossible** : compte de démo absent, mot de passe changé, double authentification activée, démo en cours de remise à zéro. → Tester les deux comptes depuis l'application juste avant chaque envoi. La démo est remise à zéro chaque jour à minuit, heure de Paris (15 h en Californie, où travaillent les examinateurs ; 22 h si le cron passe à 7 h, conseillé) : éviter d'envoyer juste avant ; les mots de passe des comptes de démo ne peuvent pas être changés (`demo-guard.php`).
 2. **Suppression de compte** : lien absent, cassé ou qui exige de se connecter ; parcours introuvable dans l'application. → `https://assokit.fr/suppression-compte` est publique ; le parcours dans l'application est décrit dans les instructions d'accès, avec le compte membre.
 3. **Paiements** : un prix, un bouton « S'abonner » ou un lien vers une page d'achat **dans l'application, dans la fiche ou sur les captures** — y compris dans un parcours de création de compte. → Les pages d'abonnement sont bloquées dans l'application ; `/signup` n'affiche plus de prix dans l'application ; les pages de présentation du site, qui l'affichent, renvoient vers `/connexion` (serveur) et sont bloquées par l'application ; la fiche ne contient ni prix, ni lien d'achat, ni renvoi vers une inscription à une formule payante ; les captures ne montrent aucun prix (aucun bandeau d'essai avec « S'abonner », aucun montant en « € HT/mois »). Contrôle : la boucle `curl` de l'étape 0.
 4. **Permissions** : une permission sans fonction visible, ou une permission sensible non déclarée. → `CAMERA` sert au scan (visible dans la fiche et dans l'application), la biométrie à la connexion ; aucune permission soumise à déclaration (voir `contenu-de-l-application.md` § 13). Si un module en ajoute une un jour, la déclarer ou la bloquer.

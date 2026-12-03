@@ -14,6 +14,8 @@
  */
 require_once __DIR__ . '/config.php';
 @require_once __DIR__ . '/password-token-helper.php';
+// Conditions générales : acceptation obligatoire avant d'écrire dans la messagerie (tolérance zéro)
+require_once __DIR__ . '/moderation-helpers.php';
 
 // Le token peut venir via URL propre (.htaccess) ou param GET
 $token = $_GET['token'] ?? '';
@@ -48,6 +50,10 @@ if (!$token || strlen($token) !== 64) {
 }
 // Mot de passe oublié (le compte existait déjà) ou invitation (premier mot de passe)
 $is_reset = $token_data && $token_data['token_type'] === 'reset_password';
+// Case « J'accepte les Conditions générales » : toujours à l'activation d'un compte invité ; au
+// changement de mot de passe, seulement si le compte ne les a pas encore acceptées. Règle 1.2
+// d'Apple et politique Google Play (contenus des utilisateurs) : accord avant de publier.
+$ask_cgu = $is_valid && (!$is_reset || !ak_cgu_accepted($pdo, (int)$token_data['user_id']));
 
 // Soumission du formulaire
 if ($is_valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -62,6 +68,8 @@ if ($is_valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = $validation_error;
     } elseif ($password !== $password_confirm) {
         $error = 'Les mots de passe ne correspondent pas.';
+    } elseif ($ask_cgu && empty($_POST['accept_cgu'])) {
+        $error = 'Pour activer votre compte, acceptez les Conditions générales d’utilisation (case à cocher).';
     } else {
         $pdo->beginTransaction();
         try {
@@ -78,6 +86,9 @@ if ($is_valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($stmt->rowCount() === 0) {
                 throw new RuntimeException('compte inactif');
             }
+
+            // Conditions générales acceptées (case cochée) : date enregistrée une fois
+            if ($ask_cgu) ak_cgu_accept($pdo, (int)$token_data['user_id']);
 
             // Consommer le token
             consume_password_token($pdo, (int)$token_data['id']);
@@ -192,6 +203,10 @@ if ($is_valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
   .pw-hint { font-size: 11.5px; color: #78716C; margin-top: 6px; line-height: 1.5; }
 
+  .cgu-check { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 6px; font-size: 13px; line-height: 1.5; color: #44403C; cursor: pointer; }
+  .cgu-check input { margin-top: 3px; width: 18px; height: 18px; flex-shrink: 0; accent-color: #059669; }
+  .cgu-check a { color: #047857; text-decoration: underline; }
+
   .btn-primary {
     width: 100%; background: #059669; color: white; border: none;
     padding: 13px 20px; border-radius: 10px;
@@ -267,6 +282,15 @@ if ($is_valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
           <label class="form-label" for="password_confirm">Confirmer le mot de passe *</label>
           <input type="password" id="password_confirm" name="password_confirm" class="form-input" required minlength="8" autocomplete="new-password">
         </div>
+
+        <?php if ($ask_cgu): ?>
+        <label class="cgu-check">
+          <input type="checkbox" name="accept_cgu" value="1" required<?= !empty($_POST['accept_cgu']) ? ' checked' : '' ?>>
+          <span>J’accepte les <a href="/cgu" target="_blank" rel="noopener">Conditions générales d’utilisation</a> d’Assokit.
+            Aucun contenu abusif, haineux, harcelant ou illégal n’est toléré dans les messages et discussions :
+            il est retiré et son auteur peut être exclu (tolérance zéro). Chaque message peut être signalé.</span>
+        </label>
+        <?php endif; ?>
 
         <button type="submit" class="btn-primary"><?= $is_reset ? '🔑 Réinitialiser' : '✓ Activer mon compte' ?></button>
       </form>

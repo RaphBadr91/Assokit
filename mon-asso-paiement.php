@@ -56,6 +56,9 @@ ak_block_billing_page();
 $user = current_user();
 $org_id = (int)($user['org_id'] ?? 0);
 if ($org_id <= 0) { header('Location: /'); exit; }
+// Associations de démo (identifiants publics) : la page reste visible, aucun envoi
+require_once __DIR__ . '/demo-guard.php';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') ak_demo_block_billing_action($org_id);
 
 // [PACK 6.5 - SECURITY] Accès finances obligatoire
 require_once __DIR__ . '/finance-permissions.php';

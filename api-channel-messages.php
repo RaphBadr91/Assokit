@@ -13,6 +13,7 @@ ak_session_guard();
 require_once __DIR__ . '/rate-limit-helper.php';
 require_once __DIR__ . '/notification-helpers.php';
 require_once __DIR__ . '/includes-permissions.php';   // current_parent_org() : espace collectivité ouvert
+require_once __DIR__ . '/moderation-helpers.php';     // auteurs masqués par le lecteur
 ak_rate_limit_or_die('api_channel_msg', 90, 60, (string)($_SESSION['user_id'] ?? ($_SERVER['REMOTE_ADDR'] ?? 'anon')));
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-cache, must-revalidate');
@@ -84,7 +85,7 @@ try {
         INNER JOIN users u ON u.id = cm.user_id
         WHERE cm.channel_id = ?
           AND cm.id > ?
-          AND cm.deleted_at IS NULL
+          AND cm.deleted_at IS NULL" . ak_hidden_authors_sql($pdo, $user_id, 'cm.user_id') . "
         ORDER BY cm.created_at ASC, cm.id ASC
         LIMIT 100
     ");

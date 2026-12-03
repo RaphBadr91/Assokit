@@ -35,6 +35,9 @@ ak_block_billing_page();
 $user = current_user();
 $org_id = (int)($user['org_id'] ?? 0);
 if ($org_id <= 0) { header('Location: /'); exit; }
+// Associations de démo (identifiants publics) : la page reste visible, aucune commande ni résiliation
+require_once __DIR__ . '/demo-guard.php';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') ak_demo_block_billing_action($org_id);
 
 require_once __DIR__ . '/finance-permissions.php';
 require_finance_access('mon-asso-plan', 'la commande de l’option Site internet');

@@ -230,6 +230,9 @@ function df_user_ligne(string $prenom, string $nom, string $email, string $role,
         'totp_backup_codes'      => null,
         'email_verified_at'      => df_jh(-200, '09:00'),
         'onboarding_completed_at'=> df_jh(-200, '09:05'),
+        // Conditions générales acceptées (moderation-helpers.php) : les comptes de démonstration
+        // écrivent dans la messagerie sans écran d'acceptation (colonne ignorée si elle manque)
+        'cgu_accepted_at'        => df_jh(-200, '09:05'),
         'can_create_projects'    => 0,
         'can_create_folders'     => 0,
         'can_manage_members'     => 0,

@@ -82,6 +82,16 @@ if (!empty($msg_project['archived_at']) || !empty($msg_project['folder_archived_
     respond_error('Ce projet est archivé : il est en lecture seule.', 409, true);
 }
 
+// Conditions générales (tolérance zéro) acceptées avant d'écrire : même règle qu'action-message.php
+require_once __DIR__ . '/moderation-helpers.php';
+if (!ak_cgu_accepted($pdo, (int)$user['id'])) {
+    if (!$is_ajax) {
+        header('Location: /projet/' . $project_id . '/messages?error=cgu');
+        exit;
+    }
+    respond_error('cgu_required', 403, true);
+}
+
 // =============================================================
 // INSÉRER LE MESSAGE
 // =============================================================

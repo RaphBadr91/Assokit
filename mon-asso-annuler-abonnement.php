@@ -34,6 +34,9 @@ ak_block_billing_page();
 $user = current_user();
 $org_id = (int)($user['org_id'] ?? 0);
 if ($org_id <= 0) { header('Location: /'); exit; }
+// Associations de démo (identifiants publics) : la résiliation fermerait la démo de tout le monde
+require_once __DIR__ . '/demo-guard.php';
+ak_demo_block_billing_action($org_id);
 
 // [PACK 6.5 - SECURITY] Accès finances obligatoire
 require_once __DIR__ . '/finance-permissions.php';

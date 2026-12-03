@@ -64,6 +64,9 @@ try {
 }
 if (!$user || empty($user['org_id'])) $out(403, ['ok' => false, 'error' => 'Organisation introuvable']);
 $org_id = (int)$user['org_id'];
+// Associations de démo (identifiants publics) : aucune commande ne naît de leur espace
+require_once __DIR__ . '/demo-guard.php';
+ak_demo_block_billing_action($org_id, '/dashboard', true);
 
 require_once __DIR__ . '/finance-permissions.php';
 if (!user_can_view_finances($user)) $out(403, ['ok' => false, 'error' => 'La commande de l’option Site internet est réservée aux administrateurs de l’association.']);

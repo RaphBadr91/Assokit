@@ -185,17 +185,32 @@ function ak_highlight_mentions(string $content): string {
     return nl2br($highlighted);
 }
 
-// Messages
+// Messages (hors messages supprimés ; les auteurs masqués par le lecteur sont retirés plus bas)
+// Modération (règle 1.2 d'Apple, contenus des utilisateurs) : moderation-helpers.php
+require_once __DIR__ . '/moderation-helpers.php';
 $stmt = $pdo->prepare("
     SELECT m.id, m.content, m.created_at, u.id AS user_id,
            u.first_name, u.last_name, u.avatar_color
     FROM project_messages m
     JOIN users u ON m.author_id = u.id
-    WHERE m.project_id = ? AND m.message_type = 'text'
+    WHERE m.project_id = ? AND m.message_type = 'text'" . ak_pm_alive_sql($pdo, 'm') . "
     ORDER BY m.created_at ASC
 ");
 $stmt->execute([$project_id]);
 $messages = $stmt->fetchAll();
+// « Masquer les messages de cette personne » (par compte, réversible)
+$hidden_authors = ak_hidden_authors($pdo, (int)$current['id']);
+$hidden_msg_count = 0;
+if ($hidden_authors) {
+    $messages = array_values(array_filter($messages, function ($m) use ($hidden_authors, &$hidden_msg_count) {
+        if (isset($hidden_authors[(int)$m['user_id']])) { $hidden_msg_count++; return false; }
+        return true;
+    }));
+}
+// Signaler / supprimer / masquer : membres de l'association (pas la consultation par la mairie)
+$can_moderate_msgs = !$readonly_external;
+// Conditions générales (tolérance zéro) acceptées avant d'écrire
+$cgu_ok = $active_tab !== 'messages' || $is_readonly || ak_cgu_accepted($pdo, (int)$current['id']);
 
 // Onglet Messages ouvert : tout est lu, le badge « messages non lus » de
 // /projets revient à zéro (rien n'est écrit pour une consultation extérieure).
@@ -2058,12 +2073,48 @@ render_sidebar('projets');
         .chat-msg-new {
           animation: msgFadeIn 0.4s ease-out;
         }
+        /* Modération (règle 1.2 d'Apple) : actions discrètes sous chaque message */
+        .chat-mod { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+        .chat-mod-btn { background: none; border: 0; padding: 2px 0; font: inherit; font-size: 11.5px; color: var(--ink-4, #94A3B8); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+        .chat-mod-btn:hover, .chat-mod-btn:focus-visible { color: var(--ink-2, #44403C); }
+        .chat-mod-btn.danger:hover, .chat-mod-btn.danger:focus-visible { color: #DC2626; }
+        .chat-mod-btn[disabled] { opacity: .5; cursor: default; }
+        .chat-hidden-bar { font-size: 12px; color: var(--ink-3); background: var(--bg-2); border-radius: 6px; padding: 6px 12px; margin-bottom: 8px; }
+        .chat-hidden-bar summary { cursor: pointer; }
+        .chat-hidden-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 0; }
         @keyframes msgFadeIn {
           from { opacity: 0; transform: translateY(8px); }
           to   { opacity: 1; transform: translateY(0); }
         }
       </style>
       
+      <?php
+        $mod_flash = null;
+        if (isset($_GET['deleted'])) $mod_flash = ['ok', 'Message supprimé.'];
+        elseif (isset($_GET['hidden'])) $mod_flash = ['ok', 'Vous ne verrez plus les messages de cette personne. Vous pouvez les réafficher ci-dessous.'];
+        elseif (isset($_GET['unhidden'])) $mod_flash = ['ok', 'Les messages sont de nouveau affichés.'];
+        elseif (($_GET['error'] ?? '') === 'cgu') $mod_flash = ['err', 'Acceptez d’abord les Conditions générales pour écrire dans la discussion.'];
+        elseif (($_GET['error'] ?? '') === 'permission') $mod_flash = ['err', 'Seuls l’auteur du message, un administrateur et un coordinateur peuvent le supprimer.'];
+        elseif (in_array($_GET['error'] ?? '', ['not_found', 'notfound'], true)) $mod_flash = ['err', 'Ce message n’existe plus.'];
+        if ($mod_flash): ?>
+        <div class="alert alert-<?= $mod_flash[0] === 'ok' ? 'success' : 'error' ?>" style="margin-bottom:8px;"><?= h($mod_flash[1]) ?></div>
+      <?php endif; ?>
+      <?php if ($hidden_authors && $can_moderate_msgs): ?>
+        <details class="chat-hidden-bar">
+          <summary><?= $hidden_msg_count ?> message<?= $hidden_msg_count > 1 ? 's masqués' : ' masqué' ?> · personnes masquées (<?= count($hidden_authors) ?>) · Réafficher</summary>
+          <?php foreach ($hidden_authors as $ha_id => $ha_name): ?>
+            <form method="POST" action="/action-message-canal" class="chat-hidden-row">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token'] ?? '') ?>">
+              <input type="hidden" name="action" value="unhide_author">
+              <input type="hidden" name="author_id" value="<?= (int)$ha_id ?>">
+              <input type="hidden" name="back" value="/projet/<?= (int)$project_id ?>/messages">
+              <span><?= h($ha_name) ?></span>
+              <button type="submit" class="chat-mod-btn">Réafficher ses messages</button>
+            </form>
+          <?php endforeach; ?>
+        </details>
+      <?php endif; ?>
+
       <div class="chat-list" id="chatList">
         <?php if (empty($messages)): ?>
           <div class="empty-state" id="chatEmpty"><?= $is_readonly ? 'Aucun message dans ce projet.' : 'Aucun message pour l\'instant. Démarrez la conversation d\'équipe ci-dessous.' ?></div>
@@ -2079,6 +2130,17 @@ render_sidebar('projets');
               <span class="chat-time"><?= h(format_time_p($m['created_at'])) ?></span>
             </div>
             <div class="chat-content"><?= ak_highlight_mentions($m['content']) ?></div>
+            <?php if ($can_moderate_msgs): ?>
+            <div class="chat-mod" data-author-id="<?= (int)$m['user_id'] ?>" data-author="<?= h(trim($m['first_name'] . ' ' . $m['last_name'])) ?>">
+              <?php if (!$is_self): ?>
+                <button type="button" class="chat-mod-btn" data-mod="report" title="Signaler ce message à l’équipe Assokit">Signaler</button>
+                <button type="button" class="chat-mod-btn" data-mod="hide" title="Ne plus voir les messages de cette personne">Masquer cette personne</button>
+              <?php endif; ?>
+              <?php if (ak_pm_can_delete($current, (int)$m['user_id'])): ?>
+                <button type="button" class="chat-mod-btn danger" data-mod="delete" title="Supprimer ce message pour tout le monde">Supprimer</button>
+              <?php endif; ?>
+            </div>
+            <?php endif; ?>
           </div>
         </div>
         <?php endforeach; endif; ?>
@@ -2087,6 +2149,8 @@ render_sidebar('projets');
       <div class="chat-readonly" style="padding:12px 14px; border:1px dashed var(--border); border-radius:10px; font-size:13px; color:var(--ink-3); text-align:center;">
         <?= $is_archived ? '🗄️ Projet archivé : la conversation est en lecture seule.' : '👁 Lecture seule : vous ne pouvez pas écrire dans la conversation de l’équipe.' ?>
       </div>
+      <?php elseif (!$cgu_ok): ?>
+      <?= ak_cgu_accept_box_html((string)($_SESSION['csrf_token'] ?? ''), '/projet/' . (int)$project_id . '/messages') ?>
       <?php else: ?>
       <form method="POST" action="/action-message" class="chat-form">
         <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>">
@@ -2108,6 +2172,62 @@ render_sidebar('projets');
         <div id="mentionList"></div>
       </div>
       
+      <?php if ($can_moderate_msgs): ?>
+      <script>
+      // Modération des messages du projet (règle 1.2 d'Apple, contenus des utilisateurs) :
+      // Signaler → ticket de support (api/app-message-action.php, kind 'project'),
+      // Masquer cette personne → action-message-canal.php, Supprimer → action-message.php.
+      window.AK_CHAT_MOD = { csrf: <?= json_encode((string)($_SESSION['csrf_token'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, projectId: <?= (int)$project_id ?> };
+      (function () {
+        var list = document.getElementById('chatList');
+        var M = window.AK_CHAT_MOD;
+        if (!list || !M) return;
+        function post(url, fields) {
+          var f = document.createElement('form');
+          f.method = 'POST'; f.action = url; f.style.display = 'none';
+          Object.keys(fields).forEach(function (k) {
+            var i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = fields[k]; f.appendChild(i);
+          });
+          document.body.appendChild(f); f.submit();
+        }
+        list.addEventListener('click', function (e) {
+          var btn = e.target.closest ? e.target.closest('.chat-mod-btn[data-mod]') : null;
+          if (!btn || btn.disabled) return;
+          var row = btn.closest('.chat-msg'), box = btn.closest('.chat-mod');
+          var id = row ? parseInt(row.getAttribute('data-msg-id'), 10) : 0;
+          if (!id) return;
+          var who = (box && box.getAttribute('data-author')) || 'cette personne';
+          var kind = btn.getAttribute('data-mod');
+          if (kind === 'report') {
+            if (!confirm('Signaler ce message à l’équipe Assokit ?\n\nLe message, son auteur et le projet lui sont transmis pour examen. Vous suivez le signalement dans vos tickets de support.')) return;
+            btn.disabled = true;
+            fetch('/api/app-message-action.php', {
+              method: 'POST', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+              body: JSON.stringify({ action: 'report', kind: 'project', message_id: id, source: 'web', csrf: M.csrf })
+            }).then(function (r) { return r.json(); }).then(function (d) {
+              alert((d && d.message) || (d && d.ok ? 'Message signalé.' : 'Signalement impossible pour le moment.'));
+              if (d && d.ok) btn.textContent = 'Signalé'; else btn.disabled = false;
+            }).catch(function () { btn.disabled = false; alert('Signalement impossible pour le moment. Réessayez dans un instant.'); });
+          } else if (kind === 'hide') {
+            if (!confirm('Masquer les messages de ' + who + ' ?\n\nVous ne verrez plus ses messages dans les discussions, les canaux et les messages privés. Vous pourrez les réafficher à tout moment.')) return;
+            post('/action-message-canal', { csrf_token: M.csrf, action: 'hide_author', author_id: box.getAttribute('data-author-id'), back: '/projet/' + M.projectId + '/messages' });
+          } else if (kind === 'delete') {
+            if (!confirm('Supprimer ce message ?\n\nIl disparaît pour tous les membres du projet.')) return;
+            btn.disabled = true;
+            var fd = new FormData();
+            fd.append('csrf_token', M.csrf); fd.append('action', 'delete'); fd.append('message_id', String(id)); fd.append('project_id', String(M.projectId));
+            fetch('/action-message', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: fd })
+              .then(function (r) { return r.json(); }).then(function (d) {
+                if (d && d.ok) { row.parentNode && row.parentNode.removeChild(row); }
+                else { btn.disabled = false; alert((d && d.message) || 'Suppression impossible.'); }
+              }).catch(function () { btn.disabled = false; alert('Suppression impossible pour le moment. Réessayez dans un instant.'); });
+          }
+        });
+      })();
+      </script>
+      <?php endif; ?>
+
       <!-- Données JSON pour le JS autocomplete -->
       <script id="mentionDataJson" type="application/json"><?= json_encode(array_map(function($u) {
         return [
@@ -3533,6 +3653,13 @@ if (aiInput) aiInput.addEventListener('input', function () { autoExpand(this); }
                     '<span class="chat-time">' + esc(msg.time_label) + '</span>' +
                 '</div>' +
                 '<div class="chat-content">' + highlightMentions(msg.content) + '</div>' +
+                (window.AK_CHAT_MOD ? (
+                    '<div class="chat-mod" data-author-id="' + (parseInt(msg.author_id, 10) || 0) + '" data-author="' + esc(msg.first_name + ' ' + msg.last_name) + '">' +
+                    (msg.is_self ? '' :
+                        '<button type="button" class="chat-mod-btn" data-mod="report" title="Signaler ce message à l’équipe Assokit">Signaler</button>' +
+                        '<button type="button" class="chat-mod-btn" data-mod="hide" title="Ne plus voir les messages de cette personne">Masquer cette personne</button>') +
+                    ((msg.is_self || msg.can_delete) ? '<button type="button" class="chat-mod-btn danger" data-mod="delete" title="Supprimer ce message pour tout le monde">Supprimer</button>' : '') +
+                    '</div>') : '') +
             '</div>';
         
         chatList.appendChild(div);
@@ -3575,6 +3702,13 @@ if (aiInput) aiInput.addEventListener('input', function () { autoExpand(this); }
         })
         .then(function(data) {
             consecutiveErrors = 0;
+            // Messages supprimés entre-temps (auteur, administrateur, coordinateur) : retirés de l'écran
+            if (data.ok && Array.isArray(data.deleted_ids)) {
+                data.deleted_ids.forEach(function(id) {
+                    var el = chatList.querySelector('.chat-msg[data-msg-id="' + parseInt(id, 10) + '"]');
+                    if (el && el.parentNode) el.parentNode.removeChild(el);
+                });
+            }
             if (data.ok && Array.isArray(data.messages) && data.messages.length > 0) {
                 data.messages.forEach(function(m) { appendMessage(m, true); });
                 
@@ -3661,6 +3795,7 @@ if (aiInput) aiInput.addEventListener('input', function () { autoExpand(this); }
                     }, 3000);
                 }
             } else {
+                if (data.error === 'cgu_required') { window.location.href = '/projet/' + projectId + '/messages?error=cgu'; return; }
                 var motifs = {
                     csrf: 'session expirée, rechargez la page',
                     forbidden: 'accès refusé à ce projet',

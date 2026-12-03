@@ -18,6 +18,15 @@ if ($channel_id <= 0) app_fail(422, 'invalid', 'Canal manquant.');
 if ($content === '') app_fail(422, 'invalid', 'Message vide.');
 if (mb_strlen($content) > 8000) app_fail(422, 'invalid', 'Message trop long.');
 
+// Conditions générales (tolérance zéro envers les contenus abusifs) acceptées avant d'écrire
+// (politique Google Play « contenu généré par les utilisateurs », règle 1.2 d'Apple). L'écran de
+// connexion de l'app n'a pas de case d'acceptation : refus explicite (cgu_required) tant que le
+// compte n'a pas accepté (activation du compte, messagerie du site), sauf si l'app renvoie le
+// message avec accept_cgu: true après avoir montré les conditions à l'utilisateur.
+require_once __DIR__ . '/../moderation-helpers.php';
+if (!empty($input['accept_cgu'])) ak_cgu_accept($pdo, $uid);
+if (!ak_cgu_accepted($pdo, $uid)) app_fail(403, 'cgu_required', ak_cgu_required_message());
+
 try {
     // Canal de l'org
     $st = $pdo->prepare("SELECT * FROM channels WHERE id = ? AND org_id = ? AND is_archived = 0 LIMIT 1");

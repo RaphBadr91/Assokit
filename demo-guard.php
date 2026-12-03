@@ -138,6 +138,48 @@ if (!function_exists('ak_demo_protected_account')) {
     }
 }
 
+if (!function_exists('ak_demo_billing_locked')) {
+    /**
+     * Facturation Assokit fermée pour cette session ?
+     *   - dans l'app et pour le compte d'examen (ak_billing_hidden, Apple 3.1.1) ;
+     *   - pour DEMO F (comptes @demo-f.assokit.fr) ;
+     *   - pour toute association de démo (ak_is_demo_org : DEMO F et démos
+     *     commerciales), dont les identifiants sont publics.
+     * Résilier ou supprimer l'association de démo fermerait l'accès de tous ses
+     * comptes, ceux remis aux évaluateurs Apple et Google compris, jusqu'à la
+     * remise à zéro de la nuit.
+     * @param int $org_id  association de la session (0 : relue par current_user())
+     */
+    function ak_demo_billing_locked(int $org_id = 0): bool {
+        if (!function_exists('ak_billing_hidden') && is_file(__DIR__ . '/app-context.php')) require_once __DIR__ . '/app-context.php';
+        if (function_exists('ak_billing_hidden') && ak_billing_hidden()) return true;
+        if ($org_id <= 0 && function_exists('current_user')) $org_id = (int)((current_user() ?: [])['org_id'] ?? 0);
+        return $org_id > 0 && ak_is_demo_org($org_id);
+    }
+}
+
+if (!function_exists('ak_demo_block_billing_action')) {
+    /**
+     * À appeler en tête de chaque point d'envoi (POST) de facturation Assokit :
+     * résiliation, suppression de l'association, changement de formule,
+     * paiement, commande d'option. Masquer la page ne suffit pas, un POST
+     * forgé doit aussi être refusé. Page : renvoi vers $to. API JSON : 403.
+     */
+    function ak_demo_block_billing_action(int $org_id = 0, string $to = '/dashboard', bool $json = false): void {
+        if (!ak_demo_billing_locked($org_id)) return;
+        if ($json) {
+            if (!headers_sent()) {
+                http_response_code(403);
+                header('Content-Type: application/json; charset=utf-8');
+            }
+            echo json_encode(['ok' => false, 'error' => 'Paiement indisponible ici. Rendez-vous sur assokit.fr.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if (!headers_sent()) header('Location: ' . $to, true, 302);
+        exit;
+    }
+}
+
 if (!function_exists('ak_demo_message')) {
     /** Message standard affiché quand une action est neutralisée dans la démo. */
     function ak_demo_message(): string {

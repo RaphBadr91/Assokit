@@ -5,6 +5,7 @@
  * NE MODIFIE PAS le site.
  */
 require_once __DIR__ . '/_app-read-boot.php';   // session, compte actif (sinon 401 'auth'), en-têtes JSON, $user, $uid, $org_id
+require_once __DIR__ . '/../moderation-helpers.php';   // auteurs masqués : pas de pastille « non lu » pour leurs messages
 
 try {
     // Suiveurs (financeurs externes) : pas d'accès à la messagerie interne, comme sur le site
@@ -34,7 +35,7 @@ try {
     $stmt = $pdo->prepare("
         SELECT c.id, c.name, c.slug, c.type, c.color_theme, c.icon,
                (SELECT COUNT(*) FROM channel_messages cm WHERE cm.channel_id = c.id AND cm.deleted_at IS NULL) AS msg_count,
-               (SELECT MAX(id) FROM channel_messages WHERE channel_id = c.id AND deleted_at IS NULL) AS last_msg_id,
+               (SELECT MAX(cm2.id) FROM channel_messages cm2 WHERE cm2.channel_id = c.id AND cm2.deleted_at IS NULL" . ak_hidden_authors_sql($pdo, (int) $uid, 'cm2.user_id') . ") AS last_msg_id,
                (SELECT last_read_message_id FROM channel_reads WHERE channel_id = c.id AND user_id = ?) AS last_read_id
         FROM channels c
         WHERE c.org_id = ? AND c.is_archived = 0

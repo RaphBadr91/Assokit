@@ -20,6 +20,23 @@ Détails et captures : `publication-ios.md`. Notes pour Apple : `age-et-revue.md
       `/home/pura7044/cron-push-erreurs.log`.
 - [ ] Sur le site, avec `admin@demo-f.assokit.fr` / `DemoFormation2026!` : DEMO F n'est
       **pas en essai**, et Boîte mail, Coach IA et Copilote ne sont **pas grisés**.
+- [ ] En SSH : `php seed-demo-formation.php --verifier` affiche les 5 comptes OK et
+      « Démo opérationnelle » ; `tail -50 cron-demo-reset.log` montre « DEMO F régénérée »
+      pour la nuit dernière.
+- [ ] **Heure de remise à zéro de DEMO F** (cPanel › Tâches Cron, ligne `cron-demo-reset.php`).
+      Aujourd'hui `0 0 * * *` : minuit à Paris = **15 h en Californie**, en pleine journée des
+      évaluateurs (ce qu'ils ont créé disparaît). Conseillé : la passer à **`0 7 * * *`**
+      (7 h Paris = 22 h Californie). Si vous le faites, dans les notes de `age-et-revue.md`
+      § 6, remplacez `00:00 Paris time (3 pm Pacific)` par `07:00 Paris time (10 pm Pacific)`
+      (et de même dans `../google-play/contenu-de-l-application.md` § 2).
+      Ne lancez jamais de remise à zéro à la main pendant l'examen.
+- [ ] **Démo protégée** (correctif de décembre en ligne) : sur le site, connecté en
+      `admin@demo-f.assokit.fr`, ouvrir `https://assokit.fr/abonnement` doit renvoyer au
+      tableau de bord. Les envois de résiliation ou de suppression de l'association sont
+      refusés pour toutes les démos : DEMO F ne peut plus être fermée par un visiteur.
+- [ ] **Cloudflare** (si le site passe par Cloudflare) : aucun blocage par pays, ni « Bot
+      Fight Mode », ni défi JavaScript sur `/connexion`, `/signup`, `/retirer-demande` et
+      `/api/*`. Les évaluateurs sont aux États-Unis et l'app ne sait pas passer un défi.
 
 ## 3. Fabriquer l'app (sur votre ordinateur)
 
@@ -73,6 +90,8 @@ Sur expo.dev › Credentials : laisser **« Enhanced push security » désactiv�
 - [ ] **Informations pour la vérification** : compte `admin@demo-f.assokit.fr` /
       `DemoFormation2026!`, vos vraies coordonnées (pas celles entre crochets), et les
       **notes en anglais** de `age-et-revue.md` § 6, copiées telles quelles.
+      **Ne donnez pas `apple.review@assokit.fr`** : gardez `admin@demo-f`, dont les données
+      sont remplies et remises à zéro chaque jour.
 
 ## 5. TestFlight
 
@@ -100,4 +119,8 @@ Sur expo.dev › Credentials : laisser **« Enhanced push security » désactiv�
 - [ ] Page de la version › **Build** › choisir le build testé.
 - [ ] **Publier manuellement cette version**.
 - [ ] **Ajouter pour vérification** › **Soumettre pour vérification**.
+- [ ] Juste avant : se connecter dans l'app avec `admin@` puis `membre@demo-f.assokit.fr`.
+      Éviter d'envoyer dans l'heure qui précède la remise à zéro de la démo.
+- [ ] Pendant l'examen : répondre sous 48 h aux e-mails « Demande d'espace à valider »
+      (un évaluateur peut essayer le formulaire, puis « Retirer ma demande »).
 - [ ] Réponse en 24 à 48 heures. En cas de refus : `publication-ios.md`, étape 7.

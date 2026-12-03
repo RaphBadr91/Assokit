@@ -12,6 +12,8 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes-layout.php';
 require_once __DIR__ . '/notification-helpers.php';
+// Modération (règle 1.2 d'Apple, politique Google Play) : signaler, masquer une personne, CGU
+require_once __DIR__ . '/moderation-helpers.php';
 
 require_login();
 $current = current_user();
@@ -108,6 +110,10 @@ if (!empty($_GET['user']) && empty($_GET['c'])) {
     exit;
 }
 
+// « Masquer les messages de cette personne » : liste du compte (réversible, voir la colonne des canaux)
+$hidden_authors = ak_hidden_authors($pdo, $user_id);
+$hidden_sql_cm = ak_hidden_authors_sql($pdo, $user_id, 'cm.user_id');
+
 // ==========================================================
 // Charger tous les canaux accessibles à l'utilisateur
 // ==========================================================
@@ -162,6 +168,7 @@ if ($active_channel) {
                u.parent_org_id AS author_parent_org_id, u.org_id AS author_org_id,
                rcm.content AS reply_to_content,
                rcm.deleted_at AS reply_to_deleted,
+               rcm.user_id AS reply_to_user_id,
                ru.first_name AS reply_to_first_name,
                ru.last_name AS reply_to_last_name
         FROM channel_messages cm
@@ -169,12 +176,21 @@ if ($active_channel) {
         LEFT JOIN channel_messages rcm ON cm.reply_to_message_id = rcm.id
         LEFT JOIN users ru ON rcm.user_id = ru.id
         WHERE cm.channel_id = ?
-          AND cm.deleted_at IS NULL
+          AND cm.deleted_at IS NULL" . $hidden_sql_cm . "
         ORDER BY cm.created_at DESC, cm.id DESC
         LIMIT 100
     ");
     $stmt->execute([$active_channel['id']]);
     $messages = array_reverse($stmt->fetchAll());
+
+    // Messages de personnes masquées dans ce canal (bandeau « N messages masqués · Réafficher »)
+    $hidden_in_channel = 0;
+    if ($hidden_authors) {
+        $hq = $pdo->prepare("SELECT COUNT(*) FROM channel_messages WHERE channel_id = ? AND deleted_at IS NULL
+                             AND user_id IN (" . implode(',', array_map('intval', array_keys($hidden_authors))) . ")");
+        $hq->execute([$active_channel['id']]);
+        $hidden_in_channel = (int)$hq->fetchColumn();
+    }
 
     // Marquer le canal comme lu jusqu'à son dernier message (même repère que le compteur de non-lus)
     if (!empty($messages)) {
@@ -225,6 +241,8 @@ elseif (isset($_GET['updated']))   $flash_ok = 'Canal mis à jour.';
 elseif (isset($_GET['archived']))  $flash_ok = 'Canal archivé. Vous pouvez le restaurer depuis « Canaux archivés ou privés », sous la liste des canaux.';
 elseif (isset($_GET['restored']))  $flash_ok = 'Canal restauré.';
 elseif (isset($_GET['deleted']))   $flash_ok = isset($_GET['c']) ? 'Message supprimé.' : 'Canal supprimé.';
+elseif (isset($_GET['hidden']))    $flash_ok = 'Vous ne verrez plus les messages de cette personne (canaux, messages privés, discussions de projet). Vous pouvez les réafficher depuis « Personnes masquées », sous la liste des canaux.';
+elseif (isset($_GET['unhidden']))  $flash_ok = 'Les messages sont de nouveau affichés.';
 $errors_map = [
     'not_admin'     => 'Cette action est réservée aux administrateurs.',
     'csrf'          => 'Session expirée, veuillez réessayer.',
@@ -235,6 +253,7 @@ $errors_map = [
     'permission'    => 'Vous ne pouvez pas supprimer ce message.',
     'mairie_locked' => 'Ce canal de suivi avec la mairie est géré par Assokit : il ne peut pas être modifié, archivé ni supprimé.',
     'dm_user'       => 'Impossible d’ouvrir une conversation avec cette personne : elle n’a pas (ou plus) accès à la messagerie.',
+    'cgu'           => 'Acceptez d’abord les Conditions générales (case ci-dessous) pour écrire.',
 ];
 if (!empty($_GET['error'])) $flash_err = $errors_map[$_GET['error']] ?? 'Une erreur est survenue.';
 
@@ -299,6 +318,9 @@ if ($active_channel) {
         $can_write = true;
     }
 }
+
+// Conditions générales (tolérance zéro) acceptées avant d'écrire : encadré à la place de la saisie
+$cgu_ok = !$can_write || ak_cgu_accepted($pdo, $user_id);
 
 // ==========================================================
 // Helpers
@@ -414,7 +436,7 @@ render_sidebar('messages');
             $unread = 0;
             if (!empty($c['last_msg_id']) && (empty($c['last_read_id']) || $c['last_msg_id'] > $c['last_read_id'])) {
                 // Compter les non-lus
-                $stmt_u = $pdo->prepare("SELECT COUNT(*) FROM channel_messages WHERE channel_id = ? AND id > ? AND user_id != ? AND deleted_at IS NULL");
+                $stmt_u = $pdo->prepare("SELECT COUNT(*) FROM channel_messages cm WHERE cm.channel_id = ? AND cm.id > ? AND cm.user_id != ? AND cm.deleted_at IS NULL" . $hidden_sql_cm);
                 $stmt_u->execute([$c['id'], (int)($c['last_read_id'] ?? 0), $user_id]);
                 $unread = (int)$stmt_u->fetchColumn();
             }
@@ -432,6 +454,22 @@ render_sidebar('messages');
             <?php endif; ?>
           </a>
           <?php endforeach; ?>
+        <?php endif; ?>
+
+        <?php if (!empty($hidden_authors)): ?>
+          <details class="msg-channels-other msg-hidden-people"<?= isset($_GET['hidden']) ? ' open' : '' ?>>
+            <summary>Personnes masquées (<?= count($hidden_authors) ?>)</summary>
+            <?php foreach ($hidden_authors as $ha_id => $ha_name): ?>
+              <form method="POST" action="/action-message-canal" class="msg-hidden-row">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token'] ?? '') ?>">
+                <input type="hidden" name="action" value="unhide_author">
+                <input type="hidden" name="author_id" value="<?= (int)$ha_id ?>">
+                <input type="hidden" name="back" value="/messages<?= $active_slug ? '?c=' . h(urlencode((string)$active_slug)) : '' ?>">
+                <span class="msg-channel-name"><?= h($ha_name) ?></span>
+                <button type="submit" class="msg-hidden-btn" title="Réafficher les messages de <?= h($ha_name) ?>">Réafficher</button>
+              </form>
+            <?php endforeach; ?>
+          </details>
         <?php endif; ?>
 
         <?php if (!empty($admin_other_channels)): ?>
@@ -489,6 +527,12 @@ render_sidebar('messages');
 
         <!-- Liste des messages -->
         <div class="msg-list" id="msgList">
+          <?php if (!empty($hidden_in_channel)): ?>
+            <div class="msg-day-sep msg-hidden-note">
+              <span class="msg-day-sep-label"><?= (int)$hidden_in_channel ?> message<?= $hidden_in_channel > 1 ? 's' : '' ?> de personnes masquées
+                · <a href="#" onclick="var d=document.querySelector('.msg-hidden-people'); if(d){d.open=true; d.scrollIntoView({block:'center'}); document.querySelector('.msg-channels').classList.add('mobile-open');} return false;">Réafficher</a></span>
+            </div>
+          <?php endif; ?>
           <?php if (empty($messages)): ?>
             <div class="msg-empty">
               <div class="msg-empty-icon"><?= h($active_channel['icon'] ?: '💬') ?></div>
@@ -531,7 +575,9 @@ render_sidebar('messages');
                     <span class="msg-edited">(modifié)</span>
                   <?php endif; ?>
                 </div>
-                <?php if (!empty($msg['reply_to_message_id']) && !empty($msg['reply_to_content']) && empty($msg['reply_to_deleted'])): ?>
+                <?php if (!empty($msg['reply_to_message_id']) && isset($hidden_authors[(int)($msg['reply_to_user_id'] ?? 0)])): ?>
+                  <div class="msg-quote msg-quote-deleted">↩ Message masqué</div>
+                <?php elseif (!empty($msg['reply_to_message_id']) && !empty($msg['reply_to_content']) && empty($msg['reply_to_deleted'])): ?>
                   <div class="msg-quote" onclick="scrollToMsg(<?= (int)$msg['reply_to_message_id'] ?>)" title="Voir le message d'origine">
                     <div class="msg-quote-author">↩ <?= h(trim(($msg['reply_to_first_name'] ?? '') . ' ' . ($msg['reply_to_last_name'] ?? ''))) ?></div>
                     <div class="msg-quote-content"><?= h(mb_substr($msg['reply_to_content'], 0, 120)) ?><?= mb_strlen($msg['reply_to_content']) > 120 ? '…' : '' ?></div>
@@ -548,6 +594,14 @@ render_sidebar('messages');
                         title="Repondre">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
                 </button>
+                <?php if ((int)$msg['user_id'] !== $user_id): ?>
+                  <button type="button" class="msg-action-btn" data-mod="report" title="Signaler ce message" aria-label="Signaler ce message">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                  </button>
+                  <button type="button" class="msg-action-btn" data-mod="hide" data-author-id="<?= (int)$msg['user_id'] ?>" data-author="<?= h(trim($msg['first_name'] . ' ' . $msg['last_name'])) ?>" title="Masquer les messages de cette personne" aria-label="Masquer les messages de cette personne">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                  </button>
+                <?php endif; ?>
                 <?php
                   // Canal « Suivi · Mairie » : les messages des agents de la mairie ne sont supprimables que par leur auteur
                   $msg_from_mairie = !empty($active_channel['is_mairie_channel']) && (int)($msg['author_org_id'] ?? 0) !== $org_id;
@@ -576,6 +630,8 @@ render_sidebar('messages');
             <?php else: ?>
               <div class="msg-compose-announce-notice">🔒 Vous n'êtes pas membre de ce canal privé.</div>
             <?php endif; ?>
+          <?php elseif (!$cgu_ok): ?>
+            <?= ak_cgu_accept_box_html((string)($_SESSION['csrf_token'] ?? ''), '/messages?c=' . urlencode((string)$active_channel['slug'])) ?>
           <?php else: ?>
             <form method="POST" action="/action-message-canal" class="msg-compose-form" id="composeForm">
               <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>">
@@ -923,6 +979,11 @@ if (input) {
 .msg-channels-other summary { cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding: 4px 10px; }
 .msg-channels-other .msg-channel-link { opacity: .8; }
 .msg-channels-other .msg-channel-type-icon { font-size: 10.5px; white-space: nowrap; }
+.msg-hidden-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; margin: 0; }
+.msg-hidden-row .msg-channel-name { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-hidden-btn { background: none; border: 1px solid var(--border); border-radius: 7px; padding: 3px 8px; font: inherit; font-size: 11.5px; color: var(--ink-2); cursor: pointer; }
+.msg-hidden-btn:hover { background: var(--bg-2); }
+.msg-hidden-note a { color: var(--acc); text-decoration: underline; }
 @keyframes msg-flash {
   0%, 100% { background: transparent; }
   20%, 60% { background: #FEF3C7; }
@@ -956,6 +1017,39 @@ function setReplyTo(msgId, author, content) {
   var ta = document.getElementById('composeInput');
   if (ta) ta.focus();
 }
+// Modération (règle 1.2 d'Apple, contenus des utilisateurs) : « Signaler » ouvre un ticket de support
+// pré-rempli (api/app-message-action.php, même parcours que l'appui long dans l'app) ; « Masquer les
+// messages de cette personne » est enregistré pour le compte (action-message-canal.php, réversible).
+var AK_MSG_CSRF = <?= json_encode((string)($_SESSION['csrf_token'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+var AK_MSG_BACK = <?= json_encode('/messages' . (!empty($active_slug) ? '?c=' . rawurlencode((string)$active_slug) : ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest ? e.target.closest('.msg-action-btn[data-mod]') : null;
+  if (!btn || btn.disabled) return;
+  var item = btn.closest('.msg-item');
+  var id = item ? parseInt(item.getAttribute('data-msg-id'), 10) : 0;
+  if (!id) return;
+  if (btn.getAttribute('data-mod') === 'report') {
+    if (!confirm('Signaler ce message à l’équipe Assokit ?\n\nLe message, son auteur et le canal lui sont transmis pour examen. Vous suivez le signalement dans vos tickets de support.')) return;
+    btn.disabled = true;
+    fetch('/api/app-message-action.php', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ action: 'report', kind: 'channel', message_id: id, source: 'web', csrf: AK_MSG_CSRF })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      alert((d && d.message) || (d && d.ok ? 'Message signalé.' : 'Signalement impossible pour le moment.'));
+      if (!(d && d.ok)) btn.disabled = false;
+    }).catch(function () { btn.disabled = false; alert('Signalement impossible pour le moment. Réessayez dans un instant.'); });
+  } else if (btn.getAttribute('data-mod') === 'hide') {
+    var who = btn.getAttribute('data-author') || 'cette personne';
+    if (!confirm('Masquer les messages de ' + who + ' ?\n\nVous ne verrez plus ses messages dans les canaux, les messages privés et les discussions de projet. Vous pourrez les réafficher depuis « Personnes masquées », sous la liste des canaux.')) return;
+    var f = document.createElement('form');
+    f.method = 'POST'; f.action = '/action-message-canal'; f.style.display = 'none';
+    [['csrf_token', AK_MSG_CSRF], ['action', 'hide_author'], ['author_id', btn.getAttribute('data-author-id') || '0'], ['back', AK_MSG_BACK]].forEach(function (kv) {
+      var i = document.createElement('input'); i.type = 'hidden'; i.name = kv[0]; i.value = kv[1]; f.appendChild(i);
+    });
+    document.body.appendChild(f); f.submit();
+  }
+});
 function clearReplyTo() {
   document.getElementById('replyToMessageId').value = '';
   document.getElementById('replyPreview').style.display = 'none';
@@ -1010,6 +1104,12 @@ function scrollToMsg(msgId) {
                     : (m.author_role === 'admin') ? '<span class="msg-author-role">admin</span>'
                     : (m.author_role === 'coordinator') ? '<span class="msg-author-role">coord</span>' : '';
     const editedBadge = m.is_edited ? '<span class="msg-edited">(modifié)</span>' : '';
+    // Messages d'autrui : Signaler / Masquer cette personne (mêmes boutons que les messages chargés)
+    const modBtns = m.is_self ? '' :
+      '<div class="msg-actions-inline">' +
+        '<button type="button" class="msg-action-btn" data-mod="report" title="Signaler ce message" aria-label="Signaler ce message"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></button>' +
+        '<button type="button" class="msg-action-btn" data-mod="hide" data-author-id="' + (parseInt(m.user_id, 10) || 0) + '" data-author="' + escapeHtml(m.author_name) + '" title="Masquer les messages de cette personne" aria-label="Masquer les messages de cette personne"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>' +
+      '</div>';
 
     const div = document.createElement('div');
     div.className = 'msg-item';
@@ -1024,7 +1124,7 @@ function scrollToMsg(msgId) {
           editedBadge +
         '</div>' +
         '<div class="msg-content">' + formatContent(m.content) + '</div>' +
-      '</div>';
+      '</div>' + modBtns;
 
     const empty = msgList.querySelector('.msg-empty');
     if (empty) empty.remove();

@@ -9,6 +9,10 @@ Ce document liste tout ce qui reste à faire pour publier. ✅ = déjà en place
 > [`store/app-store/IOS-PRODUCTION-DECEMBRE-2026.md`](store/app-store/IOS-PRODUCTION-DECEMBRE-2026.md),
 > puis le guide détaillé `store/app-store/publication-ios.md`. Ils remplacent les commandes
 > ci-dessous en cas de différence.
+>
+> **Mise en production Android (décembre 2026)** : page courte
+> [`store/google-play/ANDROID-PRODUCTION-DECEMBRE-2026.md`](store/google-play/ANDROID-PRODUCTION-DECEMBRE-2026.md),
+> puis `store/google-play/publication-android.md`.
 
 ## 🚀 0. Envoyer une version sur TestFlight (le plus court chemin)
 
@@ -52,6 +56,7 @@ icône impose un nouveau `eas build`.
 ## 0-ter. Correctifs déjà intégrés (nécessitent un rebuild pour être actifs)
 
 Ces changements sont dans le code mais **ne prennent effet qu'au prochain build EAS** :
+- ✅ 03/12/2026 (Android, natif : premier `.aab`) : `app.json › android.blockedPermissions` bloque aussi `SYSTEM_ALERT_WINDOW` ; plugin `expo-notifications` avec `icon` `./assets/notification-icon.png` (96 × 96, blanc sur transparent) et `color` `#059669`. Vérifié par `npx expo prebuild --platform android --no-install` (manifeste : `tools:node="remove"`, `meta-data` `default_notification_icon` / `default_notification_color`). Sans effet sur iOS (`npx expo export --platform ios` compile toujours).
 - ✅ 03/12/2026 (`UI_REV` `2026-12-ios-prod`) : le bouton « Se connecter avec Face ID » redemande Face ID ; le jeton push est renvoyé au retour au premier plan et après une session perdue ; la permission des notifications est demandée après l'écran d'accueil, plus en même temps que Face ID. JavaScript seul : dans le build soumis à Apple, puis en OTA pour les builds déjà installés.
 - ✅ Sécurité : auto-login biométrique fail-closed, validation stricte du domaine (`isAssokitUrl`), `originWhitelist` HTTPS uniquement, permission Android `READ_EXTERNAL_STORAGE` retirée.
 - ✅ Fonctionnel : message chat non perdu sur échec, scan facture MIME réel, raccourcis TPE Devis/Recettes natifs, menu « Plus » filtré par profil.

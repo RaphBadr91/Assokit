@@ -41,6 +41,30 @@ if (!check_csrf($_POST['csrf_token'] ?? '')) {
     respond_error('csrf', 400, $is_ajax);
 }
 
+require_once __DIR__ . '/moderation-helpers.php';
+
+// =============================================================
+// SUPPRIMER UN MESSAGE (auteur, administrateur ou coordinateur) :
+// suppression douce, comme les canaux (action-message-canal.php)
+// =============================================================
+if (($_POST['action'] ?? 'send') === 'delete') {
+    $del_user = current_user();
+    $del_id = (int)($_POST['message_id'] ?? 0);
+    $del_project = (int)($_POST['project_id'] ?? 0);
+    $r = $del_id > 0 ? ak_pm_delete($pdo, $del_user, $del_id, (int)$del_user['org_id']) : 'not_found';
+    if ($is_ajax) {
+        header('Content-Type: application/json');
+        if ($r !== 'ok') http_response_code($r === 'permission' ? 403 : ($r === 'unavailable' ? 503 : 404));
+        echo json_encode(['ok' => $r === 'ok', 'error' => $r === 'ok' ? null : $r,
+            'message' => $r === 'ok' ? 'Message supprimé.' : ($r === 'permission'
+                ? 'Seuls l’auteur du message, un administrateur et un coordinateur peuvent le supprimer.'
+                : 'Ce message n’existe plus.')], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    header('Location: /projet/' . $del_project . '/messages' . ($r === 'ok' ? '?deleted=1' : '?error=' . urlencode($r)));
+    exit;
+}
+
 $project_id = (int)($_POST['project_id'] ?? 0);
 $content = trim($_POST['content'] ?? '');
 
@@ -80,6 +104,18 @@ if (!empty($msg_project['archived_at']) || !empty($msg_project['folder_archived_
         exit;
     }
     respond_error('Ce projet est archivé : il est en lecture seule.', 409, true);
+}
+
+// Conditions générales (tolérance zéro) acceptées avant d'écrire (projet.php affiche la case)
+if (!ak_cgu_accepted($pdo, (int)$user['id'])) {
+    if (!$is_ajax) {
+        header('Location: /projet/' . $project_id . '/messages?error=cgu');
+        exit;
+    }
+    http_response_code(403);
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => false, 'error' => 'cgu_required', 'message' => ak_cgu_required_message()], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 // =============================================================
@@ -204,6 +240,7 @@ if ($is_ajax) {
             'created_at' => $msg['created_at'],
             'time_label' => "à l'instant",
             'is_self'    => true,
+            'can_delete' => true,   // son propre message (projet.php : « Supprimer »)
         ],
         'mentions_sent' => count($mentioned_user_ids ?? []),
     ], JSON_UNESCAPED_UNICODE);

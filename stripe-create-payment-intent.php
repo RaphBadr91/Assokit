@@ -99,6 +99,9 @@ if (!$user || empty($user['org_id'])) {
     exit;
 }
 $org_id = (int)$user['org_id'];
+// Associations de démo (identifiants publics) : aucun abonnement ne naît de leur espace
+require_once __DIR__ . '/demo-guard.php';
+ak_demo_block_billing_action($org_id, '/dashboard', true);
 
 // Même accès que la page de paiement (mon-asso-paiement) : administrateurs de l'association seulement.
 // Un membre ne crée ni client Stripe ni abonnement pour toute l'association.

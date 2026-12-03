@@ -7,6 +7,13 @@
  * 4 onglets : Vue / Messages / Fichiers / Assistant IA
  * ============================================================
  */
+// Ancienne version de la fiche projet, sans lien depuis le site ni l'app : elle affichait la
+// discussion sans modération (signaler, supprimer, masquer). Renvoi vers la fiche à jour (projet.php).
+$legacy_id = (int)($_GET['id'] ?? 0);
+$legacy_tab = preg_match('/^[a-z]{1,20}$/', (string)($_GET['tab'] ?? '')) ? '/' . $_GET['tab'] : '';
+header('Location: ' . ($legacy_id > 0 ? '/projet/' . $legacy_id . $legacy_tab : '/projets'), true, 301);
+exit;
+
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes-layout.php';
 require_once __DIR__ . '/ai-helper.php';

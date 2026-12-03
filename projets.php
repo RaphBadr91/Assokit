@@ -12,6 +12,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes-layout.php';
+require_once __DIR__ . '/moderation-helpers.php';   // messages de projet supprimés : hors du compteur « non lus »
 
 require_login();
 
@@ -98,7 +99,7 @@ $project_sql = "
             FROM project_messages m
             WHERE m.project_id = p.id
               AND m.author_id != :uid
-              AND m.message_type = 'text'
+              AND m.message_type = 'text'" . ak_pm_alive_sql($pdo, 'm') . "
               AND m.id > COALESCE((
                 SELECT MAX(last_read_message_id) FROM user_project_reads
                 WHERE user_id = :uid2 AND project_id = p.id

@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/_app-read-boot.php';   // session, compte actif (sinon 401 'auth'), en-têtes JSON, $user, $uid, $org_id
 require_once __DIR__ . '/../notification-helpers.php';
+require_once __DIR__ . '/../moderation-helpers.php';   // « Masquer les messages de cette personne » (compte)
 
 function m_ini($fn, $ln) {
     $x = (function_exists('mb_substr') ? mb_substr($fn, 0, 1) : substr($fn, 0, 1))
@@ -54,7 +55,7 @@ try {
         JOIN users u ON cm.user_id = u.id
         LEFT JOIN channel_messages rcm ON cm.reply_to_message_id = rcm.id
         LEFT JOIN users ru ON rcm.user_id = ru.id
-        WHERE cm.channel_id = ? AND cm.deleted_at IS NULL
+        WHERE cm.channel_id = ? AND cm.deleted_at IS NULL" . ak_hidden_authors_sql($pdo, (int) $uid, 'cm.user_id') . "
         ORDER BY cm.created_at DESC, cm.id DESC
         LIMIT 100
     ");
@@ -66,6 +67,9 @@ try {
     // serveur l'accepterait, avec les règles d'action-message-canal.php (auteur, ou administrateur
     // sauf pour les messages des agents de la mairie sur le canal « Suivi · Mairie »).
     $viewer_admin = (($user['role'] ?? '') === 'admin');
+    // Personnes masquées depuis le site (liste du compte) : leurs messages ne sont pas renvoyés et
+    // leurs citations sont neutralisées ; l'app garde en plus sa liste locale (expo-secure-store).
+    $hidden_ids = array_keys(ak_hidden_authors($pdo, (int) $uid));
     $messages = [];
     foreach ($rows as $r) {
         $is_mairie_agent_msg = !empty($ch['is_mairie_channel']) && (int) ($r['author_org_id'] ?? 0) !== (int) $org_id;
@@ -77,7 +81,7 @@ try {
             $reply = [
                 'author'    => trim(trim((string) ($r['reply_first'] ?? '')) . ' ' . trim((string) ($r['reply_last'] ?? ''))),
                 'author_id' => (int) ($r['reply_user_id'] ?? 0),
-                'content' => mb_substr((string) $r['reply_content'], 0, 90),
+                'content' => in_array((int) ($r['reply_user_id'] ?? 0), $hidden_ids, true) ? 'Message masqué' : mb_substr((string) $r['reply_content'], 0, 90),
             ];
         }
         $messages[] = [
@@ -97,7 +101,7 @@ try {
         ];
     }
 
-    echo json_encode(['ok' => true, 'viewer_id' => (int) $uid, 'notifs_marked_read' => $notif_read, 'channel' => ['id' => (int) $ch['id'], 'name' => (string) $ch['name']], 'messages' => $messages], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'viewer_id' => (int) $uid, 'hidden_author_ids' => $hidden_ids, 'notifs_marked_read' => $notif_read, 'channel' => ['id' => (int) $ch['id'], 'name' => (string) $ch['name']], 'messages' => $messages], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     error_log('[api/app-channel-messages] ' . $e->getMessage());
     http_response_code(500);

@@ -212,6 +212,10 @@ function df_purge_plan(): array
         ['user_calendar_tokens',        'user_id',         'users'],
         ['asso_push_tokens',            'user_id',         'users'],
         ['user_password_tokens',        'user_id',         'users'],
+        // « Masquer les messages de cette personne » (moderation-helpers.php) : chaque examinateur
+        // repart d'une messagerie complète (table optionnelle, ignorée si la migration manque)
+        ['user_hidden_authors',         'user_id',         'users'],
+        ['user_hidden_authors',         'hidden_user_id',  'users'],
         // Les comptes de connexion ne sont pas supprimés (voir df_purger).
         ['users',                       'id',              'figurants'],
     ];

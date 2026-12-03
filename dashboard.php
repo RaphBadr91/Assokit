@@ -21,6 +21,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes-layout.php';
+require_once __DIR__ . '/moderation-helpers.php';   // fil d'activité : messages de projet supprimés exclus
 
 // Widget notifications de relances factures
 if (file_exists(__DIR__ . '/asso-invoice-notifications-widget.php')) {
@@ -305,7 +306,7 @@ try {
             JOIN projects p ON m.project_id = p.id
             JOIN folders f ON p.folder_id = f.id
             JOIN users u ON m.author_id = u.id
-            WHERE f.org_id = ? AND m.message_type = 'text'
+            WHERE f.org_id = ? AND m.message_type = 'text'" . ak_pm_alive_sql($pdo, 'm') . "
             ORDER BY m.created_at DESC
             LIMIT 8
         ");

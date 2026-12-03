@@ -7,6 +7,8 @@
  *   - send : envoyer un message dans un canal + détection @mentions
  *   - delete : supprimer son propre message (ou n'importe quel si admin, sauf ceux
  *              des agents de la mairie sur le canal « Suivi · Mairie »)
+ *   - accept_cgu : accepter les Conditions générales, exigées avant d'écrire (moderation-helpers.php)
+ *   - hide_author / unhide_author : « Masquer les messages de cette personne » (par compte)
  * 
  * v2 : détecte les @mentions et envoie email + crée notif in-app
  * ============================================================
@@ -52,9 +54,44 @@ if (!check_csrf($_POST['csrf_token'] ?? '')) {
     exit;
 }
 
-// Suiveurs (financeurs externes) : pas d'accès à la messagerie interne (même règle que le menu et messages.php)
-if (is_follower()) {
+// Suiveurs (financeurs externes) : pas d'accès à la messagerie interne (même règle que le menu et messages.php).
+// Ils écrivent en revanche dans les discussions des projets qu'ils suivent : acceptation des Conditions
+// générales et « Masquer les messages » leur restent ouvertes (formulaires de projet.php).
+if (is_follower() && !in_array($action, ['accept_cgu', 'hide_author', 'unhide_author'], true)) {
     header('Location: /projets');
+    exit;
+}
+
+require_once __DIR__ . '/moderation-helpers.php';
+
+// =========================================================
+// ACTION : Accepter les Conditions générales (avant d'écrire)
+// Encadré de messages.php et de projet.php (onglet Messages) : retour sur la page d'origine.
+// =========================================================
+if ($action === 'accept_cgu') {
+    $back = ak_mod_safe_back((string)($_POST['back'] ?? ''), $redirect_back);
+    if (!empty($_POST['accept_cgu'])) {
+        ak_cgu_accept($pdo, $user_id);
+    }
+    header('Location: ' . $back);
+    exit;
+}
+
+// =========================================================
+// ACTIONS : Masquer / réafficher les messages d'une personne (par compte, réversible)
+// Appliqué aux canaux, aux messages privés et aux discussions de projet (site et app).
+// =========================================================
+if ($action === 'hide_author' || $action === 'unhide_author') {
+    $back = ak_mod_safe_back((string)($_POST['back'] ?? ''), $redirect_back);
+    $sep = strpos($back, '?') === false ? '?' : '&';
+    $target = (int)($_POST['author_id'] ?? 0);
+    if ($action === 'hide_author') {
+        $r = ak_hide_author($pdo, $user, $target);
+        header('Location: ' . $back . $sep . ($r === 'ok' ? 'hidden=1' : 'error=' . ($r === 'self' ? 'invalid' : 'notfound')));
+    } else {
+        ak_unhide_author($pdo, $user_id, max(0, $target));
+        header('Location: ' . $back . $sep . 'unhidden=1');
+    }
     exit;
 }
 
@@ -67,6 +104,12 @@ if ($action === 'send') {
 
     if ($channel_id <= 0 || $content === '') {
         header('Location: ' . $redirect_back);
+        exit;
+    }
+
+    // Conditions générales (tolérance zéro) acceptées avant d'écrire : messages.php affiche la case
+    if (!ak_cgu_accepted($pdo, $user_id)) {
+        header('Location: ' . $redirect_back . $redirect_sep . 'error=cgu');
         exit;
     }
 

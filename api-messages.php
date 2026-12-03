@@ -59,7 +59,8 @@ if (!follower_can_access_project($project_id)) {
     exit;
 }
 
-// Récupérer les messages depuis $since
+// Récupérer les messages depuis $since (hors messages supprimés et auteurs masqués par le lecteur)
+require_once __DIR__ . '/moderation-helpers.php';
 try {
     $stmt = $pdo->prepare("
         SELECT m.id, m.content, m.message_type, m.created_at,
@@ -68,7 +69,7 @@ try {
         JOIN users u ON m.author_id = u.id
         WHERE m.project_id = ? 
           AND m.id > ?
-          AND m.message_type = 'text'
+          AND m.message_type = 'text'" . ak_pm_alive_sql($pdo, 'm') . ak_hidden_authors_sql($pdo, (int)$current['id'], 'm.author_id') . "
         ORDER BY m.created_at ASC, m.id ASC
         LIMIT 50
     ");
@@ -90,6 +91,7 @@ try {
             'created_at' => $m['created_at'],
             'time_label' => format_time_p_safe((string)($m['created_at'] ?? '')),
             'is_self'    => ((int)$m['author_id'] === (int)$current['id']),
+            'can_delete' => ak_pm_can_delete($current, (int)$m['author_id']),
         ];
         $last_id = max($last_id, (int)$m['id']);
     }
@@ -106,6 +108,8 @@ try {
         'messages' => $result_messages,
         'last_id'  => $last_id,
         'count'    => count($result_messages),
+        // Messages supprimés depuis peu (auteur, administrateur, coordinateur) : la page les retire
+        'deleted_ids' => ak_pm_recently_deleted_ids($pdo, $project_id, $since),
     ], JSON_UNESCAPED_UNICODE);
     
 } catch (Throwable $e) {

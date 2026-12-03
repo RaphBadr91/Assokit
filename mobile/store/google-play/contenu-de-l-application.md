@@ -32,10 +32,12 @@ Carte **Accès à l'application** › **Commencer** :
 | Mot de passe | `DemoFormation2026!` |
 | Case « Aucune autre information n'est nécessaire pour accéder à mon application » | **Décochée** : coller le texte ci-dessous dans « Autres informations nécessaires pour accéder à votre application » |
 
-Autres informations (anglais, pour l'examinateur — 475 caractères) :
+Autres informations (anglais, pour l'examinateur — 484 caractères) :
+
+L'heure de remise à zéro est écrite (00:00 à Paris = 15 h en Californie, où sont les examinateurs : ce qu'ils ont créé disparaît à ce moment, leur session reste ouverte). **Si le cron `cron-demo-reset.php` passe à `0 7 * * *`** (conseillé, voir `ANDROID-PRODUCTION-DECEMBRE-2026.md`), remplacer `00:00 Paris time, 3 pm Pacific` par `07:00 Paris time, 10 pm Pacific`.
 
 ```
-Shared demo organisation "DEMO F" with sample data (reset every night; e-mails and SMS are simulated, nothing is really sent). Open the app, tap "Se connecter", enter the e-mail and password, tap "Se connecter". Then: home dashboard, bottom tabs (Projets, Membres, Plus), the "+" button, Plus > Factures, Agenda, Messages, Boîte mail. Privacy policy: login screen, or Plus > Paramètres > Politique de confidentialité. The app is in French. No purchase is possible in the app.
+Shared demo organisation "DEMO F" with sample data (reset daily at 00:00 Paris time, 3 pm Pacific: your changes are erased; e-mails and SMS are simulated). Open the app, tap "Se connecter", enter the e-mail and password. Then: home dashboard, bottom tabs (Projets, Membres, Plus), the "+" button, Plus > Factures, Agenda, Messages, Boîte mail. Privacy policy: login screen, or Plus > Paramètres > Politique de confidentialité. The app is in French. No purchase is possible in the app.
 ```
 
 3. **« Ajouter des instructions »** encore, pour un **deuxième jeu** (sert à montrer la suppression de compte) :
@@ -126,7 +128,12 @@ Si une question porte sur la **modération** des échanges, répondre Oui. Moyen
 - un **administrateur peut supprimer n'importe quel message** d'un canal (`action-message-canal.php`, action `delete`) et **désactiver ou retirer le compte** d'un membre ;
 - tout utilisateur peut **signaler un problème** au support (Plus › Support, ou contact@assokit.fr) ;
 - depuis le 18/10/2026, dans l'application (Android et iPhone), un **appui long sur un message** d'un canal permet de le **signaler** (ticket de support pré-rempli), de **masquer les messages de son auteur** sur l'appareil, et, pour son auteur ou un administrateur, de le **supprimer** (`api/app-message-action.php` ; détail dans `../app-store/conformite-ios.md` § B7) ;
-- les conditions générales interdisent les usages illicites et le spam (`cgu.php`, § 7).
+- depuis le 07/12/2026, la même modération couvre **toutes les pages de messages ouvertes dans l'app** (WebView) et sur le site :
+  - **discussions de projet** (`/projet/<id>/messages`, ouvertes par exemple depuis une notification) : sous chaque message, **Signaler** (même ticket de support, `api/app-message-action.php` avec `kind: 'project'`, limité aux projets de l'association), **Masquer cette personne**, et **Supprimer** pour l'auteur, un administrateur ou un coordinateur (suppression douce, `project_messages.deleted_at` ; le message disparaît aussi chez les autres sans recharger) ;
+  - **canaux et messages privés du site** (`/messages`, par exemple « Message » depuis la fiche d'un membre) : boutons **Signaler** et **Masquer les messages de cette personne** sur chaque message d'autrui, à côté de Répondre et Supprimer ;
+  - **« Masquer les messages de cette personne »** est enregistré pour le compte (table `user_hidden_authors`) : il s'applique aux canaux, aux messages privés et aux discussions de projet, sur le site et dans l'écran natif des canaux (en plus de la liste locale de l'appareil). Réversible à tout moment : « Personnes masquées », sous la liste des canaux, ou « Réafficher » en haut de la discussion du projet ;
+- **acceptation des conditions avant d'écrire** : un membre invité coche « J'accepte les Conditions générales » (tolérance zéro envers les contenus abusifs) en activant son compte (`definir-mot-de-passe.php`) ; un compte qui ne l'a jamais fait voit la case une fois avant d'écrire (messagerie du site et discussions de projet), et l'envoi depuis l'écran natif est refusé avec un message clair tant qu'il n'a pas accepté (`api/app-send-message.php`, erreur `cgu_required`). Les créateurs d'association (case obligatoire à l'inscription) et les comptes de démonstration `@demo-f.assokit.fr` sont considérés comme ayant accepté ;
+- les conditions générales interdisent les usages illicites, le spam et tout contenu abusif, avec une **tolérance zéro** (`cgu.php`, § 7 : contenu retiré, auteur exclu, signalements examinés sous 24 heures).
 
 5. **Enregistrer** › **Calculer la classification** › **Appliquer la classification**.
 
@@ -198,7 +205,11 @@ Avec les permissions actuelles, **aucun formulaire de déclaration n'est demand�
 |---|---|---|
 | `CAMERA` | Scanner une facture (+ › Scanner une facture) | Aucune ; Android la demande au premier scan |
 | `USE_BIOMETRIC`, `USE_FINGERPRINT` | Connexion par empreinte ou visage | Aucune (permissions « normales ») |
-| `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` | Notifications | Aucune |
+| `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE` | Notifications (vibration à l'arrivée d'une notification) | Aucune |
+| `WAKE_LOCK`, `com.google.android.c2dm.permission.RECEIVE` | Ajoutées par Firebase Cloud Messaging (réception des notifications) | Aucune (permissions « normales ») |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Connexion au serveur assokit.fr | Aucune |
 | `READ/WRITE_EXTERNAL_STORAGE` (Android 12 et moins seulement) | Ajoutées par les modules image et fichiers | Aucune |
+
+**Bloquées** dans `app.json › android.blockedPermissions` (le manifeste généré porte `tools:node="remove"`, vérifié par `npx expo prebuild --platform android` le 03/12/2026) : `com.google.android.gms.permission.AD_ID` (identifiant publicitaire) et `android.permission.SYSTEM_ALERT_WINDOW` (« afficher par-dessus les autres applis », ajoutée par React Native pour le mode développement et inutile dans l'app publiée). `RECORD_AUDIO` est aussi retirée (micro désactivé dans le module appareil photo).
 
 Pas de `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO` (le sélecteur de photos du système est utilisé), pas de localisation, pas de SMS ni de journal d'appels, pas de service de premier plan : aucune des déclarations « Autorisations relatives aux photos et vidéos », « Service de premier plan », « Alarmes exactes » ou « Intent plein écran » ne doit apparaître. Si la Console en réclame une après l'envoi d'un `.aab`, c'est qu'un module a ajouté une permission : la signaler avant de répondre.

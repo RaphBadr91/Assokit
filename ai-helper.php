@@ -113,12 +113,13 @@ function build_project_context($project_id, $pdo, bool $with_finances = true) {
         }
     }
 
-    // Messages récents (20 derniers)
+    // Messages récents (20 derniers), hors messages supprimés (modération, moderation-helpers.php)
+    require_once __DIR__ . '/moderation-helpers.php';
     $stmt = $pdo->prepare("
         SELECT m.content, m.created_at, u.first_name, u.last_name
         FROM project_messages m
         JOIN users u ON m.author_id = u.id
-        WHERE m.project_id = ? AND m.message_type = 'text'
+        WHERE m.project_id = ? AND m.message_type = 'text'" . ak_pm_alive_sql($pdo, 'm') . "
         ORDER BY m.created_at DESC
         LIMIT 20
     ");

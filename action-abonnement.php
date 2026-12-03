@@ -11,11 +11,18 @@ require_once __DIR__ . '/activity-tracker.php';  // journal fondateur : qui a fa
 activity_log_request();
 require_once __DIR__ . '/includes-layout.php';
 @require_once __DIR__ . '/stripe-helpers.php';
+require_once __DIR__ . '/app-context.php';
+require_once __DIR__ . '/demo-guard.php';
 require_login();
+// Comme la page /abonnement : rien dans l'app ni pour le compte d'examen (Apple 3.1.1), ni pour DEMO F.
+ak_block_billing_page();
 
 $current = current_user();
 $user_id = (int)$current['id'];
 $org_id  = (int)($current['org_id'] ?? 0);
+// Associations de démo (identifiants publics) : ni résiliation ni suppression, même par un POST forgé.
+// Sinon tous leurs comptes, ceux des évaluateurs Apple et Google compris, seraient fermés jusqu'à la nuit.
+ak_demo_block_billing_action($org_id);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /abonnement'); exit;
