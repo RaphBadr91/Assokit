@@ -42,7 +42,7 @@ render_public_nav('');
   <div class="pub-container">
     <div class="pub-breadcrumb"><a href="/">Accueil</a><span class="pub-breadcrumb-sep">›</span><strong style="color:var(--c-encre);">Suppression de compte</strong></div>
     <h1 class="pub-h1" style="font-size:36px;">Supprimer votre compte Assokit</h1>
-    <p class="pub-tagline">Application Assokit (Android et iPhone) et site assokit.fr, édités par <?= pub_h($L['name']) ?>.</p>
+    <p class="pub-tagline">Application mobile Assokit et site assokit.fr, édités par <?= pub_h($L['name']) ?>.</p>
   </div>
 </section>
 <section class="pub-section" style="padding-top:0;">

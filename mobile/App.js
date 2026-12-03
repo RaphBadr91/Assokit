@@ -94,6 +94,101 @@ function isLogoutUrl(u) {
 }
 
 /* ────────────────────────────────────────────────────────────────────
+ * Hors ligne et serveur muet (revue Apple 2.1, Google « fonctionnalité minimale ») : jamais
+ * d'écran blanc ni de chargement sans fin. Les données des écrans natifs passent par la WebView
+ * (fetch injecté, réponse sous une clé « __ak… ») : une réponse qui n'arrive pas (réseau coupé,
+ * page rechargée entre-temps, serveur bloqué) laissait le spinner tourner indéfiniment. Chaque
+ * demande injectée est donc surveillée (watchKeysOf) : sans réponse au bout de LOAD_TIMEOUT_MS
+ * (LOAD_TIMEOUT_LONG_MS pour l'IA, les fichiers et les envois de photo), l'app reçoit à sa place
+ * { ok:false, timeout:true, message } et chaque écran sort de son chargement avec un message.
+ * ──────────────────────────────────────────────────────────────────── */
+const LOAD_TIMEOUT_MS = 30000;
+const LOAD_TIMEOUT_LONG_MS = 120000;
+const LOAD_SLOW_MS = 20000;
+const TIMEOUT_MSG = 'Le service ne répond pas pour le moment. Vérifiez votre connexion internet, puis réessayez.';
+// Réponses lentes par nature : rédaction ou analyse par l'IA, lecture d'une photo, fichiers, synchronisation
+const LONG_KEYS = ['__akcoachgen', '__akinvai', '__akstatsai', '__akscan', '__akmailact', '__akfdbloggen', '__akfdblogbulk',
+  '__aklogosaved', '__akfile', '__akpdf', '__akfdprosact', '__akfddiract', '__akdeleted'];
+// Envois de fond dont personne n'attend la réponse à l'écran (ou qui ont déjà leur propre minuteur)
+const UNWATCHED_KEYS = ['__aklogout', '__akpushreg', '__aknotifread', '__akcreds', '__aknewpw', '__akloginpage', '__akhook', '__akpwhook', '__akevcaps'];
+
+// Clés de réponse d'un script injecté (fetchJS, postJS, fetchFileJS, scanJS, fetchMergedJS).
+// Le corps JSON d'un envoi (texte saisi par l'utilisateur) est retiré avant la recherche : un message
+// contenant « { __akkpi: » ne doit pas armer de minuteur.
+function watchKeysOf(js) {
+  const s = String(js || '');
+  if (s.indexOf('fetch(') === -1) return [];
+  const code = s.replace(/body:\s*"(?:[^"\\]|\\.)*"/g, '');
+  const out = [];
+  const re = /(?:\{\s*|\[\s*")(__ak[A-Za-z0-9_]+)(?:\s*:|"\s*\])/g;
+  let m;
+  while ((m = re.exec(code)) !== null) {
+    const k = m[1];
+    if (UNWATCHED_KEYS.indexOf(k) === -1 && out.indexOf(k) === -1) out.push(k);
+  }
+  return out;
+}
+
+// Réponse tenant lieu de celle qui n'est pas venue. `error` porte le texte (certains écrans
+// l'affichent tel quel : lecture de facture, boîte mail) ; `code` dit « timeout ».
+function timeoutPayload(key) {
+  if (key === '__akscan') return { success: false, ok: false, timeout: true, code: 'timeout', error: TIMEOUT_MSG, message: TIMEOUT_MSG };
+  return { ok: false, timeout: true, code: 'timeout', error: TIMEOUT_MSG, message: TIMEOUT_MSG };
+}
+
+/* Échec de chargement d'une page dans la WebView (onError) : 'offline' (pas de réseau, serveur
+   injoignable), 'server' (autre échec) ou null (chargement interrompu par l'app elle-même : lien
+   ouvert ailleurs, page bloquée par onShouldStartLoadWithRequest, téléchargement, nouvelle navigation).
+   iPhone : domain NSURLErrorDomain / WebKitErrorDomain. Android : pas de domain, codes de WebViewClient
+   (-2 hôte introuvable, -6 connexion, -7 entrée/sortie, -8 délai) et description « net::ERR_… ». */
+// -1200 à -1206 (certificat refusé) : le plus souvent un Wi-Fi public qui attend sa page de connexion
+const IOS_OFFLINE_CODES = [-1009, -1001, -1003, -1004, -1005, -1006, -1018, -1019, -1020, -1200, -1201, -1202, -1203, -1204, -1205, -1206];
+const ANDROID_OFFLINE_CODES = [-2, -6, -7, -8, -11];
+const OFFLINE_DESC_RE = /INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|NETWORK_ACCESS_DENIED|ADDRESS_UNREACHABLE|CONNECTION_(?:REFUSED|RESET|CLOSED|TIMED_OUT|ABORTED|FAILED)|ERR_TIMED_OUT|appears to be offline|hors connexion|connexion Internet semble/i;
+function webErrorKind(code, description, domain) {
+  const c = Number(code);
+  const d = String(description || '');
+  const dom = String(domain || '');
+  if (/ERR_ABORTED|ERR_UNKNOWN_URL_SCHEME|ERR_BLOCKED_BY_CLIENT|ERR_BLOCKED_BY_RESPONSE/i.test(d)) return null;
+  if (dom === 'NSURLErrorDomain' && c === -999) return null;          // navigation annulée par une autre
+  if (/WebKitErrorDomain/i.test(dom) && (c === 101 || c === 102 || c === 204)) return null; // bloquée, téléchargement
+  if (!dom && (c === -10 || c === -12)) return null;                  // Android : schéma inconnu (intent:, market:…)
+  if (dom === 'NSURLErrorDomain' && IOS_OFFLINE_CODES.indexOf(c) !== -1) return 'offline';
+  if (!dom && ANDROID_OFFLINE_CODES.indexOf(c) !== -1) return 'offline';
+  if (OFFLINE_DESC_RE.test(d)) return 'offline';
+  return 'server';
+}
+// Réponse HTTP d'une page (onHttpError, document principal) : seules les pannes du serveur (5xx)
+// remplacent la page ; un 403 ou un 404 garde la page d'erreur du site, qui explique et propose un lien.
+function httpErrorKind(status) {
+  const s = Number(status);
+  return s >= 500 && s <= 599 ? 'server' : null;
+}
+function netErrorTexts(kind) {
+  return kind === 'offline'
+    ? { title: 'Pas de connexion internet', text: 'Assokit a besoin d’internet pour afficher vos données. Vérifiez le Wi-Fi ou les données mobiles, puis réessayez.', icon: 'cloud-offline-outline' }
+    : { title: 'Le service est momentanément indisponible', text: 'Nos serveurs ne répondent pas pour le moment. Vos données sont conservées. Réessayez dans quelques instants.', icon: 'construct-outline' };
+}
+
+/* « Signaler cette réponse » (Google Play : contenu généré par l'IA ; Apple 1.2) : extrait envoyé au
+   support, 2 000 caractères au plus (la limite du serveur, api/app-ai-report.php). */
+const AI_NOTE = 'Contenu généré par IA, peut contenir des erreurs.';
+const AI_REPORT_MAX = 2000;
+function aiReportExcerpt(parts) {
+  const flat = [];
+  const walk = (v) => {
+    if (v == null || v === false) return;
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (typeof v === 'object') { Object.keys(v).forEach((k) => walk(v[k])); return; }
+    const s = String(v).replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+    if (s) flat.push(s);
+  };
+  walk(parts);
+  const t = flat.join('\n').replace(/\n{3,}/g, '\n\n');
+  return t.length > AI_REPORT_MAX ? t.slice(0, AI_REPORT_MAX - 1) + '…' : t;
+}
+
+/* ────────────────────────────────────────────────────────────────────
  * Zones sûres Android. Avec Expo SDK 57, l'app est « bord à bord » : elle
  * dessine sous la barre d'état et sous la barre de navigation (48 dp en
  * navigation à 3 boutons, environ 16 à 24 dp avec la barre de gestes).
@@ -892,10 +987,35 @@ function WelcomeScreen({ onLogin, onSignup, onLegal }) {
 /* ================================================================== */
 /*  CONNEXION NATIVE (formulaire natif — conforme App Store)           */
 /* ================================================================== */
+// Libellé et icône du bouton biométrique d'après ce que l'appareil sait faire : un iPhone à
+// Touch ID (SE) ne doit pas afficher « Face ID » (règles d'interface d'Apple). types = résultat
+// de LocalAuthentication.supportedAuthenticationTypesAsync() (1 empreinte, 2 visage, 3 iris).
+function bioButton(types, os) {
+  const t = Array.isArray(types) ? types : [];
+  const face = t.includes(2);
+  const finger = t.includes(1);
+  if (os === 'ios') {
+    if (face) return { label: 'Se connecter avec Face ID', icon: 'scan' };
+    if (finger) return { label: 'Se connecter avec Touch ID', icon: 'finger-print' };
+    return { label: 'Se connecter avec la biométrie', icon: 'finger-print' };
+  }
+  return { label: 'Se connecter avec la biométrie', icon: face && !finger ? 'scan' : 'finger-print' };
+}
+
 function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId, hasFaceId, onLegal, onWithdraw }) {
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [show, setShow] = useState(false);
+  const [bioTypes, setBioTypes] = useState(null);
+  useEffect(() => {
+    if (!hasFaceId) return undefined;
+    let alive = true;
+    LocalAuthentication.supportedAuthenticationTypesAsync()
+      .then((types) => { if (alive) setBioTypes(types); })
+      .catch(() => { if (alive) setBioTypes([]); });
+    return () => { alive = false; };
+  }, [hasFaceId]);
+  const bio = bioButton(bioTypes, Platform.OS);
   const canSubmit = email.trim().length > 2 && pass.length > 0 && !busy;
   return (
     <View style={styles.lgWrap}>
@@ -981,9 +1101,9 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
 
               {hasFaceId ? (
                 <TouchableOpacity accessibilityRole="button" style={styles.lgFace} activeOpacity={0.85} onPress={onFaceId}>
-                  <Ionicons name="finger-print" size={19} color="#059669" />
-                  {/* « Face ID » est le nom Apple : sur Android, empreinte ou visage selon le téléphone */}
-                  <Text style={styles.lgFaceTxt}>{Platform.OS === 'ios' ? 'Se connecter avec Face ID' : 'Se connecter avec la biométrie'}</Text>
+                  <Ionicons name={bio.icon} size={19} color="#059669" />
+                  {/* Face ID ou Touch ID selon l'iPhone ; sur Android, empreinte ou visage selon le téléphone */}
+                  <Text style={styles.lgFaceTxt}>{bio.label}</Text>
                 </TouchableOpacity>
               ) : null}
 
@@ -1030,7 +1150,7 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
  * D'où cette ligne discrète en bas des réglages. UI_REV est incrémenté à
  * la main quand l'interface change de façon visible.
  */
-const UI_REV = '2026-12-ios-prod';
+const UI_REV = '2026-12-stores';
 
 function BuildStamp() {
   // updateId absent, ou lancement embarqué : c'est le bundle du binaire qui
@@ -1611,7 +1731,7 @@ function NativePeople({ mode, data, loading, onRefresh, onOpen, onNew, onBack })
 /* ================================================================== */
 /*  FACTURES (liste native)                                            */
 /* ================================================================== */
-function NativeInvoices({ data, loading, onRefresh, onOpen, onNew, onBack, aiText, aiLoading, onAnalyze, onMore, moreLoading, aiOff, aiLocked }) {
+function NativeInvoices({ data, loading, onRefresh, onOpen, onNew, onBack, aiText, aiLoading, onAnalyze, onMore, moreLoading, aiOff, aiLocked, onAiReport }) {
   if (data && data.allowed === false) return <GatedScreen title="Factures" message={data.message} onBack={onBack} />;
   const list = data ? (data.invoices || []) : null;
   // Totaux calculés par le serveur sur TOUTES les factures (data.totals) ; la somme de la
@@ -1663,6 +1783,7 @@ function NativeInvoices({ data, loading, onRefresh, onOpen, onNew, onBack, aiTex
           <View style={styles.aiCard}>
             <View style={styles.aiHead}><Ionicons name="sparkles" size={15} color="#7C3AED" /><Text style={styles.aiTitle}>Analyse IA</Text></View>
             {aiText ? <Text style={styles.aiTxt}>{aiText}</Text> : <Text style={styles.aiMuted}>Un conseil de trésorerie personnalisé sur vos factures.</Text>}
+            {aiText ? <AiNote text={aiText} source="factures" onReport={onAiReport} style={{ marginTop: 6, marginBottom: 4 }} /> : null}
             {/* aiOff : l'utilisateur a refusé l'envoi à Anthropic (Plus › Paramètres › Fonctions IA)
                 aiLocked : assistant IA non inclus dans la formule (kpi.plan_locked) : grisé, message neutre, sans demande d'accord IA */}
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={aiLocked ? 'Non incluse dans votre formule' : undefined} accessibilityHint={!aiLocked && aiOff ? 'Fonctions IA désactivées' : undefined} style={[styles.aiBtn, aiLoading ? { opacity: 0.6 } : null, (aiLocked || aiOff) ? { opacity: 0.45 } : null]} activeOpacity={0.85} onPress={aiLocked ? () => planLockedAlert('Analyse IA') : (aiLoading ? undefined : onAnalyze)}>
@@ -1741,11 +1862,29 @@ function GatedScreen({ title, message, onBack }) {
   );
 }
 
-function DetailLoading({ title, onBack }) {
+// Chargement d'un écran : au-delà de LOAD_SLOW_MS, un message et « Réessayer » remplacent l'attente
+// muette. `data` { ok:false } (échec ou délai dépassé) : l'écran d'erreur, jamais un spinner sans fin.
+function DetailLoading({ title, onBack, onRetry, data }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), LOAD_SLOW_MS); return () => clearTimeout(t); }, []);
+  if (data && typeof data === 'object' && data.ok === false) return <DetailError title={title} onBack={onBack} onRetry={onRetry} data={data} />;
   return (
     <View style={styles.detailWrap}>
       <DetailHeader title={title} onBack={onBack} />
-      <View style={styles.homeLoader}><ActivityIndicator size="large" color={BRAND} /></View>
+      <View style={styles.homeLoader}>
+        <ActivityIndicator size="large" color={BRAND} />
+        {slow ? (
+          <>
+            <Text style={[styles.homeLoaderTxt, { textAlign: 'center', paddingHorizontal: 28 }]}>Le chargement prend plus de temps que prévu. Vérifiez votre connexion internet.</Text>
+            {onRetry ? (
+              <TouchableOpacity accessibilityRole="button" onPress={onRetry} activeOpacity={0.85}
+                style={{ marginTop: 16, backgroundColor: BRAND, paddingHorizontal: 22, paddingVertical: 11, borderRadius: 12 }}>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Réessayer</Text>
+              </TouchableOpacity>
+            ) : null}
+          </>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -1763,9 +1902,105 @@ function DetailError({ title, onBack, onRetry, data }) {
       <View style={styles.emptyBox}>
         <Ionicons name={denied ? 'lock-closed' : (gone ? 'search-outline' : 'cloud-offline-outline')} size={denied ? 40 : 44} color="#CBD5D1" />
         <Text style={styles.emptyTxt}>{denied ? (msg || 'Accès réservé.') : (gone ? (msg || 'Introuvable : cet élément a peut-être été supprimé.') : (msg || 'Chargement impossible. Vérifiez votre connexion.'))}</Text>
-        {!denied && !gone ? <TouchableOpacity accessibilityRole="button" style={styles.emptyBtn} onPress={onRetry} activeOpacity={0.85}><Text style={styles.emptyBtnTxt}>Réessayer</Text></TouchableOpacity> : null}
+        {!denied && !gone && onRetry ? <TouchableOpacity accessibilityRole="button" style={styles.emptyBtn} onPress={onRetry} activeOpacity={0.85}><Text style={styles.emptyBtnTxt}>Réessayer</Text></TouchableOpacity> : null}
       </View>
     </View>
+  );
+}
+
+/* Page du site qui ne charge pas (WebView onError / onHttpError 5xx) : écran natif, jamais la page
+   d'erreur du navigateur ni un écran blanc. « Réessayer » recharge ; « Retour » rend la main à l'app. */
+function NetErrorScreen({ kind, onRetry, onBack, backLabel }) {
+  const t = netErrorTexts(kind);
+  return (
+    <View style={[styles.homeOverlay, { backgroundColor: CANVAS, alignItems: 'center', justifyContent: 'center', padding: 28 }]}
+      accessibilityViewIsModal accessibilityLiveRegion="polite">
+      <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: LINE, marginBottom: 18 }}>
+        <Ionicons name={t.icon} size={40} color={MUTE} />
+      </View>
+      <Text accessibilityRole="header" style={{ fontSize: 19, fontWeight: '800', color: INK, textAlign: 'center', letterSpacing: -0.3 }}>{t.title}</Text>
+      <Text style={{ fontSize: 14.5, color: MUTE, textAlign: 'center', lineHeight: 21, marginTop: 8, maxWidth: 360 }}>{t.text}</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={onRetry} activeOpacity={0.85}
+        style={[{ marginTop: 22, backgroundColor: BRAND, paddingHorizontal: 28, paddingVertical: 13, borderRadius: R_BTN, flexDirection: 'row', alignItems: 'center', gap: 8 }, SH_BTN]}>
+        <Ionicons name="refresh" size={18} color="#fff" />
+        <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>Réessayer</Text>
+      </TouchableOpacity>
+      {onBack ? (
+        <TouchableOpacity accessibilityRole="button" onPress={onBack} activeOpacity={0.7} style={{ marginTop: 12, paddingHorizontal: 18, paddingVertical: 10 }}>
+          <Text style={{ color: INK_2, fontWeight: '600', fontSize: 14.5 }}>{backLabel || 'Retour'}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+/* Mention et lien « Signaler cette réponse » sous un texte produit par l'IA. `light` : sur fond
+   coloré (carte du cockpit). Sans `text` (rien d'affiché) ou sans `onReport`, seule la mention reste. */
+function AiNote({ text, source, onReport, light, style }) {
+  const c = light ? 'rgba(255,255,255,0.82)' : MUTE;
+  const canReport = !!onReport && !!text;
+  return (
+    <View style={[{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }, style]}>
+      <Ionicons name="information-circle-outline" size={13} color={c} style={{ marginRight: 4 }} />
+      <Text style={{ fontSize: 11.5, color: c, marginRight: 10 }}>{AI_NOTE}</Text>
+      {canReport ? (
+        <Text accessibilityRole="link" accessibilityHint="Envoie ce texte à l’équipe Assokit pour examen"
+          onPress={() => onReport(source, aiReportExcerpt(text))} suppressHighlighting
+          style={{ fontSize: 11.5, color: c, textDecorationLine: 'underline', fontWeight: '600', paddingVertical: 4 }}>Signaler cette réponse</Text>
+      ) : null}
+    </View>
+  );
+}
+
+// Fenêtre « Signaler cette réponse » : motif facultatif, envoi, puis confirmation.
+function AiReportSheet({ report, busy, done, onSend, onClose }) {
+  const [reason, setReason] = useState('');
+  useEffect(() => { if (report) setReason(''); }, [report]);
+  const visible = !!report;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={busy ? () => {} : onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <Pressable style={styles.sheetBackdrop} onPress={busy ? undefined : onClose}>
+          <Pressable style={[styles.sheet, sheetInset()]}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Signaler cette réponse</Text>
+            {done ? (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8 }}>
+                  <Ionicons name="checkmark-circle" size={22} color={BRAND} />
+                  <Text style={{ flex: 1, fontSize: 14.5, color: INK, lineHeight: 21 }}>{done}</Text>
+                </View>
+                <TouchableOpacity accessibilityRole="button" style={[styles.dPrimaryBtn, { marginTop: 12 }]} onPress={onClose} activeOpacity={0.85}>
+                  <Text style={styles.dPrimaryBtnTxt}>Fermer</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={{ fontSize: 13.5, color: MUTE, lineHeight: 19, marginBottom: 10 }}>
+                  Le texte affiché est envoyé à l’équipe Assokit, qui l’examine (réponse fausse, inappropriée ou choquante).
+                </Text>
+                {report && report.text ? (
+                  <View style={{ backgroundColor: SOFT, borderRadius: 12, padding: 10, maxHeight: 110, marginBottom: 10 }}>
+                    <ScrollView><Text style={{ fontSize: 12.5, color: INK_2, lineHeight: 17 }}>{report.text}</Text></ScrollView>
+                  </View>
+                ) : null}
+                <TextInput value={reason} onChangeText={setReason} maxLength={1000} multiline editable={!busy}
+                  placeholder="Motif (facultatif) : ce qui ne va pas" placeholderTextColor={INK_3}
+                  style={{ borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, minHeight: 70, fontSize: 15, color: INK, textAlignVertical: 'top', backgroundColor: '#F9FAFB' }} />
+                <TouchableOpacity accessibilityRole="button" style={[styles.dPrimaryBtn, { marginTop: 14 }, busy ? { opacity: 0.6 } : null]}
+                  disabled={!!busy} onPress={() => onSend(reason)} activeOpacity={0.85}>
+                  {busy ? <ActivityIndicator color="#fff" /> : <Ionicons name="flag-outline" size={18} color="#fff" />}
+                  <Text style={styles.dPrimaryBtnTxt}>{busy ? 'Envoi…' : 'Envoyer le signalement'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" onPress={busy ? undefined : onClose} style={{ alignSelf: 'center', padding: 12 }} activeOpacity={0.7}>
+                  <Text style={{ color: INK_2, fontWeight: '600', fontSize: 14.5 }}>Annuler</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
@@ -1819,7 +2054,7 @@ function DescBlock({ label, text, tint }) {
 function NativeProjectDetail({ entry, onBack, onRefresh, onWeb, onAddExpense, onSharePdf, pdfBusy }) {
   const d = entry.data;
   if (d && d.ok === false) return <DetailError title="Projet" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.project) return <DetailLoading title="Projet" onBack={onBack} />;
+  if (!d || !d.project) return <DetailLoading title="Projet" onBack={onBack} onRetry={onRefresh} />;
   const p = d.project;
   const bilan = entry.bilan;
   // Bilan refusé à ce rôle (403 'forbidden' : bénévole, membre, suiveur…), comme sur le site
@@ -1981,7 +2216,7 @@ function NativeProjectDetail({ entry, onBack, onRefresh, onWeb, onAddExpense, on
 function NativeMemberDetail({ entry, onBack, onRefresh, onOpenProject, onWeb }) {
   const d = entry.data;
   if (d && d.ok === false) return <DetailError title="Membre" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.member) return <DetailLoading title="Membre" onBack={onBack} />;
+  if (!d || !d.member) return <DetailLoading title="Membre" onBack={onBack} onRetry={onRefresh} />;
   const m = d.member;
   return (
     <View style={styles.detailWrap}>
@@ -2056,7 +2291,7 @@ function NativeMemberDetail({ entry, onBack, onRefresh, onOpenProject, onWeb }) 
 function NativeClientDetail({ entry, onBack, onRefresh, onOpenInvoice, onWeb, onEdit }) {
   const d = entry.data;
   if (d && d.ok === false) return <DetailError title="Client" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.client) return <DetailLoading title="Client" onBack={onBack} />;
+  if (!d || !d.client) return <DetailLoading title="Client" onBack={onBack} onRetry={onRefresh} />;
   const c = d.client;
   const s = d.stats || {};
   // Modifier : droit Facturation (fiche complète renvoyée par le serveur). allowed n'est envoyé
@@ -2151,7 +2386,7 @@ function NativeInvoiceDetail({ entry, onBack, onRefresh, onWeb, onEdit, onAction
   const d = entry.data;
   const isQuote = d && d.invoice && d.invoice.is_quote;
   if (d && d.ok === false) return <DetailError title="Document" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.invoice) return <DetailLoading title={isQuote ? 'Devis' : 'Facture'} onBack={onBack} />;
+  if (!d || !d.invoice) return <DetailLoading title={isQuote ? 'Devis' : 'Facture'} onBack={onBack} onRetry={onRefresh} />;
   const inv = d.invoice;
   const km = INV_KIND[inv.status_kind] || INV_KIND.wait;
   // Avoir (invoice_type, absent d'un ancien serveur : facture classique)
@@ -3399,7 +3634,7 @@ function ProjectForm({ onBack, onSubmit, submitting, error, folders, members, ca
 const EXPENSE_CATS = ['Matériel', 'Fournitures', 'Alimentation', 'Transport', 'Location', 'Télécom', 'Prestations externes', 'Frais administratifs', 'Autre'];
 
 // teamOnly : des projets ont été retirés de la liste (can_add_expense false : hors de leur équipe)
-function ExpenseForm({ onBack, onSubmit, submitting, error, projects, preProject, scanData, scanning, onScan, teamOnly, aiOff, aiLocked }) {
+function ExpenseForm({ onBack, onSubmit, submitting, error, projects, preProject, scanData, scanning, onScan, teamOnly, aiOff, aiLocked, onAiReport }) {
   const [projectId, setProjectId] = useState(preProject || 0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [supplier, setSupplier] = useState('');
@@ -3452,6 +3687,12 @@ function ExpenseForm({ onBack, onSubmit, submitting, error, projects, preProject
       {!aiLocked && !projectId && <Text style={styles.fHint}>Choisissez d'abord un projet pour scanner.</Text>}
       {!aiLocked && aiOff && <Text style={styles.fHint}>Fonctions IA désactivées : saisissez la facture ci-dessous, ou activez-les dans Plus › Paramètres.</Text>}
       {scanned && <Text style={[styles.fHint, { color: BRAND }]}>✓ Champs pré-remplis par l'IA — vérifiez puis validez.</Text>}
+      {scanned && scanData ? (
+        <AiNote source="scan-facture" onReport={onAiReport} style={{ marginTop: 0, marginBottom: 8 }}
+          text={[scanData.supplier_name ? 'Fournisseur : ' + scanData.supplier_name : '', scanData.invoice_date ? 'Date : ' + scanData.invoice_date : '',
+            scanData.amount_ttc != null ? 'Montant TTC : ' + scanData.amount_ttc : '', scanData.vat_rate != null ? 'TVA : ' + scanData.vat_rate + ' %' : '',
+            scanData.category ? 'Catégorie : ' + scanData.category : '', scanData.description ? 'Description : ' + scanData.description : '']} />
+      ) : null}
 
       <View style={{ height: 8 }} />
       <Field label="Fournisseur *" value={supplier} onChangeText={setSupplier} autoCapitalize="words" />
@@ -3663,13 +3904,13 @@ function countryLabel(code) {
   return c ? c[1] : String(code || '');
 }
 
-function NativeOrgSettings({ data, onBack, onSubmit, busy, error, done }) {
+function NativeOrgSettings({ data, onBack, onSubmit, busy, error, done, onRetry }) {
   const [f, setF] = useState(null);
   const [countryOpen, setCountryOpen] = useState(false);
   const o = data && data.org;
   useEffect(() => { if (o && !f) setF({ ...o, billing_address_country: countryCode(o.billing_address_country) }); }, [o]);
   if (data && data.allowed === false) return <GatedScreen title="Organisation" message={data.message} onBack={onBack} />;
-  if (!data || !f) return <DetailLoading title="Organisation" onBack={onBack} />;
+  if (!data || !f) return <DetailLoading title="Organisation" onBack={onBack} onRetry={onRetry} data={data} />;
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const country = String(f.billing_address_country || '');
   const countryKnown = !country || BILLING_COUNTRIES.some((c) => c[0] === country);
@@ -3770,7 +4011,7 @@ const DASH_TONE = {
 function NativeDashboard({ data, loading, onRefresh, onBack, onOpenProject, onOpenGrant, onGoto }) {
   const still = useReducedMotion();
   if (data && data.ok === false) return <DetailError title="Tableau de bord" onBack={onBack} onRetry={onRefresh} data={data} />;
-  if (!data) return <DetailLoading title="Tableau de bord" onBack={onBack} />;
+  if (!data) return <DetailLoading title="Tableau de bord" onBack={onBack} onRetry={onRefresh} />;
 
   const k = data.kpis || {};
   const days = (data.activity && data.activity.days) || [];
@@ -4305,7 +4546,7 @@ const MAIL_TONES = [
   { k: 'auto', l: 'Ton adapté' }, { k: 'formel', l: 'Très formel' }, { k: 'cordial', l: 'Chaleureux' }, { k: 'court', l: 'Bref' },
 ];
 
-function NativeMailThread({ data, loading, busy, draft, onBack, onReply, onDraft, onAction, onCategory, onRefresh, aiOff }) {
+function NativeMailThread({ data, loading, busy, draft, onBack, onReply, onDraft, onAction, onCategory, onRefresh, aiOff, onAiReport }) {
   const [body, setBody] = useState('');
   const [to, setTo] = useState('');
   const [consigne, setConsigne] = useState('');
@@ -4367,6 +4608,7 @@ function NativeMailThread({ data, loading, busy, draft, onBack, onReply, onDraft
             {draft && draft.todo && body.indexOf('[à compléter') !== -1 ? (
               <Text style={mailStyles.todo}>⚠︎ {draft.todo} élément{draft.todo > 1 ? 's' : ''} [à compléter] : remplacez-les avant d’envoyer.</Text>
             ) : null}
+            {draft && draft.text ? <AiNote source="mail-brouillon" onReport={onAiReport} text={draft.text} style={{ marginTop: 4, marginBottom: 6 }} /> : null}
             <TextInput style={mailStyles.consigne} value={consigne} onChangeText={setConsigne} placeholder="Consigne pour l’IA (facultatif)" placeholderTextColor={INK_3} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={mailStyles.tones}>
               {MAIL_TONES.map((o) => (
@@ -5078,7 +5320,7 @@ function NativeFounderOrgDetail({ data, loading, busy, onBack, onRefresh, onEdit
       loadedPlan.current = o.plan || ''; setPlan(o.plan || '');
     }
   }, [o]);
-  if (!o) return <DetailLoading title="Association" onBack={onBack} />;
+  if (!o) return <DetailLoading title="Association" onBack={onBack} onRetry={onRefresh} />;
   const planChanged = plan !== (o.plan || '');
   const dirty = o && (name.trim() !== (o.name || '') || email.trim() !== (o.billing_email || '') || planChanged || note !== (o.note || ''));
   const canSave = name.trim().length > 1 && !busy && dirty;
@@ -5661,7 +5903,7 @@ function NativeFounderSettings({ data, loading, busy, onRefresh, onBack, onSave 
     if (data && data.settings && !loaded.current) { loaded.current = true; setForm({ ...data.settings }); }
   }, [data]);
   const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  if (!data || !form) return <DetailLoading title="Paramètres société" onBack={onBack} />;
+  if (!data || !form) return <DetailLoading title="Paramètres société" onBack={onBack} onRetry={onRefresh} />;
   const kb = { email: 'email-address', phone: 'phone-pad', url: 'url', decimal: 'decimal-pad', default: 'default' };
   return (
     <KeyboardAvoidingView style={styles.detailWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
@@ -6596,8 +6838,9 @@ function NativeQuotes({ data, loading, onRefresh, onOpen, onNew, onBack }) {
   );
 }
 
-function NativeStats({ data, loading, onRefresh, onBack, cockpit, cockpitLoading, onCockpit, aiOff, aiLocked }) {
-  if (!data) return <DetailLoading title="Cockpit" onBack={onBack} />;
+function NativeStats({ data, loading, onRefresh, onBack, cockpit, cockpitLoading, onCockpit, aiOff, aiLocked, onAiReport }) {
+  if (!data) return <DetailLoading title="Cockpit" onBack={onBack} onRetry={onRefresh} />;
+  if (data.ok === false && !data.kpis && data.allowed !== false) return <DetailError title="Cockpit" onBack={onBack} onRetry={onRefresh} data={data} />;
   if (data.allowed === false) {
     return (
       <View style={styles.detailWrap}>
@@ -6644,6 +6887,8 @@ function NativeStats({ data, loading, onRefresh, onBack, cockpit, cockpitLoading
                   ))}
                 </View>
               )}
+              <AiNote light source="statistiques" onReport={onAiReport}
+                text={[cockpit.health, cockpit.summary, cockpit.insights, (cockpit.actions || []).map((a) => [a.title, a.why])]} />
             </>
           ) : (
             <Text style={styles.cockpitEmpty}>Une analyse complète de votre santé financière et vos actions prioritaires, par l'IA.</Text>
@@ -6966,7 +7211,7 @@ function NativeGrants({ data, loading, onRefresh, onBack, onNew, canManage, onOp
 function NativeEventDetail({ entry, onBack, onRefresh, onEdit, onDelete, busy }) {
   const d = entry.data;
   if (d && d.ok === false) return <DetailError title="Événement" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.event) return <DetailLoading title="Événement" onBack={onBack} />;
+  if (!d || !d.event) return <DetailLoading title="Événement" onBack={onBack} onRetry={onRefresh} />;
   const e = d.event;
   const canEdit = d.can_edit !== false;
   const confirmDelete = () => Alert.alert(
@@ -7013,7 +7258,7 @@ function NativeCotisationDetail({ entry, onBack, onRefresh, onAction, onNewPayme
   const still = useReducedMotion();
   const d = entry.data;
   if (d && d.ok === false) return <DetailError title="Campagne" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.campaign) return <DetailLoading title="Campagne" onBack={onBack} />;
+  if (!d || !d.campaign) return <DetailLoading title="Campagne" onBack={onBack} onRetry={onRefresh} />;
   const c = d.campaign;
   const s = d.stats || {};
   const tiers = d.tiers || [];
@@ -7151,7 +7396,7 @@ function NativeGrantDetail({ entry, onBack, onRefresh, onAction, busy }) {
   // Non-gestionnaire : 403 { allowed:false, message } du serveur (avant le cas d'erreur générique)
   if (d && d.allowed === false) return <GatedScreen title="Subvention" message={d.message} onBack={onBack} />;
   if (d && d.ok === false) return <DetailError title="Subvention" onBack={onBack} onRetry={onRefresh} data={d} />;
-  if (!d || !d.grant) return <DetailLoading title="Subvention" onBack={onBack} />;
+  if (!d || !d.grant) return <DetailLoading title="Subvention" onBack={onBack} onRetry={onRefresh} />;
   const g = d.grant;
   const steps = d.steps || [];
   const activity = d.activity || [];
@@ -7311,8 +7556,8 @@ function NativeGrantDetail({ entry, onBack, onRefresh, onAction, busy }) {
           <>
             <Text style={styles.dSection}>Contact financeur</Text>
             {!!g.contact_name && <View style={styles.dInfoRow}><Text style={styles.dLabel}>Nom</Text><Text style={styles.dValue}>{g.contact_name}</Text></View>}
-            {!!g.contact_email && <InfoRow icon="mail" label="Email" value={g.contact_email} onPress={() => Linking.openURL('mailto:' + g.contact_email)} />}
-            {!!g.contact_phone && <InfoRow icon="call" label="Téléphone" value={g.contact_phone} onPress={() => Linking.openURL('tel:' + String(g.contact_phone).replace(/\s+/g, ''))} />}
+            {!!g.contact_email && <InfoRow icon="mail" label="Email" value={g.contact_email} onPress={() => Linking.openURL('mailto:' + g.contact_email).catch(() => Alert.alert('E-mail', 'Aucune application de messagerie n’est disponible sur cet appareil.'))} />}
+            {!!g.contact_phone && <InfoRow icon="call" label="Téléphone" value={g.contact_phone} onPress={() => Linking.openURL('tel:' + String(g.contact_phone).replace(/\s+/g, '')).catch(() => Alert.alert('Téléphone', 'Les appels ne sont pas disponibles sur cet appareil.'))} />}
           </>
         )}
 
@@ -7429,8 +7674,9 @@ function StatusItemCard({ title, sub, right, kind, statusLabel, onPress, unread,
   );
 }
 
-function NativeCoach({ data, loading, generating, onGenerate, onRefresh, onBack, aiOff }) {
-  if (!data) return <DetailLoading title="Coach IA" onBack={onBack} />;
+function NativeCoach({ data, loading, generating, onGenerate, onRefresh, onBack, aiOff, onAiReport }) {
+  if (!data) return <DetailLoading title="Coach IA" onBack={onBack} onRetry={onRefresh} />;
+  if (data.ok === false && !data.report && data.allowed !== false) return <DetailError title="Coach IA" onBack={onBack} onRetry={onRefresh} data={data} />;
   if (data.allowed === false) {
     return (<View style={styles.detailWrap}><DetailHeader title="Coach IA" onBack={onBack} />
       <View style={styles.emptyBox}><Ionicons name="lock-closed" size={40} color="#CBD5D1" /><Text style={styles.emptyTxt}>{data.message || 'Réservé aux administrateurs.'}</Text></View></View>);
@@ -7465,6 +7711,8 @@ function NativeCoach({ data, loading, generating, onGenerate, onRefresh, onBack,
                 </View>
               ))}</>
             )}
+            <AiNote source="coach" onReport={onAiReport} style={{ marginBottom: 6 }}
+              text={[r.summary, r.highlights, r.warnings, (r.recos || []).map((a) => [a.title, a.why])]} />
           </>
         )}
         {/* Accès limité (formule Démarrage, api/app-coach.php) : plus de nouveau rapport, message neutre */}
@@ -7989,6 +8237,26 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
   const [folderRights, setFolderRights] = useState({ create: null, finances: null }); // app-folders.php
   const [invMoreLoading, setInvMoreLoading] = useState(false);
   const [eventsMoreLoading, setEventsMoreLoading] = useState(false);
+  // Page du site en échec (onError, onHttpError 5xx) : { kind 'offline'|'server', url, dead }. dead :
+  // la WebView n'a plus de page utilisable (les données des écrans natifs passent par elle).
+  const [webErr, setWebErr] = useState(null);
+  const webErrRef = useRef(null);
+  const netErrShown = useRef(false);
+  const lastLoadFailed = useRef(false);
+  // Rechargement de la WebView (Réessayer, page relancée après un échec ou un plantage du moteur web) :
+  // nouvelle instance (key) sur l'adresse voulue ; les scripts injectés entre-temps attendent la page.
+  const [webKey, setWebKey] = useState(0);
+  const [webSrc, setWebSrc] = useState(BASE + startPath);
+  const webDead = useRef(false);
+  const reviving = useRef(false);
+  const injectQueue = useRef([]);
+  const watchTimers = useRef({});
+  const onMessageRef = useRef(null);
+  const leaveNetErrorRef = useRef(null);
+  // « Signaler cette réponse » (texte produit par l'IA) : { source, text } affiché dans AiReportSheet
+  const [aiReport, setAiReport] = useState(null);
+  const [aiReportBusy, setAiReportBusy] = useState(false);
+  const [aiReportDone, setAiReportDone] = useState('');
 
   const profile = (kpi && kpi.profile) === 'tpe' ? 'tpe' : 'asso';
   const isTpe = profile === 'tpe';
@@ -8040,9 +8308,44 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
   // feuille « Créer » vide.
   const canQuickCreate = QUICK_ACTIONS.length > 0;
 
-  const inject = useCallback((js) => {
-    if (webRef.current) webRef.current.injectJavaScript(js);
+  // Réponse de remplacement { ok:false, timeout } pour une clé restée sans réponse (voir watchKeysOf)
+  const deliverTimeout = useCallback((k) => {
+    const fn = onMessageRef.current;
+    if (fn) { try { fn({ nativeEvent: { data: JSON.stringify({ [k]: timeoutPayload(k) }) } }); } catch (e) {} }
   }, []);
+  // Toutes les demandes en cours échouent d'un coup (page du site perdue) : aucun écran ne reste à charger
+  const failAllWatched = useCallback(() => {
+    const t = watchTimers.current;
+    const keys = Object.keys(t);
+    keys.forEach((k) => { clearTimeout(t[k]); delete t[k]; });
+    injectQueue.current = [];
+    keys.forEach((k) => deliverTimeout(k));
+  }, [deliverTimeout]);
+  // Recharge la WebView sur `url` (adresse du site) ou, à défaut, sur l'accueil / la page de départ
+  const reloadWeb = useCallback((url) => {
+    const ok = url && isAssokitUrl(url) && !isLogoutUrl(url) && !MARKETING_URL_RE.test(url) && !PAY_PAGE_RE.test(url);
+    reviving.current = true;
+    setWebSrc(ok ? url : BASE + (authedRef.current ? '/dashboard' : startPath));
+    setWebKey((n) => n + 1);
+  }, [startPath]);
+
+  const inject = useCallback((js) => {
+    // Chaque demande injectée attend sa réponse un temps borné (LOAD_TIMEOUT_MS ; IA, fichiers et envois :
+    // LOAD_TIMEOUT_LONG_MS), puis l'écran reçoit { ok:false, timeout } : jamais de chargement sans fin
+    const long = /method:'POST'/.test(js);
+    watchKeysOf(js).forEach((k) => {
+      const t = watchTimers.current;
+      if (t[k]) clearTimeout(t[k]);
+      t[k] = setTimeout(() => { delete t[k]; deliverTimeout(k); }, (long || LONG_KEYS.indexOf(k) !== -1) ? LOAD_TIMEOUT_LONG_MS : LOAD_TIMEOUT_MS);
+    });
+    if (webDead.current) {
+      // La page du site n'a pas chargé : le script part dès qu'une page est de nouveau là (une seule relance)
+      if (injectQueue.current.length < 40) injectQueue.current.push(js);
+      if (!reviving.current && !webErrRef.current) reloadWeb(authedRef.current ? BASE + '/dashboard' : null);
+      return;
+    }
+    if (webRef.current) webRef.current.injectJavaScript(js);
+  }, [deliverTimeout, reloadWeb]);
 
   const fetchKpis = useCallback((silencieux) => {
     if (!silencieux) kpiRetry.current = 0;
@@ -8922,6 +9225,8 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const onBack = () => {
+      // Écran « Pas de connexion internet » / « Service indisponible » : même effet que son bouton Retour
+      if (netErrShown.current && leaveNetErrorRef.current) { leaveNetErrorRef.current(); return true; }
       if (quickOpen) { setQuickOpen(false); return true; }
       // Mot de passe provisoire : on ne quitte la page qu'en le changeant ou en se déconnectant
       if (authPage === 'password') return true;
@@ -9038,11 +9343,21 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
     if (logoutTimer.current) clearTimeout(logoutTimer.current);
     if (kpiRetryTimer.current) clearTimeout(kpiRetryTimer.current);
     if (mailSyncTimer.current) clearTimeout(mailSyncTimer.current);
+    const wt = watchTimers.current;
+    Object.keys(wt).forEach((k) => clearTimeout(wt[k]));
+    watchTimers.current = {};
   }, []);
 
   const onMessage = (e) => {
     try {
       const msg = JSON.parse(e.nativeEvent.data);
+      // Réponse arrivée : son minuteur de délai (inject) s'arrête
+      if (msg && typeof msg === 'object') {
+        Object.keys(msg).forEach((k) => {
+          const t = watchTimers.current[k];
+          if (t) { clearTimeout(t); delete watchTimers.current[k]; }
+        });
+      }
       // Session serveur perdue (401 'auth' sur n'importe quel appel) : on ne laisse pas l'app « vide »,
       // on repasse sur l'écran de connexion (l'auto-login biométrique se relance).
       const failKeys = msg && typeof msg === 'object' ? Object.keys(msg).filter((k) => k.indexOf('__ak') === 0 && msg[k] && typeof msg[k] === 'object' && msg[k].ok === false) : [];
@@ -9191,6 +9506,13 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
           cp[cp.length - 1] = { ...cp[cp.length - 1], bilan: msg.__akbilan };
           return cp;
         });
+      }
+      // « Signaler cette réponse » : ticket de support créé (api/app-ai-report.php)
+      if (msg && msg.__akaireport) {
+        setAiReportBusy(false);
+        const r = msg.__akaireport;
+        if (r.ok) setAiReportDone((typeof r.message === 'string' && r.message.trim()) || 'Merci, notre équipe va examiner cette réponse.');
+        else if (r.error !== 'auth') Alert.alert('Signalement non envoyé', (typeof r.message === 'string' && r.message.trim()) || 'Envoi impossible pour le moment. Réessayez dans un instant.');
       }
       if (msg && msg.__akscan) {
         setScanning(false);
@@ -9645,6 +9967,61 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
       }
     } catch (err) {}
   };
+  onMessageRef.current = onMessage;
+
+  // ── Page du site qui ne charge pas (WebView) ─────────────────────────
+  const raiseNetErr = (err) => { webErrRef.current = err; setWebErr(err); };
+  const clearNetErr = () => { webErrRef.current = null; setWebErr(null); };
+  const onWebError = (e) => {
+    const ne = (e && e.nativeEvent) || {};
+    const kind = webErrorKind(ne.code, ne.description, ne.domain);
+    // Chargement interrompu par l'app elle-même : la page en cours reste affichée
+    if (!kind) { if (e && typeof e.preventDefault === 'function') e.preventDefault(); return; }
+    lastLoadFailed.current = true;
+    webDead.current = true; reviving.current = false;
+    // Connexion en cours : le bouton ne reste pas sur « Connexion… » derrière l'avis
+    pendingLogin.current = null; loginAttempted.current = false; setLoginBusy(false);
+    raiseNetErr({ kind, url: ne.url || lastUrl.current || '', dead: true });
+    failAllWatched();
+  };
+  // Panne du serveur (5xx) sur une page du site : même écran natif (la page reste chargée derrière)
+  const onWebHttpError = (e) => {
+    const ne = (e && e.nativeEvent) || {};
+    const kind = httpErrorKind(ne.statusCode);
+    if (!kind || (ne.url && !isAssokitUrl(ne.url))) return;
+    if (loginAttempted.current) { pendingLogin.current = null; loginAttempted.current = false; setLoginBusy(false); }
+    raiseNetErr({ kind, url: ne.url || lastUrl.current || '', dead: false });
+  };
+  const onWebLoadOk = () => {
+    webDead.current = false; reviving.current = false;
+    if (webErrRef.current && webErrRef.current.dead) clearNetErr();
+    const q = injectQueue.current; injectQueue.current = [];
+    q.forEach((js) => { if (webRef.current) webRef.current.injectJavaScript(js); });
+  };
+  // Moteur web arrêté par le système (mémoire) : Android fermerait l'app sans ce gestionnaire
+  // (onRenderProcessGone) ; iPhone laisserait une page blanche (onContentProcessDidTerminate).
+  const onWebCrash = () => { webDead.current = true; injectQueue.current = []; reloadWeb(lastUrl.current); };
+  const retryNetError = () => { const u = webErrRef.current && webErrRef.current.url; clearNetErr(); reloadWeb(u); };
+  const leaveNetError = () => {
+    clearNetErr();
+    if (!authedRef.current) { if (onExitToWelcome) onExitToWelcome(); return; }
+    setWebMode(false);
+  };
+  leaveNetErrorRef.current = leaveNetError;
+
+  // ── « Signaler cette réponse » (contenu produit par l'IA) ─────────────
+  const openAiReport = (source, text) => {
+    if (!text) return;
+    setAiReportDone(''); setAiReportBusy(false);
+    setAiReport({ source: source || 'autre', text });
+  };
+  const sendAiReport = (reason) => {
+    if (!aiReport || aiReportBusy) return;
+    if (!csrf) { inject(FETCH_CSRF_JS); Alert.alert('Un instant', 'Session en préparation, réessayez dans un instant.'); return; }
+    setAiReportBusy(true);
+    inject(postJS('/api/app-ai-report.php', { source: aiReport.source, excerpt: aiReport.text, reason: String(reason || '').trim().slice(0, 1000), csrf }, '__akaireport'));
+  };
+  const closeAiReport = () => { if (aiReportBusy) return; setAiReport(null); setAiReportDone(''); };
 
   const goTab = (tab) => {
     if (tab.key === 'add') { if (canQuickCreate) setQuickOpen(true); return; }
@@ -9755,6 +10132,10 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
   // Association suspendue : seuls les écrans natifs du compte personnel restent ouverts
   const suspendAllowed = authed && !webMode && !detailTop && !showForm && active === 'menu' && (menuScreen === 'settings' || menuScreen === 'security');
   const showSuspended = !!orgSuspended && !authPage && !loggingOut && !suspendAllowed;
+  // Page du site en échec : l'avis natif couvre tout quand la WebView est perdue (les écrans natifs en
+  // dépendent), ou quand la page en panne est celle qu'on regarde (ou la connexion)
+  const showNetErr = !!webErr && !loggingOut && (webErr.dead || showWeb || !authed);
+  netErrShown.current = showNetErr;
 
   // Zone de statut : sur l'accueil elle prolonge le dégradé vert de l'en-tête.
   // Deux SafeAreaView superposées — la première (flex: 0) ne couvre que l'encoche,
@@ -9775,11 +10156,25 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
       <StatusBar barStyle={showHome ? 'light-content' : 'dark-content'} backgroundColor={topTint} />
       <View style={styles.webWrap}>
         <WebView
+          key={'web' + webKey}
           ref={webRef}
-          source={{ uri: BASE + startPath }}
-          onLoadStart={() => setLoading(true)}
+          source={{ uri: webSrc }}
+          onLoadStart={() => {
+            setLoading(true);
+            lastLoadFailed.current = false;
+            // Nouvelle page : l'avis d'une panne serveur (5xx) de la page précédente n'a plus lieu d'être
+            if (webErrRef.current && !webErrRef.current.dead) clearNetErr();
+          }}
+          onLoad={onWebLoadOk}
+          onError={onWebError}
+          onHttpError={onWebHttpError}
+          renderError={(domain, code, desc) => <NetErrorScreen kind={webErrorKind(code, desc, domain) || 'server'} onRetry={retryNetError} />}
+          onRenderProcessGone={onWebCrash}
+          onContentProcessDidTerminate={onWebCrash}
           onLoadEnd={() => {
             setLoading(false);
+            // Chargement en échec : ni connexion automatique ni lecture de page (l'avis natif est affiché)
+            if (lastLoadFailed.current) { lastLoadFailed.current = false; return; }
             const u = lastUrl.current || '';
             if (/\/(connexion|login|signup|mot-de-passe|verifier-email)/.test(u)) {
               inject(LOGIN_CSS);
@@ -9888,7 +10283,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
           <View style={styles.homeOverlay}>
             <NativeInvoices data={invoices} loading={invLoading} onRefresh={fetchInvoices} onOpen={openInvoice} onNew={canBill ? () => openForm('invoice') : undefined}
               onBack={TABS.some((t) => t.key === 'factures') ? undefined : backToHub}
-              aiText={invAI} aiLoading={invAILoading} onAnalyze={() => withAi('analyser vos factures', onAnalyzeInvoices)} aiOff={aiOff} aiLocked={aiLocked}
+              aiText={invAI} aiLoading={invAILoading} onAnalyze={() => withAi('analyser vos factures', onAnalyzeInvoices)} aiOff={aiOff} aiLocked={aiLocked} onAiReport={openAiReport}
               onMore={fetchInvoicesMore} moreLoading={invMoreLoading} />
           </View>
         )}
@@ -9924,7 +10319,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               <ExpenseForm onBack={closeForm} onSubmit={(d) => submitForm('expense', d)} submitting={submitting} error={formErr}
                 projects={((projects && projects.projects) || []).filter((pr) => pr.can_add_expense !== false)}
                 teamOnly={((projects && projects.projects) || []).some((pr) => pr.can_add_expense === false)} preProject={expenseProject}
-                scanData={scanData} scanning={scanning} onScan={(pid) => withAi('lire la facture photographiée', () => pickAndScan(pid))} aiOff={aiOff} aiLocked={aiLocked} />
+                scanData={scanData} scanning={scanning} onScan={(pid) => withAi('lire la facture photographiée', () => pickAndScan(pid))} aiOff={aiOff} aiLocked={aiLocked} onAiReport={openAiReport} />
             )}
             {form.type === 'campaign' && (
               <CampaignForm onBack={closeForm} onSubmit={(d) => submitForm('campaign', d)} submitting={submitting} error={formErr} />
@@ -9954,7 +10349,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               <NativeQuotes data={quotes} loading={quotesLoading} onRefresh={fetchQuotes} onOpen={(id) => pushDetail('quote', id)} onNew={canBillQuotes ? () => openForm('quote') : undefined} onBack={menuBack} />
             ) : menuScreen === 'stats' ? (
               <NativeStats data={stats} loading={statsLoading} onRefresh={fetchStats} onBack={menuBack}
-                cockpit={statsCockpit} cockpitLoading={statsCockpitLoading} onCockpit={() => withAi('analyser vos chiffres', onCockpit)} aiOff={aiOff} aiLocked={aiLocked} />
+                cockpit={statsCockpit} cockpitLoading={statsCockpitLoading} onCockpit={() => withAi('analyser vos chiffres', onCockpit)} aiOff={aiOff} aiLocked={aiLocked} onAiReport={openAiReport} />
             ) : menuScreen === 'members' ? (
               <NativePeople mode="members" data={people} loading={peopleLoading} onRefresh={() => fetchPeople(false)}
                 onOpen={(id) => pushDetail('member', id)} onNew={canAddMember ? () => openForm('member') : undefined} onBack={menuBack} />
@@ -9974,7 +10369,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               <NativeCotisations data={coti} loading={cotiLoading} onRefresh={fetchCoti} onBack={menuBack}
                 onNew={() => openForm('payment')} onNewCampaign={() => openForm('campaign')} canManage={canManageOrg} onOpen={(id) => pushDetail('cotisation', id)} />
             ) : menuScreen === 'organization' ? (
-              <NativeOrgSettings data={orgSettings} onBack={() => openMenuScreen('settings')} onSubmit={saveOrgSettings}
+              <NativeOrgSettings data={orgSettings} onBack={() => openMenuScreen('settings')} onSubmit={saveOrgSettings} onRetry={() => { setOrgSettings(null); fetchOrgSettings(); }}
                 busy={orgBusy} error={orgErr} done={orgDone} />
             ) : menuScreen === 'security' ? (
               <NativeSecurity onBack={() => openMenuScreen('settings')} onSubmit={changePassword}
@@ -10024,7 +10419,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
                   statusLabel={it.status_label} kind={it.status_kind} unread={!!it.unread}
                   onPress={() => openSupportWeb('/support/ticket/' + it.id, it)} />)} />
             ) : menuScreen === 'coach' ? (
-              <NativeCoach data={coach} loading={secLoading} generating={coachGen} onGenerate={() => withAi('rédiger le bilan du coach', generateCoach)} aiOff={aiOff} onRefresh={fetchCoach} onBack={menuBack} />
+              <NativeCoach data={coach} loading={secLoading} generating={coachGen} onGenerate={() => withAi('rédiger le bilan du coach', generateCoach)} aiOff={aiOff} onAiReport={openAiReport} onRefresh={fetchCoach} onBack={menuBack} />
             ) : menuScreen === 'settings' ? (
               <NativeSettings data={account} onBack={menuBack} onSave={saveAccount} saving={settingsBusy} error={settingsErr}
                 onLogo={uploadLogo} logoBusy={logoBusy} onDelete={deleteAccount} onWeb={openWeb} onNav={openMenuScreen}
@@ -10038,7 +10433,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
                   onBack={mailClose} onRefresh={() => fetchMailThread(mailOpenId)}
                   onReply={(id, to, body) => mailAct('reply', { action: 'reply', thread_id: id, to, body })}
                   onDraft={(id, consigne, ton, texte) => withAi('rédiger ce brouillon de réponse', () => mailAct('draft', { action: 'draft', thread_id: id, consigne, ton: ton || 'auto', improve: texte ? 1 : 0, body: texte || '' }))}
-                  aiOff={aiOff}
+                  aiOff={aiOff} onAiReport={openAiReport}
                   onAction={(act, id) => mailAct(act, { action: act, thread_id: id })}
                   onCategory={(id, cid) => mailAct('category', { action: 'category', thread_id: id, category_id: cid })} />
               ) : (
@@ -10049,7 +10444,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
                     if (mailSyncTimer.current) { clearTimeout(mailSyncTimer.current); mailSyncTimer.current = null; }
                     mailSyncTries.current = 0; mailAct('sync', { action: 'sync' });
                   }}
-                  onConnect={(url) => Linking.openURL(url)}
+                  onConnect={(url) => Linking.openURL(url).catch(() => Alert.alert('Boîte mail', 'Impossible d’ouvrir le navigateur pour connecter la boîte.'))}
                   onBack={menuBack} />
               )
             ) : menuScreen === 'messages' ? (
@@ -10261,9 +10656,13 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               onLogout={doLogout} />
           </View>
         )}
+        {showNetErr ? (
+          <NetErrorScreen kind={webErr.kind} onRetry={retryNetError} onBack={leaveNetError}
+            backLabel={authed ? 'Retour à l’application' : 'Retour à l’accueil'} />
+        ) : null}
       </View>
 
-      {authed && isFounder && !['founder', 'fdorgs', 'fdorgdetail', 'fdbilling', 'fdplans', 'fdprojects', 'fdactivity', 'fdsettings', 'fdprospects', 'fddir', 'fdstats', 'fdblog', 'fdsupport', 'fdthread', 'fdcreateorg', 'fdcontacts', 'fdctcthread'].includes(menuScreen) && !webMode && (
+      {authed && isFounder && !showNetErr && !['founder', 'fdorgs', 'fdorgdetail', 'fdbilling', 'fdplans', 'fdprojects', 'fdactivity', 'fdsettings', 'fdprospects', 'fddir', 'fdstats', 'fdblog', 'fdsupport', 'fdthread', 'fdcreateorg', 'fdcontacts', 'fdctcthread'].includes(menuScreen) && !webMode && (
         <TouchableOpacity accessibilityRole="button"
           style={styles.founderStrip}
           activeOpacity={0.9}
@@ -10280,7 +10679,7 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
           posé par-dessus son bord supérieur (maquette 22:2). S'il était un enfant de
           la barre, celle-ci le rognerait — c'est le défaut corrigé sur la maquette. */}
       {/* Agent d'une collectivité : ni onglets ni « Créer » (écrans d'association fermés, 403 'mairie_space') */}
-      {authed && !orgSuspended && !isMairie && !['fdctcthread', 'fdthread', 'fdorgdetail', 'fdplans', 'fdsettings', 'fdprospects', 'fddir'].includes(menuScreen) && (
+      {authed && !orgSuspended && !isMairie && !showNetErr && !['fdctcthread', 'fdthread', 'fdorgdetail', 'fdplans', 'fdsettings', 'fdprospects', 'fddir'].includes(menuScreen) && (
       <View style={[styles.tabDock, isAndroid && sys.bottom > 0 && { marginBottom: 8 }]}>
         <View style={styles.tabBar}>
           {TABS.map((tab) => {
@@ -10326,6 +10725,8 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
           </SheetIn>
         </Pressable>
       </Modal>
+
+      <AiReportSheet report={aiReport} busy={aiReportBusy} done={aiReportDone} onSend={sendAiReport} onClose={closeAiReport} />
 
       {loggingOut && (
         <View style={styles.logoutVeil} pointerEvents="auto">

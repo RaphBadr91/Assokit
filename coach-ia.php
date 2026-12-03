@@ -56,7 +56,7 @@ render_head('Coach Assokit');
         <p>Le coach analyse l'activité de ton association et propose 3 actions prioritaires chaque semaine. Clique « Générer maintenant » pour ton premier rapport.</p>
       </div>
     <?php else: ?>
-      <div class="ci-card ci-main">
+      <div class="ci-card ci-main" data-ai-output="coach">
         <div class="ci-card-head">
           <span class="ci-week"><?= date('d/m', strtotime($report['week_start'])) ?> → <?= date('d/m/Y', strtotime($report['week_end'])) ?></span>
           <span class="ci-gen-time">Généré <?= date('d/m H:i', strtotime($report['generated_at'])) ?></span>

@@ -753,7 +753,9 @@ body:has(.main [style*="position:sticky"][style*="bottom"]), body:has(.main [sty
       // Toute erreur (limite de questions, session expirée, IA indisponible) porte son texte dans d.message
       if(!d||d.ok===false||d.error){html=esc(d&&d.message?d.message:(d&&d.error==='forbidden'?'Accès non autorisé.':'Service momentanément indisponible.'));}
       else{html='<div>'+esc(d.answer||'')+'</div>';if(d.table)html+=renderTable(d.table);if(d.action&&d.action.route)html+='<a class="akcop-act" href="'+esc(d.action.route)+'">'+esc(d.action.label||'Ouvrir')+' →</a>';}
-      w.innerHTML=html;}).catch(function(){w.innerHTML=esc('Erreur réseau. Réessayez.');}).finally(function(){send.disabled=false;input.focus();});
+      w.innerHTML=html;
+      // Réponse de l'IA : mention et « Signaler cette réponse » (ai-report-widget.php)
+      if(d&&d.ok!==false&&!d.error&&d.answer)w.setAttribute('data-ai-output','copilote');}).catch(function(){w.innerHTML=esc('Erreur réseau. Réessayez.');}).finally(function(){send.disabled=false;input.focus();});
   }
   form.addEventListener('submit',function(e){e.preventDefault();ask(input.value);});
   log.addEventListener('click',function(e){if(e.target.classList.contains('akcop-chip'))ask(e.target.textContent);});
@@ -943,6 +945,12 @@ echo function_exists('akc_upsell_footer') ? akc_upsell_footer() : '';
   window.addEventListener('resize', marquer);
 })();
 </script>
+<?php
+// Mention « Contenu généré par IA » et lien « Signaler cette réponse » sous les textes produits par
+// l'IA (attribut data-ai-output) : ai-report-widget.php → api/app-ai-report.php (ticket de support)
+if (!function_exists('ak_ai_report_assets') && is_file(__DIR__ . '/ai-report-widget.php')) require_once __DIR__ . '/ai-report-widget.php';
+echo function_exists('ak_ai_report_assets') ? ak_ai_report_assets() : '';
+?>
 </body>
 </html>
     <?php

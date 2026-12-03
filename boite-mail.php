@@ -911,6 +911,8 @@ render_sidebar('boite-mail');
         done();
         if (!r.ok) return toast(r.error || 'IA indisponible');
         body.value = r.text; body.focus(); body.style.height = Math.min(520, body.scrollHeight + 8) + 'px';
+        // Brouillon rédigé par l'IA : mention et « Signaler cette réponse » (ai-report-widget.php)
+        body.setAttribute('data-ai-output', 'mail-brouillon');
         if (todo) {
           todo.hidden = !r.todo;
           todo.textContent = r.todo ? '⚠︎ ' + r.todo + (r.todo > 1 ? ' éléments' : ' élément') + ' [à compléter] dans le texte : remplacez-les avant d’envoyer.' : '';

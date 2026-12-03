@@ -308,7 +308,7 @@ echo render_sidebar('relances');
   function openModal(row){
     curRow=row; curTone='neutre';
     document.querySelectorAll('.rel-tone').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-tone')==='neutre'); });
-    mSubject.value=''; mBody.value=''; mState.textContent='';
+    mSubject.value=''; mBody.value=''; mState.textContent=''; mBody.removeAttribute('data-ai-output');
     document.getElementById('relModalTitle').textContent='Relance — '+row.getAttribute('data-name');
     modal.style.display='flex';
   }
@@ -328,7 +328,7 @@ echo render_sidebar('relances');
     post({action:'ai-draft', target:curRow.getAttribute('data-type'), id:parseInt(curRow.getAttribute('data-id'),10),
       stage:parseInt(curRow.getAttribute('data-stage'),10), tone:curTone}).then(function(d){
       regen.disabled=false;
-      if(d&&d.ok){ mSubject.value=d.subject||''; mBody.value=d.body||''; mState.textContent='Proposition générée — relisez et ajustez avant l\'envoi.'; }
+      if(d&&d.ok){ mSubject.value=d.subject||''; mBody.value=d.body||''; mBody.setAttribute('data-ai-output','relance'); mState.textContent='Proposition générée — relisez et ajustez avant l\'envoi.'; }
       else if(d&&d.message){ mState.textContent=d.message+' Rédigez le message à la main.'; }
       else { mState.textContent='IA indisponible ('+((d&&d.error)||'erreur')+'). Rédigez le message à la main.'; }
     }).catch(function(){ regen.disabled=false; mState.textContent='Erreur réseau.'; });

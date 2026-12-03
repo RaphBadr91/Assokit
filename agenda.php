@@ -357,7 +357,7 @@ render_sidebar('agenda');
     <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--acc-dark)" stroke-width="1.8" style="flex-shrink: 0;"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       <div style="flex: 1; min-width: 200px;">
-        <div style="font-size: 14px; font-weight: 500; margin-bottom: 2px; color: var(--acc-dark);">Retrouvez votre agenda sur iPhone, Android, Mac…</div>
+        <div style="font-size: 14px; font-weight: 500; margin-bottom: 2px; color: var(--acc-dark);"><?= (function_exists('ak_is_ios_app') && ak_is_ios_app()) ? 'Retrouvez votre agenda dans l’app Calendrier et sur ordinateur' : 'Retrouvez votre agenda sur iPhone, Android, Mac…' ?></div>
         <div style="font-size: 12.5px; color: var(--ink-2); line-height: 1.5;">
           Synchronisez Assokit avec Apple Calendar, Google Calendar ou Outlook en 2 minutes. Tous vos événements apparaissent automatiquement sur votre téléphone.
         </div>

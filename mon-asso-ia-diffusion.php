@@ -244,7 +244,7 @@ render_sidebar('ia');
 
             <div class="dif-field">
               <label>Corps de l'email (markdown supporté) *</label>
-              <textarea name="body_md" id="body" rows="14" required placeholder="Le contenu sera rendu en HTML pour l'envoi. Vous pouvez modifier librement avant envoi."><?= h($prefill_body) ?></textarea>
+              <textarea name="body_md" id="body" rows="14" required<?= ($prefill_body !== '' && !empty($gen_prefill['output_text'])) ? ' data-ai-output="communication"' : '' ?> placeholder="Le contenu sera rendu en HTML pour l'envoi. Vous pouvez modifier librement avant envoi."><?= h($prefill_body) ?></textarea>
               <span class="hint">Le markdown sera automatiquement converti en HTML. Les destinataires verront un email mis en forme.</span>
             </div>
           </div>
@@ -354,6 +354,8 @@ async function loadGen(id) {
     if (data.ok) {
       document.getElementById('subject').value = data.title || '';
       document.getElementById('body').value = data.output || '';
+      // Texte rédigé par l'IA : mention « Contenu généré par IA » + « Signaler cette réponse » (ai-report-widget.php)
+      if (data.output) document.getElementById('body').setAttribute('data-ai-output', 'communication');
       updatePreview();
     }
   } catch (e) {}

@@ -278,7 +278,7 @@ render_sidebar('ia');
         <div id="iaResultError" class="iat-error" style="display:none;"></div>
 
         <div id="iaResultBox" <?= $prefill_output ? '' : 'style="display:none;"' ?>>
-          <div id="iaOutput" class="iat-output"><?= ak_ai_md_to_html($prefill_output) ?></div>
+          <div id="iaOutput" class="iat-output" data-ai-output="communication"><?= ak_ai_md_to_html($prefill_output) ?></div>
           <div class="iat-actions">
             <button type="button" class="iat-btn iat-btn-ghost" onclick="copyResult()">📋 Copier</button>
             <a id="dlMd"   class="iat-btn iat-btn-ghost" href="#" target="_blank">⬇ MD</a>

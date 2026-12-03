@@ -103,7 +103,7 @@ if ($today_plan_hint !== '' && function_exists('akc_lock_attrs')) {
 
   <?php else: ?>
 
-    <div class="today-list" id="today-list">
+    <div class="today-list" id="today-list"<?= (!$today_static && !$has_error && !$today_pending) ? ' data-ai-output="aujourdhui"' : '' ?>>
       <?= today_render_items($suggestions) ?>
     </div>
 
@@ -142,6 +142,8 @@ if ($today_plan_hint !== '' && function_exists('akc_lock_attrs')) {
     const list = document.getElementById('today-list');
     if (!list) { location.reload(); return; }
     list.innerHTML = j.html;
+    // Cartes rédigées par l'IA : mention et « Signaler cette réponse » (ai-report-widget.php)
+    list.setAttribute('data-ai-output', 'aujourdhui');
     const n = (j.suggestions || []).length;
     const count = document.getElementById('today-count');
     if (count) count.textContent = n > 0

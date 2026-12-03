@@ -114,6 +114,8 @@ $csrf = h($_SESSION['csrf_token'] ?? '');
         if(d.action && d.action.route){ html += '<div style="margin-top:10px;"><a href="'+esc(d.action.route)+'" style="display:inline-block;background:#0F172A;color:#fff;text-decoration:none;padding:8px 14px;border-radius:9px;font-size:13px;font-weight:600;">'+esc(d.action.label||'Ouvrir')+' →</a></div>'; }
       }
       wait.innerHTML = html;
+      // Réponse de l'IA : mention et « Signaler cette réponse » (ai-report-widget.php)
+      if (d && d.ok !== false && !d.error && d.answer) wait.setAttribute('data-ai-output', 'copilote');
     }).catch(function(){ wait.innerHTML = esc('Erreur réseau. Réessayez.'); })
       .finally(function(){ send.disabled=false; input.focus(); });
   }

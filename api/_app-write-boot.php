@@ -100,7 +100,9 @@ if ($org_id <= 0 && !$ak_boot_no_org) {
 // accord IA), les notifications et l'espace Fondateur ($ak_boot_no_org). Comptes plateforme jamais
 // concernés. Message neutre, sans prix ni bouton (règle Apple 3.1.1). Seulement une fois la grille
 // appliquée à la ligne demarrage (api/_app-plan.php) ; toute erreur ou fonction absente laisse passer.
-if ($org_id > 0 && !$ak_boot_no_org && is_file(__DIR__ . '/_app-plan.php')) {
+// AK_APP_WRITE_READONLY_OK : écriture qui ne crée aucune donnée de l'association et doit rester possible
+// en accès limité (signaler une réponse de l'IA, api/app-ai-report.php : un ticket au support d'Assokit).
+if ($org_id > 0 && !$ak_boot_no_org && !defined('AK_APP_WRITE_READONLY_OK') && is_file(__DIR__ . '/_app-plan.php')) {
     require_once __DIR__ . '/_app-plan.php';
     if (app_plan_readonly($pdo, $org_id, $user)) {
         http_response_code(403);

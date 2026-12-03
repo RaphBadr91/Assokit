@@ -9,9 +9,10 @@ fin de fichier.
 
 Règles appliquées, vérifiées ligne par ligne :
 
-- chaque phrase de la description correspond à une fonction présente dans le code
-  (application ou site) ; ce sont les mêmes fonctions que la fiche Google Play
-  (`../google-play/fiche-google-play.md`), vérifiées le 13/10/2026 ;
+- chaque phrase de la description correspond à une fonction présente **dans l'application**
+  (écran natif ou page du site ouverte dans l'app depuis ses menus), que l'examinateur peut
+  trouver avec le compte de démonstration ; revérifié le 08/12/2026 contre `mobile/App.js`
+  (voir « Retiré le 08/12/2026 » plus bas). La fiche Google Play doit suivre le même texte ;
 - **aucun prix, aucun mot sur l'abonnement, l'essai, le paiement ou un achat**, aucun lien
   ni appel à acheter (règle 3.1.1 d'Apple : elle vise aussi les métadonnées) ;
 - aucun chiffre, avis client, classement ou récompense ;
@@ -78,22 +79,18 @@ DANS VOTRE POCHE
 ADHÉRENTS ET COTISATIONS
 • Un fichier d'adhérents à jour, avec des rôles adaptés : administrateur, coordinateur, référent, membre
 • Campagnes de cotisation, cotisations reçues, suivi de qui est à jour
-• Relances automatiques des cotisations dues, si vous les activez
 
 PROJETS
 • Un espace par projet : étapes, équipe, échéances, budget et dépenses
-• Des bilans rédigés avec l'IA, exportables en PDF
+• Un bilan analytique par projet, exportable en PDF
 
 AGENDA ET ASSEMBLÉES GÉNÉRALES
 • Agenda partagé et événements avec les réponses des participants
-• Assemblées générales : convocations, quorum, pouvoirs, vote des résolutions et procès-verbal
-• Émargement par QR code
+• Liste de vos assemblées générales et de vos sessions d'émargement
 
 FACTURATION
 • Devis et factures à votre logo, en HT, TVA et TTC
-• Signature électronique des devis
-• Factures récurrentes et relances automatiques des impayés
-• Factures électroniques au format Factur-X
+• Envoi des factures par e-mail et relance des clients en retard
 
 COMPTABILITÉ
 • Recettes et dépenses, comptabilité analytique par projet
@@ -102,16 +99,15 @@ COMPTABILITÉ
 
 SUBVENTIONS
 • Suivi de vos demandes et de leurs échéances de dépôt et de compte rendu
-• Un radar des dispositifs de financement adaptés à votre profil
 
 COMMUNICATION
 • Canaux de discussion par équipe ou par projet
-• E-mailings ciblés par rôle, par projet ou par liste, avec suivi des envois
+• Suivi de vos diffusions e-mail
 • La boîte mail Gmail de votre structure reliée à Assokit : tri, rattachement aux fiches, réponses
 
 UNE IA QUI VOUS FAIT GAGNER DU TEMPS
-• Rédaction de convocations, d'appels aux dons, de publications pour les réseaux sociaux ou de demandes de subvention
 • Un copilote et un coach pour piloter votre structure
+• L'analyse de vos factures et de vos statistiques
 • Des brouillons de réponse dans la boîte mail, que vous relisez avant tout envoi
 
 VOS DONNÉES PROTÉGÉES
@@ -126,9 +122,26 @@ Votre compte vous est créé par votre association ou votre entreprise. Nouvelle
 Une question ? Écrivez-nous à contact@assokit.fr
 ```
 
-3030 caractères.
+2663 caractères.
 
 ### Ce qui a été écarté, et pourquoi
+
+- **Retiré le 08/12/2026** (règles 2.3.1 a et 2.3.2 d'Apple : l'examinateur se sert de la
+  description comme liste de contrôle, « We were unable to locate… »). Ces fonctions
+  existent sur le site mais ne sont pas utilisables dans l'app : les écrans Assemblées,
+  Émargement et Communication sont des listes en lecture seule, et rien dans `App.js` ne
+  gère quorum, pouvoirs, procès-verbal, QR code, Factur-X, factures récurrentes, signature
+  des devis, radar des subventions ni rédaction de convocations, d'appels aux dons ou de
+  publications. Retirés : « Assemblées générales : convocations, quorum, pouvoirs, vote des
+  résolutions et procès-verbal », « Émargement par QR code », « Signature électronique des
+  devis », « Factures récurrentes et relances automatiques des impayés », « Factures
+  électroniques au format Factur-X », « Un radar des dispositifs de financement… »,
+  « E-mailings ciblés… », « Rédaction de convocations, d'appels aux dons… », « Relances
+  automatiques des cotisations dues » et « Des bilans rédigés avec l'IA ». Remplacés par ce
+  que l'app fait vraiment : liste des assemblées et des sessions d'émargement, suivi des
+  diffusions e-mail, envoi et relance d'une facture par e-mail (fiche facture), bilan
+  analytique PDF d'un projet, analyse des factures et des statistiques par l'IA. Ne rien
+  rajouter sans l'avoir trouvé dans l'app avec le compte de démonstration.
 
 - **« Aucun achat n'est proposé dans l'application »**, présent dans la fiche Google Play :
   retiré ici. Même formulée à la négative, la phrase parle d'achat ; Apple lit les
@@ -260,6 +273,6 @@ France »).
 | Nom | 30 | 28 |
 | Sous-titre | 30 | 30 |
 | Texte promotionnel | 170 | 132 |
-| Description | 4 000 | 3030 |
+| Description | 4 000 | 2663 |
 | Mots-clés | 100 | 94 caractères (97 octets) |
 | Notes de version | 4 000 | 286 |

@@ -857,7 +857,7 @@ render_sidebar('communication');
             <button type="button" class="btn btn-ghost" onclick="saveGen()">⭐ Sauvegarder</button>
           </div>
         </div>
-        <textarea id="gen-content" name="content" form="gen-pdf-form" class="gen-content" rows="28"><?= h($generated) ?></textarea>
+        <textarea id="gen-content" name="content" form="gen-pdf-form" class="gen-content" rows="28" data-ai-output="document"><?= h($generated) ?></textarea>
         <div style="text-align:right;font-size:11.5px;color:var(--ink-3);margin-top:6px">
           <?php if ($reopen && $reopen['kind'] === 'campaign'): ?>
             Document du <?= h(date('d/m/Y à H:i', strtotime($reopen['date']))) ?> · vos corrections sont enregistrées au téléchargement du PDF
