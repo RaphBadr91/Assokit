@@ -201,7 +201,7 @@ Le test interne est disponible en quelques minutes, sans examen complet.
 - [ ] Déconnexion, puis reconnexion par empreinte (bouton « Se connecter avec la biométrie »).
 - [ ] Bouton retour Android : revient à l'écran précédent sans quitter l'application.
 - [ ] Plus › Paramètres › « Supprimer mon compte (RGPD) » : grisé avec la raison pour l'admin, actif pour le membre ; la dernière étape affiche « Compte de démonstration partagé : sa suppression est désactivée… Sur un vrai compte, cette étape anonymise immédiatement les données personnelles et ferme la session. »
-- [ ] Aucune page d'abonnement, aucun prix, aucun bouton « S'abonner » nulle part — y compris en partant de **Créer ma démo** (`/signup`) et en touchant le logo, les liens du pied de page ou les liens CGU / confidentialité.
+- [ ] Aucune page d'abonnement, aucun prix, aucun bouton « S'abonner » nulle part — y compris en partant de **Créer mon espace** (`/signup`) et en touchant le logo, les liens du pied de page ou les liens CGU / confidentialité.
 - [ ] Faire les **captures d'écran** pour la fiche (bouton marche + volume bas).
 
 ---

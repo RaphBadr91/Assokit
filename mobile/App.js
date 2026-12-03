@@ -252,7 +252,7 @@ function sheetInset(base = 18) {
    /signup en mode DEMANDE (signup.php reconnaît l'agent iOS) : la demande est examinée par l'équipe
    sous 48 h, rien n'est actif avant la validation, un e-mail confirme l'activation, et la page
    « Demande envoyée » remplace la connexion. Ni prix, ni « essai », ni « gratuit », ni pastille
-   d'essai, ni carte « Formule ». Android ne change pas (« Créer ma démo », essai immédiat). */
+   d'essai, ni carte « Formule ». Android ne change pas (« Créer mon espace », essai immédiat). */
 const IOS_SIGNUP_REQUEST = Platform.OS === 'ios';
 
 // Pages de présentation du site (accueil, fonctionnalités, pages « logiciel-… », guides, comparatifs,
@@ -965,7 +965,7 @@ function WelcomeScreen({ onLogin, onSignup, onLegal }) {
           {/* iPhone : une demande de création d'espace, examinée par l'équipe (voir IOS_SIGNUP_REQUEST) */}
           <TouchableOpacity accessibilityRole="button" activeOpacity={0.85} onPress={onSignup} style={styles.btnGlassWrap}>
             <BlurView intensity={18} tint="light" style={styles.btnGlass}>
-              <Text style={styles.btnGhostTxt}>{IOS_SIGNUP_REQUEST ? 'Créer l’espace de ma structure' : 'Créer ma démo'}</Text>
+              <Text style={styles.btnGhostTxt}>{IOS_SIGNUP_REQUEST ? 'Créer l’espace de ma structure' : 'Créer mon espace'}</Text>
             </BlurView>
           </TouchableOpacity>
           <Text style={styles.wFooter}>🇫🇷 Hébergé en France · Conforme RGPD</Text>
@@ -1115,7 +1115,7 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
                 </Text>
               ) : (
                 <Text style={styles.lgFooter}>
-                  Pas encore de compte ? <Text style={styles.lgLink} onPress={onDemo}>Créer ma démo</Text>
+                  Pas encore de compte ? <Text style={styles.lgLink} onPress={onDemo}>Créer mon espace</Text>
                 </Text>
               )}
             </View>

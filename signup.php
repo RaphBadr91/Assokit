@@ -35,7 +35,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/trial-helpers.php';
 // Prix annoncé après l'essai (formule Assokit, HT + TTC)
 require_once __DIR__ . '/includes-pricing.php';
-// ak_billing_hidden() : page ouverte dans l'application mobile (bouton « Créer ma démo ») → aucun prix
+// ak_billing_hidden() : page ouverte dans l'application mobile (bouton « Créer mon espace ») → aucun prix
 require_once __DIR__ . '/app-context.php';
 
 // Si deja connecte, rediriger

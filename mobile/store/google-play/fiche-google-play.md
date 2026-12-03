@@ -92,7 +92,7 @@ Une question ? Écrivez-nous à contact@assokit.fr
 
 Règle de Google Play sur les métadonnées (description trompeuse ou inexacte), et même texte que la fiche App Store : l'examinateur se sert de la description comme liste de contrôle. Ces fonctions existent sur le site mais ne sont pas utilisables dans l'app (les écrans Assemblées, Émargement et Communication sont des listes en lecture seule ; rien dans `App.js` ne gère quorum, pouvoirs, procès-verbal, QR code, Factur-X, factures récurrentes, signature des devis, radar des subventions ni rédaction de convocations, d'appels aux dons ou de publications). Retirés : « Assemblées générales : convocations, quorum, pouvoirs, vote des résolutions et procès-verbal », « Émargement par QR code », « Signature électronique des devis », « Factures récurrentes et relances automatiques des impayés », « Factures électroniques au format Factur-X », « Un radar des dispositifs de financement… », « E-mailings ciblés… », « Rédaction de convocations, d'appels aux dons… », « Relances automatiques des cotisations dues » et « Des bilans rédigés avec l'IA ». Remplacés par ce que l'app fait vraiment : liste des assemblées et des sessions d'émargement, suivi des diffusions e-mail, envoi et relance d'une facture par e-mail, bilan analytique PDF d'un projet, analyse des factures et des statistiques par l'IA. « Un paiement de cotisation » et « paiements enregistrés » deviennent « une cotisation reçue » et « cotisations reçues », comme sur l'App Store.
 
-Différences voulues avec la fiche App Store : « téléphone » au lieu d'« iPhone », « empreinte digitale ou reconnaissance faciale » au lieu de Face ID / Touch ID, et la fin (« créez-le depuis l'application », bouton « Créer ma démo » sur Android ; « Aucun achat n'est proposé dans l'application », que la règle 3.1.1 d'Apple fait retirer de la fiche iPhone mais qui est exact et permis sur Google Play). Ne rien rajouter sans l'avoir trouvé dans l'app avec le compte de démonstration.
+Différences voulues avec la fiche App Store : « téléphone » au lieu d'« iPhone », « empreinte digitale ou reconnaissance faciale » au lieu de Face ID / Touch ID, et la fin (« créez-le depuis l'application », bouton « Créer mon espace » sur Android ; « Aucun achat n'est proposé dans l'application », que la règle 3.1.1 d'Apple fait retirer de la fiche iPhone mais qui est exact et permis sur Google Play). Ne rien rajouter sans l'avoir trouvé dans l'app avec le compte de démonstration.
 
 ### Pourquoi ni prix, ni lien d'abonnement dans la fiche
 
@@ -100,12 +100,12 @@ Le règlement Google Play sur les paiements interdit d'orienter les utilisateurs
 
 - **aucun prix** (ni prix de formule en « € HT/mois », quel qu'il soit, ni « sur devis ») ;
 - **aucun lien ni appel à l'action** du type « abonnez-vous sur assokit.fr », et aucun renvoi vers une inscription sur le site à une formule payante (ni « essai PRO », ni « formule ») ;
-- on dit seulement ce qui est vrai et neutre : un compte est nécessaire, il se crée depuis l'application (bouton « Créer ma démo »), et **rien ne s'achète dans l'application**.
+- on dit seulement ce qui est vrai et neutre : un compte est nécessaire, il se crée depuis l'application (bouton « Créer mon espace »), et **rien ne s'achète dans l'application**.
 
 C'est cohérent avec l'application elle-même (vérifié sur le banc avec l'agent « AssokitApp », 13/10/2026) :
 
 - les pages d'abonnement et de paiement sont bloquées dans la WebView (`ak_block_billing_page`, `ak_is_mobile_app` dans `app-context.php`, filtre `onShouldStartLoadWithRequest` dans `mobile/App.js`) ;
-- la page d'inscription `/signup`, ouverte par « Créer ma démo », n'affiche **aucun prix** dans l'application : la phrase sur le prix après l'essai est remplacée par « Aucun achat dans l'application » (`ak_billing_hidden()`, `signup.php`) ;
+- la page d'inscription `/signup`, ouverte par « Créer mon espace », n'affiche **aucun prix** dans l'application : la phrase sur le prix après l'essai est remplacée par « Aucun achat dans l'application » (`ak_billing_hidden()`, `signup.php`) ;
 - les pages de présentation du site, qui annoncent le prix de l'offre (accueil, fonctionnalités, pages « logiciel-… », guides, comparatifs, blog…), **renvoient vers /connexion** dans l'application (`includes-public.php`, liste `AK_PUBLIC_APP_PAGES`) ; seules restent ouvertes les pages légales, la suppression de compte et le contact, avec un en-tête et un pied de page sans lien vers ces pages ;
 - les écrans natifs n'affichent aucun prix.
 

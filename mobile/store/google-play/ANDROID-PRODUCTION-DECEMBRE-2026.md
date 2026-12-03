@@ -89,5 +89,5 @@ npx eas-cli@latest build --platform android --profile production
       l'heure qui précède la remise à zéro. Pendant l'examen, ne jamais la lancer à la main.
 - [ ] Release › même `.aab` (ou « Promouvoir » depuis le test fermé) › **Envoyer pour examen**.
 
-À trancher par vous : sur Android, « Créer ma démo » crée un **vrai espace** en essai de 14 jours
-(ensuite accès limité, aucun achat dans l'app). Le libellé peut devenir « Créer mon espace ».
+Sur Android, le bouton « Créer mon espace » crée un vrai espace en essai de 14 jours
+(ensuite accès limité, aucun achat dans l'app).

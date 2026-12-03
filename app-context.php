@@ -696,7 +696,7 @@ if (!function_exists('ak_account_sole_org')) {
 /**
  * Seul compte actif de son association (administrateur, personne d'autre) : id de l'association,
  * sinon 0. Dans l'application, ce compte peut se supprimer lui-même, ce qui ferme l'espace de
- * l'association (api/app-delete-account.php) : un compte créé dans l'app (« Créer ma démo ») est
+ * l'association (api/app-delete-account.php) : un compte créé dans l'app (« Créer mon espace ») est
  * justement dans ce cas, et Apple (règle 5.1.1 v) n'admet pas une suppression par e-mail au support.
  * Fondateur, administrateur de la plateforme, agent de collectivité : jamais (0).
  */
