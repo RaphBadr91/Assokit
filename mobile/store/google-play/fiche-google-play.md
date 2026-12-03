@@ -4,7 +4,7 @@ Tout ce qu'il faut coller dans la Play Console, rubrique **Développer la prése
 
 Langue par défaut de la fiche : **Français (France) – fr-FR**. Les longueurs ont été mesurées en caractères Unicode, comme le fait Google (un accent compte pour un). Tableau récapitulatif en fin de fichier.
 
-Chaque phrase de la description correspond à une fonction présente dans le code (application mobile ou site). Aucun chiffre, avis client ou récompense n'y figure.
+Chaque phrase de la description correspond à une fonction présente **dans l'application** (écran natif ou page du site ouverte dans l'app depuis ses menus), que l'examinateur peut trouver avec le compte de démonstration. Texte aligné le 03/12/2026 sur la fiche App Store (`../app-store/fiche-app-store.md`, « Retiré le 08/12/2026 ») : voir « Ce qui a été retiré » après la description. Aucun chiffre, avis client ou récompense n'y figure.
 
 ---
 
@@ -35,30 +35,26 @@ L'application donne accès à votre espace Assokit depuis votre téléphone, ave
 
 DANS VOTRE POCHE
 • Un accueil avec vos chiffres clés : budget engagé, encaissements, factures en retard, événements à venir
-• Le bouton « + » pour créer en un geste, selon votre profil, une facture, un devis, un client, un adhérent, un paiement de cotisation, un événement, un projet ou une subvention
+• Le bouton « + » pour créer en un geste, selon votre profil, une facture, un devis, un client, un adhérent, une cotisation reçue, un événement, un projet ou une subvention
 • Le scan des factures fournisseurs : photographiez la facture, l'IA lit le fournisseur, la date et les montants HT, TVA et TTC
 • Les notifications sur votre téléphone
 • La connexion par empreinte digitale ou reconnaissance faciale, selon votre téléphone
 
 ADHÉRENTS ET COTISATIONS
 • Un fichier d'adhérents à jour, avec des rôles adaptés : administrateur, coordinateur, référent, membre
-• Campagnes de cotisation, paiements enregistrés, suivi de qui est à jour
-• Relances automatiques des cotisations dues, si vous les activez
+• Campagnes de cotisation, cotisations reçues, suivi de qui est à jour
 
 PROJETS
 • Un espace par projet : étapes, équipe, échéances, budget et dépenses
-• Des bilans rédigés avec l'IA, exportables en PDF
+• Un bilan analytique par projet, exportable en PDF
 
 AGENDA ET ASSEMBLÉES GÉNÉRALES
 • Agenda partagé et événements avec les réponses des participants
-• Assemblées générales : convocations, quorum, pouvoirs, vote des résolutions et procès-verbal
-• Émargement par QR code
+• Liste de vos assemblées générales et de vos sessions d'émargement
 
 FACTURATION
 • Devis et factures à votre logo, en HT, TVA et TTC
-• Signature électronique des devis
-• Factures récurrentes et relances automatiques des impayés
-• Factures électroniques au format Factur-X
+• Envoi des factures par e-mail et relance des clients en retard
 
 COMPTABILITÉ
 • Recettes et dépenses, comptabilité analytique par projet
@@ -67,16 +63,15 @@ COMPTABILITÉ
 
 SUBVENTIONS
 • Suivi de vos demandes et de leurs échéances de dépôt et de compte rendu
-• Un radar des dispositifs de financement adaptés à votre profil
 
 COMMUNICATION
 • Canaux de discussion par équipe ou par projet
-• E-mailings ciblés par rôle, par projet ou par liste, avec suivi des envois
+• Suivi de vos diffusions e-mail
 • La boîte mail Gmail de votre structure reliée à Assokit : tri, rattachement aux fiches, réponses
 
 UNE IA QUI VOUS FAIT GAGNER DU TEMPS
-• Rédaction de convocations, d'appels aux dons, de publications pour les réseaux sociaux ou de demandes de subvention
 • Un copilote et un coach pour piloter votre structure
+• L'analyse de vos factures et de vos statistiques
 • Des brouillons de réponse dans la boîte mail, que vous relisez avant tout envoi
 
 VOS DONNÉES PROTÉGÉES
@@ -90,6 +85,14 @@ L'application est réservée aux structures qui utilisent Assokit : connectez-vo
 
 Une question ? Écrivez-nous à contact@assokit.fr
 ```
+
+2 637 caractères (recomptés le 03/12/2026 ; 3 012 avant l'alignement).
+
+### Ce qui a été retiré (03/12/2026)
+
+Règle de Google Play sur les métadonnées (description trompeuse ou inexacte), et même texte que la fiche App Store : l'examinateur se sert de la description comme liste de contrôle. Ces fonctions existent sur le site mais ne sont pas utilisables dans l'app (les écrans Assemblées, Émargement et Communication sont des listes en lecture seule ; rien dans `App.js` ne gère quorum, pouvoirs, procès-verbal, QR code, Factur-X, factures récurrentes, signature des devis, radar des subventions ni rédaction de convocations, d'appels aux dons ou de publications). Retirés : « Assemblées générales : convocations, quorum, pouvoirs, vote des résolutions et procès-verbal », « Émargement par QR code », « Signature électronique des devis », « Factures récurrentes et relances automatiques des impayés », « Factures électroniques au format Factur-X », « Un radar des dispositifs de financement… », « E-mailings ciblés… », « Rédaction de convocations, d'appels aux dons… », « Relances automatiques des cotisations dues » et « Des bilans rédigés avec l'IA ». Remplacés par ce que l'app fait vraiment : liste des assemblées et des sessions d'émargement, suivi des diffusions e-mail, envoi et relance d'une facture par e-mail, bilan analytique PDF d'un projet, analyse des factures et des statistiques par l'IA. « Un paiement de cotisation » et « paiements enregistrés » deviennent « une cotisation reçue » et « cotisations reçues », comme sur l'App Store.
+
+Différences voulues avec la fiche App Store : « téléphone » au lieu d'« iPhone », « empreinte digitale ou reconnaissance faciale » au lieu de Face ID / Touch ID, et la fin (« créez-le depuis l'application », bouton « Créer ma démo » sur Android ; « Aucun achat n'est proposé dans l'application », que la règle 3.1.1 d'Apple fait retirer de la fiche iPhone mais qui est exact et permis sur Google Play). Ne rien rajouter sans l'avoir trouvé dans l'app avec le compte de démonstration.
 
 ### Pourquoi ni prix, ni lien d'abonnement dans la fiche
 
@@ -182,5 +185,5 @@ Vérifié dans le code :
 |---|---|---|
 | Nom | 30 | 28 |
 | Description courte | 80 | 72 |
-| Description complète | 4 000 | 3 012 |
+| Description complète | 4 000 | 2 637 |
 | Notes de version 1.0.1 | 500 | 319 |

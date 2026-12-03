@@ -53,7 +53,7 @@ seulement ce qu'on voit à l'écran.
 | 4 | `04-factures.png` | Factures : total, encaissé, à encaisser, analyse IA, liste avec statuts | Facturez et suivez vos encaissements |
 | 5 | `05-cotisations.png` | Cotisations : montant encaissé, campagnes avec nombre de paiements reçus et en attente | Cotisations : qui a payé, qui est en attente |
 | 6 | `06-messagerie.png` | Canal de discussion « Général » | Échangez avec votre équipe et vos bénévoles |
-| 7 | `07-boite-mail.png` | Boîte mail, vue « Prioritaires » : catégories et urgences attribuées par l'IA | Vos e-mails triés par l'IA, l'urgent d'abord |
+| 7 | `07-boite-mail.png` | Boîte mail, vue « Prioritaires » : catégories et urgences attribuées par l'IA (refaite le 03/12/2026, expéditeurs fictifs) | Vos e-mails triés par l'IA, l'urgent d'abord |
 | 8 | `08-coach-ia.png` | Coach IA : bilan de la semaine, points forts, points de vigilance | Chaque semaine, un bilan et des conseils par l'IA |
 
 Les légendes et l'image de présentation reprennent la police (Geist) et le dégradé
@@ -93,7 +93,27 @@ Vérifications faites sur chaque image :
 - aucun prix Assokit, essai ou abonnement.
 
 Données personnelles : seules les données fictives de DEMO F apparaissent. Les
-adresses e-mail sont en `@demo-f.assokit.fr` ou `.example`. Le numéro de téléphone
+adresses e-mail sont en `@demo-f.assokit.fr` ou `.example`. Aucun expéditeur ne porte le nom d'un organisme public
+ou d'une marque réels (les dispositifs comme le FDVA sont seulement cités) : depuis le 03/12/2026, les expéditeurs de la capture 7 sont
+« Services de l'État (démo) — vie associative », « Caisse sociale (démo) » et
+« Certificateur qualité (démo) » (avant : « Préfecture (démo) », « Urssaf (démo) »,
+« Audit de surveillance Qualiopi » ; règle de Google Play sur l'usurpation d'identité et les
+métadonnées).
+
+### Capture 7 refaite le 03/12/2026
+
+Seules `captures/07-boite-mail.png` et `captures-sans-legende/07-boite-mail.png` ont changé,
+après le remplacement des noms d'organismes réels dans `demo-formation/55-boite-mail.php`
+(détail dans `../app-store/README-visuels.md`, même date). Même méthode que ci-dessus : DEMO F
+reconstruite sur un banc local, app du jour compilée pour le navigateur, vraies réponses du
+serveur (0 écriture), police Roboto, barre d'état de 24 dp. Version sans légende : 412 × 732 dp
+× 3, réduite à 1080 × 1920 (bicubique). Version légendée : 412 × 824 dp × 3, réduite à
+760 × 1520 (Lanczos) et posée en (160, 350) dans l'ancienne image, qui garde sa légende, son
+cadre, sa barre d'état (10:30) et sa barre de gestes (écart moyen de 0,5 sur 255 dans
+l'en-tête). Contrôles : 1080 × 1920, PNG RVB 8 bits sans alpha ; aucune erreur JavaScript ou
+HTTP ; aucun des mots « Urssaf », « Préfecture », « Qualiopi », « France Travail » à l'écran.
+Le fil d'OPCO Proxi-Services, de nouveau « Urgent », décale la liste d'une ligne : la version
+sans légende s'arrête sur « Caisse sociale (démo) ». Le numéro de téléphone
 visible (01 99 00 13 34) appartient à la tranche que l'ARCEP réserve aux œuvres de
 fiction.
 

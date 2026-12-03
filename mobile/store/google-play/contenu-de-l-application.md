@@ -55,7 +55,22 @@ Autres informations (479 caractères) :
 Use this member account to test account deletion: Plus > Paramètres > "Supprimer mon compte (RGPD)" (bottom) > password > "Supprimer définitivement". This shared demo account is protected so the demo stays usable: the last step says deletion is disabled here, and nothing is deleted. On a real account this step anonymises the personal data at once and signs the user out. The admin cannot delete itself (only admin; reason shown). Web page: https://assokit.fr/suppression-compte
 ```
 
-4. Laisser décoché « Autoriser Android à utiliser les identifiants… » s'il est proposé. **Enregistrer**.
+4. **« Ajouter des instructions »** une troisième fois, pour **déclarer l'espace d'administration** (ajout du 03/12/2026, audit SW-2) : le binaire contient des écrans réservés aux comptes de l'équipe Assokit (`is_founder` côté serveur ; `FOUNDER_SHORTCUTS` dans `mobile/App.js`, API `api/app-founder-*.php`). Un espace non déclaré que l'examen découvre est traité comme une fonction cachée. La Console exige un identifiant par jeu : on reprend celui du compte de démonstration (premier jeu) ; aucun compte de l'équipe n'est communiqué (ce ne sont pas des comptes de test) :
+
+| Champ | Valeur |
+|---|---|
+| Nom des instructions | `Espace réservé à l'équipe Assokit (information)` |
+| Nom d'utilisateur | `admin@demo-f.assokit.fr` |
+| Mot de passe | `DemoFormation2026!` |
+| Case « Aucune autre information… » | **Décochée** |
+
+Autres informations (293 caractères ; même texte que la rubrique STAFF AREA des notes Apple, `../app-store/age-et-revue.md`) :
+
+```
+The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
+```
+
+5. Laisser décoché « Autoriser Android à utiliser les identifiants… » s'il est proposé. **Enregistrer**.
 
 ### Pourquoi deux comptes
 
@@ -133,6 +148,7 @@ Si une question porte sur la **modération** des échanges, répondre Oui. Moyen
   - **canaux et messages privés du site** (`/messages`, par exemple « Message » depuis la fiche d'un membre) : boutons **Signaler** et **Masquer les messages de cette personne** sur chaque message d'autrui, à côté de Répondre et Supprimer ;
   - **« Masquer les messages de cette personne »** est enregistré pour le compte (table `user_hidden_authors`) : il s'applique aux canaux, aux messages privés et aux discussions de projet, sur le site et dans l'écran natif des canaux (en plus de la liste locale de l'appareil). Réversible à tout moment : « Personnes masquées », sous la liste des canaux, ou « Réafficher » en haut de la discussion du projet ;
 - **acceptation des conditions avant d'écrire** : un membre invité coche « J'accepte les Conditions générales » (tolérance zéro envers les contenus abusifs) en activant son compte (`definir-mot-de-passe.php`) ; un compte qui ne l'a jamais fait voit la case une fois avant d'écrire (messagerie du site et discussions de projet), et l'envoi depuis l'écran natif est refusé avec un message clair tant qu'il n'a pas accepté (`api/app-send-message.php`, erreur `cgu_required`). Les créateurs d'association (case obligatoire à l'inscription) et les comptes de démonstration `@demo-f.assokit.fr` sont considérés comme ayant accepté ;
+- **contenus produits par l'IA** (règle de Google Play sur le contenu généré par l'IA : l'utilisateur doit pouvoir signaler un contenu choquant ou faux sans quitter l'app ; ajout du 03/12/2026) : chaque texte produit par l'IA porte la mention **« Contenu généré par IA, peut contenir des erreurs. »** et un lien **« Signaler cette réponse »**, dans les écrans natifs (Coach IA, cockpit, analyse des factures, lecture d'une facture photographiée, brouillon d'e-mail : `AI_NOTE` et la fenêtre de signalement de `mobile/App.js`) comme dans les pages du site ouvertes dans l'app (Copilote, « Aujourd'hui », Coach, Communication IA, documents rédigés, brouillons de la boîte mail : `ai-report-widget.php`). Le signalement (motif facultatif) crée un **ticket au support** d'Assokit, priorité haute, avec le texte signalé (`api/app-ai-report.php`, 20 signalements par heure et par compte au plus) et alerte l'équipe par e-mail ; depuis un compte de démonstration (DEMO F), l'alerte part aussi, avec « [DEMO] » dans l'objet et le texte complet, puisque le ticket est effacé à la remise à zéro. L'utilisateur suit son signalement dans Plus › Support. Les fonctions d'IA ne servent qu'après l'accord demandé dans l'app (Paramètres › Fonctions IA) ;
 - les conditions générales interdisent les usages illicites, le spam et tout contenu abusif, avec une **tolérance zéro** (`cgu.php`, § 7 : contenu retiré, auteur exclu, signalements examinés sous 24 heures).
 
 5. **Enregistrer** › **Calculer la classification** › **Appliquer la classification**.

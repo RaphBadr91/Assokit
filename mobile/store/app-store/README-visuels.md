@@ -152,8 +152,38 @@ Vérifications faites sur chaque image :
 - relecture visuelle des 16 images.
 
 Données personnelles : seules les données fictives de DEMO F apparaissent (personnes,
-clients, « Démoville », « Région Île-de-Démo », « Préfecture (démo) », « Urssaf
-(démo) »…). Les adresses e-mail de démonstration sont en `@demo-f.assokit.fr`.
+clients, « Démoville », « Région Île-de-Démo », « Services de l'État (démo) », « Caisse
+sociale (démo) », « Certificateur qualité (démo) »…). Les adresses e-mail de démonstration
+sont en `@demo-f.assokit.fr`. Aucun expéditeur ne porte le nom d'un organisme public ou d'une marque réels
+(les dispositifs comme le FDVA sont seulement cités) (règles 5.2.1 et 5.2.5 d'Apple).
+
+### Capture 7 refaite le 03/12/2026 (noms d'organismes réels retirés)
+
+L'ancienne capture 7 montrait comme expéditeurs « Préfecture (démo) », « Urssaf (démo) » et
+« Audit de surveillance Qualiopi » (Qualiopi est une marque de l'État) : un examinateur peut y
+voir un lien avec une administration ou l'usage d'une marque sans autorisation. Dans les
+données de démo (`demo-formation/55-boite-mail.php`), ces expéditeurs sont devenus
+« Services de l'État (démo) — vie associative », « Caisse sociale (démo) » (objet
+« Déclaration sociale à transmettre avant le 15 novembre ») et « Certificateur qualité
+(démo) » (« Audit de surveillance qualité : proposition de dates ») ; « France Travail —
+agence de Massy », absent de la capture, est devenu « Agence pour l'emploi de Démoville ».
+Le fil d'OPCO Proxi-Services est de nouveau classé « Urgent » quel que soit le numéro de sa
+facture (la clé de priorité citait un numéro fixe).
+
+Seules les deux captures 7 (`captures-6.9/` et `captures-6.9-sans-legende/`) ont été
+refaites, avec la méthode ci-dessus : DEMO F reconstruite par `seed-demo-formation.php` sur
+un banc PHP local (fuseau Europe/Paris), app compilée pour le navigateur depuis `App.js` du
+jour (`npx expo export --platform web`, `Platform.OS` remplacé par `'ios'` dans la copie de
+travail, `flexShrink: 0` sur les filtres), doublure de la WebView qui exécute les vraies
+requêtes `/api/app-*.php` du banc (aucune écriture : 0 requête POST), connexion réelle de
+`admin@demo-f.assokit.fr`, 430 × 932 points × 3, marges sûres 59/34 points
+(`Emulation.setSafeAreaInsetsOverride`), horloge à 9 h 41, police Inter. Barre d'état,
+îlot dynamique, barre d'accueil, légende et gabarit sont ceux de l'ancienne image ; seul
+l'écran de l'app est remplacé (réduction bicubique à 884 × 1916 posée en (203, 744), le
+même calage que l'ancienne capture : écart moyen de 0,3 sur 255 dans l'en-tête). Contrôles :
+1290 × 2796, PNG RVB 8 bits sans alpha ni tRNS ; aucune erreur JavaScript ou HTTP ; aucun
+des mots « Urssaf », « Préfecture », « Qualiopi », « France Travail » dans le texte affiché.
+Les dates (« 1 déc. », « 18 nov. »…) sont celles du jour de la capture.
 
 ## À vérifier sur un vrai iPhone avant publication
 

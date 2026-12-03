@@ -125,7 +125,7 @@ const PROJECT_DETAILS = {
       { id: 3, title: 'Commander la scène et la sono', description: 'Devis retenu : 3 200 €', done: true,
         done_at: '2026-10-02T09:15:00+02:00', done_by: 'Haoua Ali', note: 'Bon de commande signé, livraison le vendredi matin.' },
       { id: 4, title: 'Recruter 20 bénévoles supplémentaires', description: '', done: false },
-      { id: 5, title: 'Boucler le plan de sécurité', description: 'À valider avec la préfecture', done: false },
+      { id: 5, title: 'Boucler le plan de sécurité', description: 'À valider avec la mairie', done: false },
       { id: 6, title: 'Lancer la communication', description: '', done: false },
     ],
     members: [

@@ -120,6 +120,49 @@ try {
     } catch (Throwable $e) {
         error_log('[api/app-ai-report] notify: ' . $e->getMessage());
     }
+    // Espace de démonstration (DEMO F, démos commerciales) : les e-mails d'une session de démo sont
+    // simulés (demo-guard.php), donc l'alerte ci-dessus ne part pas, et le ticket est effacé à la
+    // remise à zéro. Un signalement fait là (souvent par un examinateur Apple ou Google) doit quand
+    // même arriver à l'équipe : e-mail direct au support, « [DEMO] » dans l'objet, texte complet
+    // dans le message (il ne renvoie pas au ticket).
+    try {
+        @require_once __DIR__ . '/../demo-guard.php';
+        // Plafond : au plus 5 e-mails [DEMO] par espace et par heure (identifiants de démo publics)
+        $ak_demo_recent = 0;
+        try {
+            $c = $pdo->prepare("SELECT COUNT(*) FROM support_tickets WHERE org_id = ? AND title LIKE ? AND created_at > NOW() - INTERVAL 1 HOUR");
+            $c->execute([$org_id, AK_AI_REPORT_TITLE . '%']);
+            $ak_demo_recent = (int) $c->fetchColumn();
+        } catch (Throwable $e) {}
+        if ($ak_demo_recent <= 5 && function_exists('ak_is_demo_org') && ak_is_demo_org($org_id) && function_exists('send_transactional_email')) {
+            $org_name = '';
+            try {
+                $so = $pdo->prepare("SELECT name FROM organizations WHERE id = ?");
+                $so->execute([$org_id]);
+                $org_name = (string) $so->fetchColumn();
+            } catch (Throwable $e) {}
+            $h = static fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+            $html = '<h2>Signalement d’une réponse de l’IA — espace de démonstration</h2>'
+                  . '<p><strong>Espace :</strong> ' . $h($org_name !== '' ? $org_name : ('organisation #' . $org_id)) . ' (démo)</p>'
+                  . '<p><strong>Compte :</strong> ' . $h($user['email'] ?? ('utilisateur #' . $uid)) . '</p>'
+                  . '<p><strong>Ticket :</strong> #' . (int) $ticket_id . ', effacé à la prochaine remise à zéro de la démo : tout est recopié ici.</p>'
+                  . '<p>' . nl2br($h($body)) . '</p>';
+            ak_demo_public_form_mail(true);   // va seulement à l'équipe Assokit, jamais à un tiers
+            try {
+                $sent = send_transactional_email(
+                    defined('AK_SUPPORT_EMAIL') ? AK_SUPPORT_EMAIL : 'contact@assokit.fr',
+                    mb_substr('[DEMO] ' . $title, 0, 200),
+                    $html,
+                    ['tag' => 'ai_report_demo']
+                );
+                if (empty($sent['success'])) error_log('[api/app-ai-report] demo mail: ' . ($sent['error'] ?? 'échec'));
+            } finally {
+                ak_demo_public_form_mail(false);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[api/app-ai-report] demo mail: ' . $e->getMessage());
+    }
 
     echo json_encode(['ok' => true, 'ticket_id' => $ticket_id,
         'message' => 'Merci, notre équipe va examiner cette réponse. Vous suivez ce signalement dans '

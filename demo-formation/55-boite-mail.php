@@ -84,11 +84,11 @@ function df_seed_boite_mail(): void
         ['partenariats@logistique-yvette.example', 'Julien Masson — Logistique de l\'Yvette', -8, '15:40', 'Proposition de partenariat — job dating logistique', [
             ['in', 0, "Bonjour,\n\nNous recrutons 12 préparateurs de commandes en CDI à Wissous. Nous serions intéressés par un job dating avec les stagiaires de vos parcours insertion, et pourrions accueillir des stages d'observation.\n\nAuriez-vous un créneau pour en discuter ?\n\nJulien Masson\nResponsable RH"],
         ], true, null],
-        ['newsletter@mouvement-asso.example', 'Le Mouvement associatif (lettre)', -2, '07:30', 'La lettre d\'octobre du Mouvement associatif', [
+        ['newsletter@collectif-asso.example', 'Collectif associatif (démo)', -2, '07:30', 'La lettre d\'octobre du Collectif associatif', [
             ['in', 0, "Au sommaire ce mois-ci : les nouvelles règles de compte d'emploi des ressources, un webinaire sur le mécénat de compétences et 5 bonnes pratiques pour vos demandes de financement."],
         ], false, 'autre'],
         ['amina.diallo@mail.example', 'Amina Diallo', -10, '17:55', 'Attestation de fin de formation FLE', [
-            ['in', 0, "Bonjour,\n\nJ'ai terminé le parcours FLE A1 en septembre. Pourriez-vous me faire une attestation de fin de formation ? France Travail me la demande pour mon dossier.\n\nMerci beaucoup,\nAmina Diallo"],
+            ['in', 0, "Bonjour,\n\nJ'ai terminé le parcours FLE A1 en septembre. Pourriez-vous me faire une attestation de fin de formation ? L'agence pour l'emploi me la demande pour mon dossier.\n\nMerci beaucoup,\nAmina Diallo"],
             ['out', 70, "Bonjour Madame Diallo,\n\nVotre attestation est prête : vous pouvez la retirer à l'accueil dès demain, ou nous pouvons vous l'envoyer par e-mail en PDF si vous préférez.\n\nBelle journée,\nJulie Moreau"],
         ], false, null],
         [$ccas, 'Jacques Perret — CCAS de Villebon', -12, '10:30', 'Devis pour trois ateliers numériques seniors', [
@@ -96,10 +96,10 @@ function df_seed_boite_mail(): void
             ['out', 300, "Bonjour Monsieur Perret,\n\nVous trouverez notre devis dans votre espace : 3 ateliers de 2 h, matériel fourni, 690 € au total (association non assujettie à la TVA).\n\nNous restons à votre disposition pour caler les dates.\n\nKarim Benali"],
             ['in', 1500, "Merci, c'est validé de notre côté. Je vous propose les mardis 12, 19 et 26 janvier à 14 h.\n\nJ. Perret"],
         ], true, null],
-        ['declarations@urssaf-demo.example', 'Urssaf (démo)', -15, '06:10', 'Urssaf : déclaration sociale à transmettre avant le 15 novembre', [
+        ['declarations@caisse-sociale-demo.example', 'Caisse sociale (démo)', -15, '06:10', 'Déclaration sociale à transmettre avant le 15 novembre', [
             ['in', 0, "Votre prochaine échéance de cotisations est fixée au 15 novembre. Pensez à transmettre votre déclaration sociale nominative avant cette date."],
         ], false, null],
-        ['conseiller.massy@francetravail-demo.example', 'France Travail — agence de Massy', -11, '14:15', 'Orientation de deux personnes vers votre formation FLE du soir', [
+        ['conseiller@emploi-demoville.example', 'Agence pour l\'emploi de Démoville', -11, '14:15', 'Orientation de deux personnes vers votre formation FLE du soir', [
             ['in', 0, "Bonjour,\n\nJe souhaite orienter deux demandeuses d'emploi vers votre session FLE du soir (niveau A1). Reste-t-il des places pour la rentrée de novembre ?\n\nBien cordialement,\nAgnès Martin\nConseillère"],
         ], false, null],
         ['fatou.ndiaye@mail.example', 'Fatou Ndiaye', -1, '18:40', 'Absence de ma fille mercredi', [
@@ -118,7 +118,7 @@ function df_seed_boite_mail(): void
             ['in', 0, "Bonjour,\n\nPour information, le virement de la facture $f_tilleul a été effectué ce jour.\n\nMerci encore pour les ateliers FLE, les retours des familles sont excellents !\n\nFatima Ziani"],
             ['out', 40, "Bonjour Fatima,\n\nMerci pour l'information et pour ces beaux retours, ils feront plaisir à l'équipe !\n\nBien à vous,\nSophie Laurent"],
         ], false, null],
-        ['vie-associative@pref-demo.example', 'Préfecture (démo) — Bureau de la vie associative', 0, '09:12', 'Dossier FDVA 2027 : pièces manquantes', [
+        ['vie-associative@etat-demo.example', 'Services de l\'État (démo) — vie associative', 0, '09:12', 'Dossier FDVA 2027 : pièces manquantes', [
             ['in', 0, "Madame la Présidente,\n\nVotre demande de subvention FDVA « fonctionnement et innovation » est incomplète : il manque le budget prévisionnel 2027 et le dernier rapport d'activité approuvé.\n\nMerci de déposer ces pièces sur Le Compte Asso avant le 14 octobre, faute de quoi le dossier ne pourra pas être instruit.\n\nLe bureau de la vie associative"],
         ], true, 'subventions'],
         ['cite-educative@demoville.example', 'Cité éducative de Démoville', -1, '17:30', 'Cité éducative : appel à projets 2027 — dépôt avant le 30 octobre', [
@@ -130,9 +130,9 @@ function df_seed_boite_mail(): void
         ['infos@webinaires-asso.example', 'Webinaires Asso', -3, '12:00', 'Nouveauté : 3 webinaires gratuits en novembre', [
             ['in', 0, "Au programme : mécénat de compétences, communication sur les réseaux sociaux, Excel pour les trésoriers. Inscriptions ouvertes."],
         ], false, 'promos', true],
-        ['qualite@certif-demo.example', 'Certif\'Démo — organisme certificateur', -20, '10:10', 'Audit de surveillance Qualiopi : proposition de dates', [
-            ['in', 0, "Madame, Monsieur,\n\nVotre audit de surveillance Qualiopi doit avoir lieu avant le 31 janvier. Nous vous proposons les 8, 9 ou 15 décembre (une journée, sur site).\n\nMerci de nous indiquer la date retenue.\n\nService qualité"],
-        ], true, null],
+        ['qualite@certificateur-demo.example', 'Certificateur qualité (démo)', -20, '10:10', 'Audit de surveillance qualité : proposition de dates', [
+            ['in', 0, "Madame, Monsieur,\n\nVotre audit de surveillance de votre certification qualité doit avoir lieu avant le 31 janvier. Nous vous proposons les 8, 9 ou 15 décembre (une journée, sur site).\n\nMerci de nous indiquer la date retenue.\n\nService qualité"],
+        ], true, 'formations'],   // catégorie donnée ici : l'objet ne contient plus de mot-clé de la règle Formations
     ];
 
     $cats = mail_categories($pdo, $org);
@@ -145,9 +145,9 @@ function df_seed_boite_mail(): void
         'Dossier FDVA'             => ['urgent', 'Pièces à déposer avant le 14 octobre'],
         'Cité éducative'           => ['urgent', 'Dépôt du projet avant le 30 octobre'],
         'AAP « Compétences'        => ['urgent', 'Candidature avant le 15 décembre'],
-        'Facture demo-formation-2026-000083' => ['urgent', 'Bon de commande requis pour être payé'],
+        'Facture ' . $f_opco       => ['urgent', 'Bon de commande requis pour être payé'],   // numéro réel de la facture (il varie d'une remise à zéro à l'autre)
         'Audit de surveillance'    => ['urgent', 'Choisir une date d\'audit avant le 31/01'],
-        'Urssaf'                   => ['urgent', 'Déclaration à transmettre avant le 15/11'],
+        'Déclaration sociale'      => ['urgent', 'Déclaration à transmettre avant le 15/11'],
         'Renouvellement de mon'    => ['important', 'Un adhérent attend une réponse'],
         'Relance : facture'        => ['important', 'Mandatement annoncé pour le 20'],
         'Invitation : forum'       => ['important', 'Confirmer la participation avant le 7/11'],
