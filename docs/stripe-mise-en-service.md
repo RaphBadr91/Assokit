@@ -72,12 +72,15 @@ Chacune des commandes `migrations/run.php` doit afficher « Terminé : … instr
 
 `2026-12-05-conversion-essais.sql` ajoute la date de conversion des essais (`organizations.trial_converted_at`) et note le début du suivi (`trial_conversion_since`, dans `asso_stripe_config`) : le cockpit fondateur en tire l’entonnoir « essais en cours, carte enregistrée, convertis ce mois-ci, taux de conversion ». Les conversions passées ne sont pas datées : l’entonnoir compte à partir de cette migration (« Suivi depuis le … »). Indépendante des autres, elle se relance sans risque (« 3 instruction(s) OK, 0 erreur(s) », le début du suivi est conservé). Avant elle, rien ne casse : la date n’est simplement pas notée et « Configurer Stripe automatiquement » ne la réclame pas.
 
-Vérifiez ensuite les **tâches planifiées** du cPanel (« Tâches Cron ») ; ces deux lignes doivent exister :
+Vérifiez ensuite les **tâches planifiées** du cPanel (« Tâches Cron ») ; ces trois lignes doivent exister :
 
 | Fréquence | Commande |
 |---|---|
 | toutes les 10 minutes | `/usr/local/bin/php /home/pura7044/public_html/cron-trial-check.php` |
 | tous les jours à 8 h | `/usr/local/bin/php /home/pura7044/public_html/cron_subscriptions.php` |
+| toutes les 5 minutes | `*/5 * * * * /usr/local/bin/php /home/pura7044/public_html/cron-push-notifications.php >/dev/null 2>>/home/pura7044/cron-push-erreurs.log` |
+
+La troisième envoie les notifications push de l'application mobile (iPhone et Android). Sans elle, aucune notification n'arrive sur les téléphones, sans aucun message d'erreur. Elle n'est pas lancée par `cron.php` ; ses erreurs (Expo injoignable, dont « InvalidCredentials » = clé Apple manquante) vont dans le fichier `/home/pura7044/cron-push-erreurs.log`.
 
 La seconde envoie l’e-mail « Fonctionnalités bloquées » 15 jours après un paiement refusé. Elle fonctionne maintenant en ligne de commande, comme les autres.
 

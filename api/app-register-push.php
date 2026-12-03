@@ -5,6 +5,13 @@
  */
 require __DIR__ . '/_app-write-boot.php';
 
+// Incarnation en cours (Fondateur dans le compte d'un client) : le téléphone du Fondateur ne doit
+// pas être rattaché au compte incarné (il recevrait ses messages et paiements). Rien n'est changé.
+if (!empty($_SESSION['impersonation_target_user_id'])) {
+    echo json_encode(['ok' => true, 'skipped' => 'impersonation'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $token = trim((string) ($input['token'] ?? ''));
 $platform = (string) ($input['platform'] ?? 'ios');
 if ($platform !== 'android') $platform = 'ios';
@@ -28,7 +35,8 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
 
-    // Point de depart = derniere notif existante (pour ne pas spammer l'historique au 1er enregistrement)
+    // Point de depart = derniere notif existante (pour ne pas spammer l'historique au 1er enregistrement,
+    // ni quand un autre compte se connecte sur ce téléphone : curseur recalé sur le nouveau compte)
     $maxId = 0;
     try {
         $st = $pdo->prepare("SELECT COALESCE(MAX(id),0) FROM user_notifications WHERE user_id = ?");
@@ -39,7 +47,8 @@ try {
     $stmt = $pdo->prepare("
         INSERT INTO asso_push_tokens (user_id, org_id, token, platform, last_pushed_notif_id, created_at, updated_at)
         VALUES (:u, :o, :t, :p, :m, NOW(), NOW())
-        ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), org_id = VALUES(org_id), platform = VALUES(platform), updated_at = NOW()
+        ON DUPLICATE KEY UPDATE last_pushed_notif_id = IF(user_id = VALUES(user_id), last_pushed_notif_id, VALUES(last_pushed_notif_id)),
+            user_id = VALUES(user_id), org_id = VALUES(org_id), platform = VALUES(platform), updated_at = NOW()
     ");
     $stmt->execute([':u' => $uid, ':o' => $org_id, ':t' => $token, ':p' => $platform, ':m' => $maxId]);
 

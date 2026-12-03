@@ -1,4 +1,4 @@
-# Conformité iOS — Assokit (vérifiée dans le code le 18/10/2026, mise à jour le 23/10/2026)
+# Conformité iOS — Assokit (vérifiée dans le code le 18/10/2026, mise à jour le 03/12/2026)
 
 Contrôle fait **avant le premier build iOS payant**, contre le code réel : `mobile/app.json`,
 `mobile/App.js`, les modules natifs aux versions exactes du `package-lock.json`, et les pages
@@ -15,7 +15,7 @@ ligne.
 | Notifications push iOS | ✅ prêt | Répondre **Yes** à EAS au premier build ; test à faire sur TestFlight (A3) |
 | Versions des dépendances | ✅ corrigé | React Native 0.86.0 → **0.86.3** (régression Hermes signalée par `expo-doctor`) (A4) |
 | Version de l'app et mises à jour OTA | ✅ corrigé | `expo.version` 1.0.0 → **1.0.1** : les binaires 1.0.0 déjà distribués ne reçoivent plus d'OTA incompatible (A4) |
-| 3.1.1 / 3.1.3 : rien à acheter dans l'app | ✅ corrigé | **iPhone : création de compte sur demande**, examinée par l'équipe sous 48 h, rien d'actif avant la validation, aucun essai ni prix ni formule à l'écran (19/10/2026) + 13 surfaces corrigées (B1) |
+| 3.1.1 / 3.1.3 : rien à acheter dans l'app | ✅ corrigé | **iPhone : création de compte sur demande**, examinée par l'équipe sous 48 h, rien d'actif avant la validation, aucun essai ni prix à l'écran (19/10/2026 ; depuis le 12/11/2026 le **nom** de la formule et ses limites sont affichés en lecture seule, sans prix ni bouton) + 14 surfaces corrigées (B1) |
 | 4.2 : fonctionnalités minimales | ✅ | Plus de 25 écrans natifs (B2) |
 | 5.1.1(v) : suppression du compte dans l'app | ✅ corrigé | Compte seul de son association supprimable dans l'app ; plus de suppression simulée pour les anciens comptes d'examen ; demande d'espace en attente ou refusée retirée dans l'app, sans session (« Retirer ma demande », 19/10/2026) (B3) |
 | 4.8 : Se connecter avec Apple | ✅ non requis | Aucune connexion par un service tiers (B4) |
@@ -132,9 +132,19 @@ puis sur la fiche publiée (`publication-ios.md`, étape 4).
 - Côté serveur, rien à faire : `api/app-register-push.php` enregistre le jeton Expo avec la
   plateforme `ios`, et `cron-push-notifications.php` envoie par l'API Expo, la même pour les
   deux plateformes.
-- L'app demande l'autorisation au premier lancement (avant la connexion). Apple l'accepte
-  (règle 4.5.4 : notifications facultatives, jamais publicitaires) ; les demander juste après
-  la connexion serait plus agréable, mais ce n'est pas nécessaire.
+- Depuis le 03/12/2026 (`UI_REV` `2026-12-ios-prod`), l'app demande l'autorisation une fois
+  l'écran d'accueil passé (et après Face ID au lancement), plus en même temps que Face ID ;
+  si elle est déjà accordée, elle ne redemande pas. Refusée : l'app fonctionne normalement.
+- Depuis le 03/12/2026 aussi : le jeton est renvoyé au serveur à chaque retour de l'app au
+  premier plan (la purge nocturne de la démo DEMO F supprime les jetons) et après une session
+  perdue (une autre personne peut se connecter sur le téléphone) ; le serveur ne le rattache
+  jamais au compte incarné par le Fondateur. La déconnexion retire le jeton de ce téléphone
+  même si la session a expiré, sans toucher aux autres téléphones du compte.
+- Serveur (`cron-push-notifications.php`, 03/12/2026) : un seul passage à la fois (pas de
+  notification en double), une notification non partie (Expo injoignable) repart au passage
+  suivant, et les accusés de réception d'Expo sont lus : une clé APNs absente ou révoquée
+  (« InvalidCredentials ») est écrite dans `/home/pura7044/cron-push-erreurs.log`. La tâche
+  cPanel doit exister (toutes les 5 minutes, voir `publication-ios.md` étape 0).
 - **À tester sur TestFlight** (les builds TestFlight utilisent l'APNs de production) :
   voir `publication-ios.md`, étape 4.
 
@@ -189,7 +199,9 @@ Autres constats, sans action nécessaire :
 ### B1. 3.1.1 et 3.1.3 : rien à acheter, aucun appel à acheter
 
 **Position d'Assokit.** Assokit est vendu aux structures (associations, TPE) sur le site.
-L'app est gratuite, ne vend rien et ne montre ni prix, ni formule, ni lien vers un paiement :
+L'app est gratuite, ne vend rien et ne montre ni prix, ni essai, ni bouton ou lien vers un
+paiement (depuis le 12/11/2026, Plus › Paramètres affiche le **nom** de la formule et ses
+limites, en lecture seule, et grise les fonctions non incluses avec un message neutre) :
 c'est l'application compagnon gratuite d'un service web payant (règle **3.1.3(f)**),
 utilisée par les membres des structures clientes (**3.1.3(c)**). Cette position ne tient
 que si **aucune** surface de l'app n'invite à acheter, même indirectement.
@@ -262,6 +274,7 @@ la page de suppression de compte, B3) :
 | 11 | `contact.php` (ouvert dans l'app depuis `/signup`, `/retirer-demande` et le pied des pages légales) — 23/10/2026 | Objets « 💰 Devis sur-mesure » et « 💼 Facturation » (« Question facturation / abonnement »), « devis sur-mesure » dans le chapeau, encadré « Offre Sur-mesure » avec `?plan=sur-mesure` | Dans l'app (`pub_in_app()`) : ces deux objets retirés (un envoi qui les cite est refusé), chapeau « Démo, question, partenariat… », `?plan=` ignoré. Site inchangé. |
 | 12 | `parametres.php`, onglet Organisation — 23/10/2026 | Carte « FORMULE — Essai PRO — jusqu'au … (J-14) » (seul le bouton « Choisir une formule » était masqué). Aucun lien de l'app n'y mène, mais l'adresse restait ouverte | Carte absente sous l'agent iPhone (`ak_is_ios_app()`), comme la carte native (`IOS_SIGNUP_REQUEST`). Android et site inchangés. |
 | 13 | `api/app-delete-account.php` — 23/10/2026 | Échec de l'arrêt Stripe à la suppression du seul compte : alerte native « L'abonnement de l'association n'a pas pu être arrêté… » | « La suppression n'a pas pu aboutir : rien n'a été supprimé. Réessayez dans quelques minutes, ou écrivez à contact@assokit.fr. » (même règle que `/retirer-demande`). |
+| 14 | `today-ai-helper.php`, `_today-suggestions.php`, `today-ai-refresh.php` — 03/12/2026 | Le filtre de la ligne 5 ne reconnaissait que « formule », « abonnement », « essai » : « Passe à Pro », « Abonne-toi », « 21,99 € HT par mois », « débloquer » passaient ; le compteur « N choses… » comptait les cartes retirées | Fonction `today_filter_billing()` (formule, abonn…, essai, tarif, « € HT », « /mois », « par mois », Pro, premium, upgrade, débloqu…, souscri…, prélèvement, carte bancaire, moyen de paiement, « Activer mon… », pages d'abonnement et `/mon-asso-site`), appliquée **avant** le compteur, au rafraîchissement et à l'affichage. « € » seul n'est pas filtré (« 1 240 € en attente » reste). Site inchangé. Testé au banc (8 suggestions, 3 gardées dans l'app, 8 sur le site ; compteur « 1 chose » pour 1 carte). |
 
 **Restes acceptés, et pourquoi.**
 
@@ -579,6 +592,16 @@ Tous les exports du site sont des liens GET (vérifié : `export-fec.php`,
 | Quatrième lot (19/10/2026, retrait d'une demande d'espace, Apple 5.1.1 v) — **nouveau** : `retirer-demande.php` ; **modifiés** : `.htaccess` (route `/retirer-demande`), `app-context.php` (`ak_login_lockout`, `ak_account_close_sole_org`, `AK_GUARD_PUBLIC`), `connexion.php`, `includes-public.php` (`AK_PUBLIC_APP_PAGES`), `signup-review-helpers.php`, `valider-inscription.php`, `super-admin-associations.php`, `api/app-delete-account.php`, `api/app-account.php`, `suppression-compte.php` | **Serveur**, **avant** la soumission. Aucune migration. |
 | `mobile/App.js` (19/10/2026 : « Retirer ma demande » sous l'avis « en cours de validation » et sur l'avis « Demande non validée », `/retirer-demande` ouverte dans l'app ; `UI_REV` `2026-10-19-retrait-demande`) | JavaScript seul : dans le build iOS 1.0.1 s'il n'est pas encore fait, sinon mise à jour OTA. Le serveur suffit pour le lien de la page `/connexion` ; le bouton natif demande ce JavaScript |
 | Cinquième lot (23/10/2026, corrections après la vérification adversariale du retrait) — **modifiés** : `signup-email-helpers.php` (e-mail d'alerte d'une demande : plus de « répondre » au demandeur), `signup-review-helpers.php` (secret des liens sans `CRON_TOKEN` ; « Valider » / « Refuser » d'une demande retirée : état `withdrawn` ; e-mails au demandeur), `valider-inscription.php`, `super-admin-associations.php`, `api/app-founder-action.php`, `app-context.php` (`ak_login_password_ok`), `connexion.php`, `retirer-demande.php`, `api/app-delete-account.php`, `contact.php`, `parametres.php`, `signup.php`, `suppression-compte.php`, `cgu.php`, `confidentialite.php` (« Version du 23/10/2026 » pour les trois) | **Serveur**, **avant** la soumission. Aucune migration, aucun changement de `App.js` (le lien de « Demande envoyée » est une page du site) |
+
+**Sixième lot (03/12/2026, mise en production iOS)** — **modifiés** : `today-ai-helper.php`,
+`_today-suggestions.php`, `today-ai-refresh.php` (B1, ligne 14), `cron-push-notifications.php`,
+`deconnexion.php`, `api/app-register-push.php` (A3), `.easignore` (secrets et dossiers natifs
+exclus de l'archive EAS), `docs/stripe-mise-en-service.md` (tâche cron des notifications) :
+**serveur**, en ligne par `git pull` sur O2Switch, sans build. `mobile/App.js` (bouton
+« Se connecter avec Face ID » qui redemande Face ID, jeton push renvoyé au retour au premier
+plan et après une session perdue, permission des notifications demandée après l'accueil ;
+`UI_REV` `2026-12-ios-prod`) : JavaScript seul, **inclus dans le build soumis** (l'examinateur
+doit l'avoir), puis en OTA pour les builds déjà installés.
 
 ## D. Tests faits
 

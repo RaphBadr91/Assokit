@@ -1,8 +1,9 @@
 # ============================================================
 # .easignore — allège l'archive EAS Build.
-# On exclut le site web PHP lourd (surtout wp-content), MAIS on ne
-# touche JAMAIS au dossier mobile/ (il n'est listé nulle part ici,
-# donc tout son contenu — dont package.json — est bien inclus).
+# On exclut le site web PHP lourd (surtout wp-content). Du dossier
+# mobile/, seuls les dossiers générés en local sont exclus (en bas :
+# /mobile/ios/, /mobile/android/, /mobile/.expo/, /mobile/dist/) ; tout
+# le reste — App.js, app.json, eas.json, package.json… — est inclus.
 # Syntaxe identique à .gitignore. N'affecte QUE les builds EAS.
 # ============================================================
 /admin-blog/
@@ -15,3 +16,32 @@
 /icons/
 /migrations/
 /wp-content/
+
+# ------------------------------------------------------------
+# SECRETS et données : JAMAIS envoyés aux serveurs de build Expo.
+# Quand ce fichier existe, EAS ignore .gitignore : tout ce qui n'est
+# pas listé ici part dans l'archive. Le plus sûr reste de lancer le
+# build depuis un clone neuf du dépôt (git clone), sans config.php.
+# ------------------------------------------------------------
+config.php
+*.env
+.env
+.env.*
+private_backups/
+private_campagnes/
+uploads/
+error_log
+*.log
+*.bak
+*.tmp
+*.sql
+vendor/
+wp-admin/
+wp-includes/
+wp-*.php
+# Dossiers natifs générés en local (expo prebuild / expo run) : sinon EAS
+# les utilise tels quels et ignore app.json (permissions, confidentialité).
+/mobile/ios/
+/mobile/android/
+/mobile/.expo/
+/mobile/dist/

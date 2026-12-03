@@ -152,7 +152,9 @@ minuit ne déconnecte personne.
 | Téléphone | `[+33 6 XX XX XX XX]` (format international, joignable en anglais aux heures de bureau américaines si possible) |
 | E-mail | `contact@assokit.fr` |
 
-### Notes (en anglais, 3940 caractères sur 4 000)
+### Notes (en anglais, 3955 caractères sur 4 000)
+
+**Mis à jour le 03/12/2026** : le paragraphe « NOTHING IS SOLD IN THE APP » ne dit plus que l'app n'affiche « aucune formule » (faux depuis le 12/11/2026 : Plus › Paramètres montre la carte « Votre formule », nom et limites, sans prix ni bouton, et des fonctions grisées). Il dit maintenant : formule choisie et payée sur le web par l'organisation, aucun achat, prix, essai, bouton ou lien d'achat dans l'app, nom de la formule en lecture seule. Ne **pas** invoquer la règle 3.1.3(b) « multiplateforme » : elle exige que l'abonnement soit aussi vendu par achat intégré dans l'app. Garder 3.1.3(f) et 3.1.3(c). Pour rester sous 4 000 caractères, la phrase « Approved accounts are deleted… (below) » du paragraphe des demandes d'espace a été retirée (le paragraphe suivant le dit déjà). Recompté par programme : 3939 caractères Unicode (autant d'unités UTF-16), 3953 octets UTF-8, 3976 avec les 37 retours à la ligne comptés double (CR LF). Puis « Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; » (la carte « Votre formule » est aussi dans Plus) et, pour rester sous 4 000 même en CR LF, « reviewed by our team within 48 hours » devient « reviewed within 48 hours » : recompté par programme, 3955 caractères Unicode (autant d'unités UTF-16), 3970 octets UTF-8, 3992 avec les 37 retours à la ligne comptés double (CR LF).
 
 Compté par programme le 30/10/2026, après l'ajout du paragraphe « PAYMENTS TO ORGANISATIONS » (paiements en ligne reçus par les associations, voir `conformite-ios.md` § B1 bis) et le resserrement de quelques phrases (étapes de connexion, données de démo, Face ID, boîte mail, demande d’espace) : 3940 caractères Unicode, autant d'unités UTF-16 (aucun caractère hors du plan de base), 3954 octets UTF-8 ; texte du bloc ci-dessous seul, sans ses lignes de délimitation ni le retour à la ligne final. Ses 37 retours à la ligne comptés double (CR LF) : 3977, encore sous la limite. Avant : 3932 (23/10/2026), 3852 (19/10/2026, ajout du retrait), 3730.
 
@@ -172,13 +174,13 @@ WHAT TO LOOK AT (native screens)
 - Amounts on screen are the organisation's own bookkeeping, not prices of our service.
 
 NOTHING IS SOLD IN THE APP
-Assokit is sold to organisations outside the app. The app offers no in-app purchase and shows no price, plan, trial or subscription status, and no link to a purchase page: a free companion app to our web service (3.1.3(f), 3.1.3(c)).
+Organisations choose and pay for their Assokit plan on the web, not in the app: no in-app purchase, price, trial, upgrade button or purchase link. Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; features not included are greyed out with a neutral message. A free companion app (3.1.3(f), 3.1.3(c)).
 
 PAYMENTS TO ORGANISATIONS
 On the web, an organisation can link its own Stripe account to be paid by its clients, members and donors. The app only offers "Partager le lien de paiement" (share sheet); these pages open in Safari and our server refuses checkout to the app (3.1.3(e), 3.2.2(iv)).
 
 NEW ORGANISATIONS: ACCOUNT REQUEST
-"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed by our team within 48 hours. An e-mail confirms the activation. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". A pending or refused request can be withdrawn and its data erased in the app: "Retirer ma demande" (Withdraw my request) on that page, under that message, or on the "Demande non validée" screen shown at sign-in after a refusal > e-mail, password, confirmation box. Approved accounts are deleted in Plus > Paramètres > "Supprimer mon compte" (below).
+"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. An e-mail confirms the activation. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". A pending or refused request can be withdrawn and its data erased in the app: "Retirer ma demande" (Withdraw my request) on that page, under that message, or on the "Demande non validée" screen shown at sign-in after a refusal > e-mail, password, confirmation box.
 
 ACCOUNT DELETION (5.1.1(v))
 Plus > Paramètres > "Supprimer mon compte (RGPD)" at the bottom > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
@@ -203,6 +205,14 @@ Facultative. Pas nécessaire : le compte de démonstration suffit.
 
 ### Avant chaque envoi en vérification
 
+- [ ] **DEMO F n'est pas en essai** et n'a **aucune fonction grisée** : se connecter dans
+      l'app avec `admin@demo-f.assokit.fr`, ouvrir Plus : Boîte mail, Coach IA et Copilote
+      doivent être actifs (les notes les citent), et rien ne doit dire « Pendant l'essai ».
+      Sinon, mettre DEMO F sur une formule active qui inclut ces fonctions avant l'envoi.
+- [ ] **Coordonnées de contact** ci-dessus : remplacer les valeurs entre crochets
+      (`[Prénom du fondateur]`…) par les vraies avant de coller dans App Store Connect.
+- [ ] **Achats intégrés** (App Store Connect › Monétisation › Achats intégrés) : n'en
+      déclarer **aucun**.
 - [ ] Se connecter **depuis l'app** (build TestFlight) avec `admin@demo-f.assokit.fr`, puis
       avec `membre@demo-f.assokit.fr` : la démo répond, les écrans sont remplis.
 - [ ] Les fichiers PHP modifiés ou ajoutés du 18 au 23/10/2026 sont **en ligne** sur

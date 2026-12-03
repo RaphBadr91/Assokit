@@ -21,6 +21,8 @@
 // du jour ($today_pending), elle est appelée en arrière-plan juste après l'affichage.
 $today_data = today_get_for_display($pdo, $user);
 $suggestions = $today_data['suggestions'] ?? [];
+// Dans l'application : suggestions d'abonnement retirées AVANT le compteur (cartes et compteur cohérents)
+if (function_exists('today_filter_billing') && is_array($suggestions)) $suggestions = today_filter_billing($suggestions);
 $can_refresh = $today_data['can_refresh'] ?? true;
 $refresh_count = $today_data['refresh_count'] ?? 0;
 $has_error = $today_data['has_error'] ?? false;

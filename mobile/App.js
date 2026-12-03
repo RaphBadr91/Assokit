@@ -1011,7 +1011,7 @@ function NativeLogin({ onSubmit, busy, error, onForgot, onDemo, onBack, onFaceId
  * D'où cette ligne discrète en bas des réglages. UI_REV est incrémenté à
  * la main quand l'interface change de façon visible.
  */
-const UI_REV = '2026-11-12-grille-verrous';
+const UI_REV = '2026-12-ios-prod';
 
 function BuildStamp() {
   // updateId absent, ou lancement embarqué : c'est le bundle du binaire qui
@@ -8789,6 +8789,20 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
       inject(postJS('/api/app-register-push.php', { token: pushToken, platform: Platform.OS, csrf }, '__akpushreg'));
     }
   }, [authed, csrf, pushToken, inject]);
+  // Toute sortie de session (déconnexion par une page du site, session perdue, étape 2FA ou mot de
+  // passe provisoire) : le jeton est renvoyé à la connexion suivante (un autre compte peut se
+  // connecter sur ce téléphone). Renvoyer le même jeton au même compte ne change rien côté serveur.
+  useEffect(() => { if (!authed) pushRegistered.current = false; }, [authed]);
+  // Et de nouveau à chaque retour au premier plan : jeton retiré côté serveur entre-temps (purge
+  // nocturne de la démo, déconnexion sur un autre téléphone, envoi précédent échoué). Sans effet
+  // sinon : le serveur garde le même jeton, le même compte et son curseur (aucun historique renvoyé).
+  useEffect(() => {
+    if (!(authed && csrf && pushToken)) return undefined;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') inject(postJS('/api/app-register-push.php', { token: pushToken, platform: Platform.OS, csrf }, '__akpushreg'));
+    });
+    return () => { try { sub.remove(); } catch (e) {} };
+  }, [authed, csrf, pushToken, inject]);
 
   // Mémorise les identifiants (pour Face ID) une fois la connexion réussie
   useEffect(() => {
@@ -8981,12 +8995,16 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
         setCsrf(''); setAuthed(false); setWebMode(false); setLoggingOut(false);
         setOrgSuspended(null); authPageRef.current = null; setAuthPage(null);
         autoLoginTried.current = false;
+        // Jeton push renvoyé à la prochaine connexion (une autre personne peut se connecter ici)
+        pushRegistered.current = false;
         // Compte désactivé, association fermée… : le serveur dit pourquoi, l'écran de connexion l'affiche
         const lostMsg = msg[authLostKey].message;
         if (typeof lostMsg === 'string' && lostMsg.trim()) setLoginErr(lostMsg.trim());
         inject(gotoJS('/connexion'));
         return;
       }
+      // Enregistrement du jeton push refusé (réseau, serveur) : retenté au prochain retour dans l'app
+      if (msg && msg.__akpushreg && msg.__akpushreg.ok === false) pushRegistered.current = false;
       // Mot de passe provisoire à remplacer (403 'must_change_password') : la page du site
       // s'affiche, seule, jusqu'au changement (cf. onNav). Une seule fois pour une salve d'appels.
       const pwKey = failKeys.find((k) => msg[k].error === 'must_change_password');
@@ -9645,8 +9663,8 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
     setMenuScreen(null); setOpenChannel(null); clearDetail(); closeForm(); setWebMode(false);
     // Déconnexion serveur via fetch (même session) : on attend la réponse (ou 3 s max) AVANT le
     // démontage, sinon le cookie pouvait rester valide → auto-connexion sans mot de passe.
-    // Le jeton push de CET appareil est retiré (sans lui, le serveur retire ceux de tous les
-    // appareils du compte, qui ne reçoivent plus rien jusqu'à leur prochain lancement).
+    // Le jeton push de CET appareil est retiré (sans jeton : rien sur iPhone ; sur Android, le
+    // serveur retire les jetons Android du compte, réenregistrés à leur prochain lancement).
     inject(fetchJS('/deconnexion.php' + (pushToken ? '?push_token=' + encodeURIComponent(pushToken) : ''), '__aklogout'));
     if (logoutTimer.current) clearTimeout(logoutTimer.current);
     logoutTimer.current = setTimeout(() => finishLogoutRef.current && finishLogoutRef.current(), 3000);
@@ -9736,6 +9754,13 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
             const u = (req && req.url) || '';
             // Schemas non-http (mailto:, tel:, geo:…) -> deleguer a l'OS
             if (/^(mailto:|tel:|sms:|geo:|maps:)/i.test(u)) { Linking.openURL(u).catch(() => {}); return false; }
+            // Déconnexion demandée par une page du site (« Se déconnecter » de changer-mot-de-passe et de
+            // l'avis de droits, « Annuler » du code 2FA…) : même chemin que le bouton natif. doLogout
+            // envoie le jeton push de CE téléphone, qui ne reçoit plus les notifications du compte ;
+            // la page chargée sans jeton ne retirait rien sur iPhone.
+            // Chemin seul, ancré : « /connexion?next=/deconnexion », « ?next=/deconnexion » ou « /blog/deconnexion »
+            // ne déconnectent pas (chemin extrait ici : le pathname du polyfill URL de React Native lit « ?…/x »)
+            if (isAssokitUrl(u) && /^\/deconnexion(\.php)?\/?$/i.test(u.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0])) { if (!loggingOut) doLogout(); return false; }
             // Lien externe (hors assokit.fr) -> navigateur systeme, pas dans la WebView applicative
             if (/^https?:\/\//i.test(u) && !isAssokitUrl(u)) { Linking.openURL(u).catch(() => {}); return false; }
             // Paiements en ligne reçus par les associations (cotisations, dons, factures : Stripe Connect) :
@@ -10147,7 +10172,21 @@ function AppShell({ startPath, pushToken, autoCreds, onSaveCreds, onClearCreds, 
               onLegal={(p) => { setLoginErr(''); openWeb(p); }}
               onWithdraw={loginErr && loginErr === pendingNotice ? () => { setLoginErr(''); setPendingNotice(''); openWeb('/retirer-demande'); } : null}
               hasFaceId={!!autoCreds}
-              onFaceId={() => autoCreds && submitLogin(autoCreds.email, autoCreds.password)}
+              onFaceId={async () => {
+                // Le bouton « Face ID » redemande Face ID (ou l'empreinte) avant d'utiliser les identifiants
+                // mémorisés ; sans biométrie configurée, même règle qu'au lancement (verrou de l'appareil).
+                if (!autoCreds) return;
+                let ok = false;
+                try {
+                  const hasHw = await LocalAuthentication.hasHardwareAsync();
+                  const enrolled = await LocalAuthentication.isEnrolledAsync();
+                  if (hasHw && enrolled) {
+                    const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Se connecter à Assokit', fallbackLabel: 'Code', cancelLabel: 'Annuler' });
+                    ok = !!r.success;
+                  } else ok = true;
+                } catch (e) { ok = false; }
+                if (ok) submitLogin(autoCreds.email, autoCreds.password);
+              }}
             />
           </View>
         )}
@@ -10288,7 +10327,12 @@ export default function App() {
     })();
   }, []);
 
+  // Permission des notifications : demandée une fois l'accueil passé (et après Face ID au
+  // lancement), plus en même temps que la demande Face ID. Déjà accordée : pas de nouvelle demande.
+  const pushAsked = useRef(false);
   useEffect(() => {
+    if (!ready || !path || pushAsked.current) return;
+    pushAsked.current = true;
     (async () => {
       try {
         if (Platform.OS === 'android') {
@@ -10298,7 +10342,8 @@ export default function App() {
             lightColor: BRAND,
           });
         }
-        const { status } = await Notifications.requestPermissionsAsync();
+        let { status } = await Notifications.getPermissionsAsync();
+        if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
         if (status !== 'granted') return;
         const projectId =
           Constants?.expoConfig?.extra?.eas?.projectId ??
@@ -10307,7 +10352,7 @@ export default function App() {
         if (token) setPushToken(token);
       } catch (e) {}
     })();
-  }, []);
+  }, [ready, path]);
 
   if (!ready) {
     return <View style={{ flex: 1, backgroundColor: '#059669', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#fff" /></View>;

@@ -5,14 +5,25 @@ Ce document liste tout ce qui reste à faire pour publier. ✅ = déjà en place
 
 ---
 
+> **Mise en production iOS (décembre 2026)** : suivre la page courte
+> [`store/app-store/IOS-PRODUCTION-DECEMBRE-2026.md`](store/app-store/IOS-PRODUCTION-DECEMBRE-2026.md),
+> puis le guide détaillé `store/app-store/publication-ios.md`. Ils remplacent les commandes
+> ci-dessous en cas de différence.
+
 ## 🚀 0. Envoyer une version sur TestFlight (le plus court chemin)
 
+**Toujours depuis un clone neuf du dépôt**, jamais depuis le dossier du serveur ou un dossier
+qui contient `config.php` (EAS envoie tout le dossier à Expo, voir `.easignore`), et sans
+dossier `mobile/ios` ni `mobile/android` :
+
 ```bash
-cd mobile
-npm install                 # installe expo-updates, ajouté au package.json
-eas login                   # compte Expo
-eas build --platform ios --profile production
-eas submit --platform ios --latest
+git clone <adresse du dépôt> ~/assokit-build
+cd ~/assokit-build/mobile
+npm ci                      # versions exactes du package-lock.json
+npx expo-doctor             # doit afficher 21/21
+npx eas-cli@latest login    # compte Expo
+npx eas-cli@latest build --platform ios --profile production   # « Yes » aux deux questions Push
+npx eas-cli@latest submit --platform ios --latest
 ```
 
 Puis dans **App Store Connect → TestFlight**, le build apparaît après le traitement Apple
@@ -41,6 +52,7 @@ icône impose un nouveau `eas build`.
 ## 0-ter. Correctifs déjà intégrés (nécessitent un rebuild pour être actifs)
 
 Ces changements sont dans le code mais **ne prennent effet qu'au prochain build EAS** :
+- ✅ 03/12/2026 (`UI_REV` `2026-12-ios-prod`) : le bouton « Se connecter avec Face ID » redemande Face ID ; le jeton push est renvoyé au retour au premier plan et après une session perdue ; la permission des notifications est demandée après l'écran d'accueil, plus en même temps que Face ID. JavaScript seul : dans le build soumis à Apple, puis en OTA pour les builds déjà installés.
 - ✅ Sécurité : auto-login biométrique fail-closed, validation stricte du domaine (`isAssokitUrl`), `originWhitelist` HTTPS uniquement, permission Android `READ_EXTERNAL_STORAGE` retirée.
 - ✅ Fonctionnel : message chat non perdu sur échec, scan facture MIME réel, raccourcis TPE Devis/Recettes natifs, menu « Plus » filtré par profil.
 - ✅ Accessibilité : labels sur champs / œil mot de passe / switch, contraste MUTE relevé.
@@ -102,7 +114,8 @@ eas submit --platform android --latest
 - ⏳ **App Privacy** (« nutrition label ») : déclarer les données collectées. Assokit collecte au moins : e-mail/identifiant (compte), contenu utilisateur (via le compte web), usage. Caméra & Face ID = **locaux, non collectés**.
 - ⏳ **Politique de confidentialité URL** : https://assokit.fr/confidentialite
 - ⏳ **Captures d'écran** : iPhone 6.7" **et** 6.5" (obligatoires). iPad **si** `supportsTablet:true`.
-- ⏳ **Notes de revue** : identifiants du compte de démo + « app compagnon du SaaS assokit.fr pour la gestion d'associations/TPE ».
+- ⏳ **Notes de revue** : copier celles de `store/app-store/age-et-revue.md` § 6 (mises à jour le 03/12/2026 : l'app affiche le nom de la formule sans prix ni bouton ; formules choisies et payées sur le web ; 3.1.3(f) et 3.1.3(c), jamais 3.1.3(b)).
+- ⏳ **Achats intégrés** : n'en déclarer aucun.
 - ⏳ Description, mots-clés, URL support (https://assokit.fr/contact), catégorie (Business/Productivité).
 - ⚠️ **Guideline 4.2 (minimum functionality)** : Apple rejette les simples « wrappers de site web ». Assokit a de vrais écrans **natifs** (accueil KPI, projets, factures, chat, scan…) → mets-les en avant dans les captures et la description pour prouver la valeur native.
 - ℹ️ **Sign in with Apple** non requis (pas de login social tiers, uniquement email/mot de passe).
@@ -137,7 +150,8 @@ eas submit --platform android --latest
 - ⏳ Scan facture depuis **appareil photo ET galerie** (PNG/HEIC inclus) → rattachement à une dépense.
 - ⏳ Création : adhérent/client, facture, devis, projet, dépense.
 - ⏳ Chat : envoi OK + envoi sur canal lecture seule (doit alerter, garder le texte).
-- ⏳ Notifications push (tap → bon écran).
+- ⏳ Notifications push, dans 4 situations : app ouverte, app en arrière-plan, app complètement fermée (toucher la notification ouvre le bon écran), permission refusée (l'app fonctionne normalement). Puis se déconnecter : plus aucune notification sur ce téléphone.
+- ⏳ Serveur : tâche cPanel `*/5 * * * * /usr/local/bin/php /home/pura7044/public_html/cron-push-notifications.php >/dev/null 2>>/home/pura7044/cron-push-erreurs.log` présente (les erreurs, dont « InvalidCredentials » = clé Apple manquante, vont dans ce fichier).
 - ⏳ Profil TPE : onglets + menu « Plus » sans les items d'association ; raccourcis Devis/Recettes → écrans natifs.
 - ⏳ Déconnexion propre (pas de flash de page web).
 

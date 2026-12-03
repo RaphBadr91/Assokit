@@ -8,11 +8,24 @@ Fichiers de ce dossier utilisés en route :
 
 | Fichier | Sert à |
 |---|---|
+| [`IOS-PRODUCTION-DECEMBRE-2026.md`](IOS-PRODUCTION-DECEMBRE-2026.md) | La même marche à suivre, en une page (décembre 2026) |
 | [`conformite-ios.md`](conformite-ios.md) | Ce qui a été vérifié et corrigé avant le build (à lire une fois) |
 | [`fiche-app-store.md`](fiche-app-store.md) | Nom, sous-titre, description, mots-clés, URL, catégories, copyright |
 | [`confidentialite-app.md`](confidentialite-app.md) | Rubrique « Confidentialité de l'app », case par case |
 | [`age-et-revue.md`](age-et-revue.md) | Classification par âge, chiffrement, droits, DSA, informations pour la vérification et notes en anglais |
 | [`README-visuels.md`](README-visuels.md) + `captures-6.9/` | Les 8 captures iPhone 6,9 pouces |
+
+> **Ce qui a changé depuis le 23/10/2026 (mise à jour du 03/12/2026).** Côté site : nouvelle
+> grille (Essentiel 14,99 €, Pro 21,99 €, Équipe 59,99 € HT par mois), Stripe en production,
+> parcours de fin d'essai sur le web (bandeau « Activer mon abonnement · 0 € aujourd'hui »,
+> e-mails d'essai), option Site internet. **Rien de cela n'apparaît dans l'app** : ces pages
+> renvoient au tableau de bord quand elles sont ouvertes dans l'app, et l'app ne montre aucun
+> prix. Elle montre en revanche, depuis le 12/11/2026, le **nom** de la formule et ses limites
+> (Plus › Paramètres, carte « Votre formule »), en lecture seule, et grise les fonctions non
+> incluses. Les notes pour Apple (`age-et-revue.md` § 6) ont été corrigées en conséquence.
+> Le 03/12/2026 : suggestions « Aujourd'hui » mieux filtrées dans l'app, notifications push
+> plus fiables (serveur et app), bouton Face ID qui redemande Face ID, build lancé depuis un
+> clone neuf. Version courte de ce guide : [`IOS-PRODUCTION-DECEMBRE-2026.md`](IOS-PRODUCTION-DECEMBRE-2026.md).
 
 > **Coût des builds.** Chaque `eas build` est compté par Expo (quota mensuel de l'offre
 > gratuite, crédits des offres payantes, facturation à l'usage au-delà : voir
@@ -28,7 +41,9 @@ L'examinateur d'Apple utilise l'app contre **assokit.fr**. Les corrections des 1
 19/10/2026 côté serveur (textes sans « essai gratuit » dans l'app, suppression du compte seul
 de son association, **demande de création d'espace sur iPhone validée par l'équipe sous 48 h,
 signalement et suppression d'un message, accord pour l'IA, clause « tolérance zéro » des
-CGU** — liste dans `conformite-ios.md` § C) doivent être en ligne. Sans elles, l'app iPhone
+CGU** — liste dans `conformite-ios.md` § C) doivent être en ligne, ainsi que celles du
+03/12/2026 (suggestions « Aujourd'hui », notifications push, déconnexion : sixième lot de
+`conformite-ios.md` § C). Sans elles, l'app iPhone
 1.0.1 propose des actions que le serveur ne connaît pas.
 
 1. En SSH sur O2Switch, dans le dossier du site : `git pull`.
@@ -44,8 +59,16 @@ CGU** — liste dans `conformite-ios.md` § C) doivent être en ligne. Sans elle
      tolérance zéro », au § 3 le retrait d'une demande (« Retirer ma demande ») et la date
      « Version du 23/10/2026 ».
 3. Se connecter une fois sur le site avec `admin@demo-f.assokit.fr` / `DemoFormation2026!`
-   pour vérifier que la démo DEMO F est là et remplie.
-4. Les demandes de création d'espace faites sur iPhone arrivent par e-mail (« 🔔 Demande
+   pour vérifier que la démo DEMO F est là et remplie. Elle ne doit **pas être en essai** et
+   ne doit avoir **aucune fonction grisée** (Boîte mail, Coach IA, Copilote) : les notes pour
+   Apple les citent. Sinon, la mettre sur une formule active qui les inclut.
+4. **Notifications push** : cPanel d'O2Switch › **Tâches Cron** : cette ligne doit exister
+   (sinon l'ajouter), toutes les 5 minutes :
+   `*/5 * * * * /usr/local/bin/php /home/pura7044/public_html/cron-push-notifications.php >/dev/null 2>>/home/pura7044/cron-push-erreurs.log`.
+   Sans elle, aucune notification ne part, et rien ne le signale. Ses erreurs (Expo
+   injoignable, dont « InvalidCredentials » = clé Apple manquante) vont dans le fichier
+   `/home/pura7044/cron-push-erreurs.log`.
+5. Les demandes de création d'espace faites sur iPhone arrivent par e-mail (« 🔔 Demande
    d'espace à valider ») avec deux boutons, **Valider** et **Refuser**, qui ouvrent une page de
    confirmation (lien personnel, valable 7 jours) ; elles sont aussi dans le cockpit
    (Associations › « à valider »). Rien n'est actif avant la validation ; l'essai PRO de
@@ -66,20 +89,26 @@ CGU** — liste dans `conformite-ios.md` § C) doivent être en ligne. Sans elle
    sont **pas** nécessaires.
 3. **Compte Expo** : sur l'ordinateur, `npx eas-cli@latest login` (le même compte que pour
    Android ; projet `dae894d1-…` déjà lié dans `app.json`).
-4. **Le code à jour sur l'ordinateur** :
+4. **Le code à jour sur l'ordinateur, dans un clone neuf** (jamais le dossier `~/Assokit` s'il
+   contient `config.php` : EAS envoie tout le dossier aux serveurs d'Expo, secrets compris) :
 
    ```bash
-   cd ~/Assokit && git pull
-   cd mobile && npm ci
+   git clone <adresse du dépôt> ~/assokit-build
+   cd ~/assokit-build/mobile && npm ci
+   npx expo-doctor
    ```
 
    `npm ci` installe exactement les versions du `package-lock.json` (React Native 0.86.3).
    EAS en a besoin en local pour lire les autorisations de l'app avant le build.
+   `npx expo-doctor` doit afficher 21 contrôles sur 21. Il ne doit y avoir **ni dossier
+   `mobile/ios` ni `mobile/android`** (sinon les supprimer) : EAS les utiliserait tels quels et
+   ignorerait `app.json` (textes des autorisations, manifeste de confidentialité). Le clone a
+   déjà été fait ? `cd ~/assokit-build && git pull && cd mobile && npm ci`.
 
 ## Étape 2 — Le build iOS (cloud EAS, pas besoin de Mac)
 
 ```bash
-cd ~/Assokit/mobile
+cd ~/assokit-build/mobile
 npx eas-cli@latest build --platform ios --profile production
 ```
 
@@ -102,7 +131,10 @@ fichier `.ipa`.
 
 Si une étape des notifications a été sautée :
 `npx eas-cli@latest credentials --platform ios` › *Push Notifications* › configurer, puis
-refaire le build.
+refaire le build. Sans clé APNs, aucune notification n'arrive sur iPhone, sans message
+d'erreur à l'écran. Sur expo.dev › projet assokit › *Credentials*, laisser **« Enhanced push
+security » désactivé** (sinon le serveur devrait envoyer un jeton d'accès Expo, à mettre dans
+`config.php` du serveur, jamais dans le dépôt).
 
 ## Étape 3 — Créer la fiche de l'app dans App Store Connect (si elle n'existe pas)
 
@@ -131,7 +163,7 @@ chez Apple (sinon il n'apparaît pas dans la liste).
 ## Étape 4 — Envoyer le build à Apple, puis le tester sur votre iPhone (TestFlight)
 
 ```bash
-cd ~/Assokit/mobile
+cd ~/assokit-build/mobile
 npx eas-cli@latest submit --platform ios --latest
 ```
 
@@ -186,14 +218,22 @@ npx eas-cli@latest submit --platform ios --latest
 - [ ] **Connexion** avec `admin@demo-f.assokit.fr` / `DemoFormation2026!` : l'accueil
       ressemble à `captures-6.9/01-accueil.png` (bande vert foncé sous l'heure), la barre
       d'onglets reste au-dessus de la barre d'accueil de l'iPhone.
-- [ ] **Notifications** : accepter la demande ; puis, depuis un ordinateur, se connecter
+- [ ] **Notifications** : la demande d'autorisation arrive après l'écran d'accueil (plus en
+      même temps que Face ID) ; l'accepter. Puis, depuis un ordinateur, se connecter
       sur le site avec `benevole@demo-f.assokit.fr` (même mot de passe) et écrire un
       message dans le canal « Général ». iPhone verrouillé, une notification doit arriver
-      dans les 5 à 10 minutes. Si rien n'arrive : vérifier dans le cPanel d'O2Switch que la
-      tâche planifiée `cron-push-notifications.php` tourne (toutes les 5 minutes), puis que
-      la clé APNs existe (`npx eas-cli@latest credentials --platform ios`).
+      dans les 5 à 10 minutes. Refaire le test **app ouverte**, **app en arrière-plan** et
+      **app complètement fermée** : toucher la notification ouvre le bon écran. Si rien
+      n'arrive : vérifier la tâche Cron (étape 0, point 4), puis que la clé APNs existe
+      (`npx eas-cli@latest credentials --platform ios`), puis `/home/pura7044/cron-push-erreurs.log`
+      (« InvalidCredentials » = clé APNs absente ou révoquée).
+- [ ] **Déconnexion** : toucher « Se déconnecter » (menu Plus) ; un nouveau message dans
+      « Général » ne doit **plus** arriver sur ce téléphone.
+- [ ] **Permission refusée** (Réglages iOS › Assokit › Notifications, désactiver) : l'app
+      fonctionne normalement.
 - [ ] **Face ID** : fermer complètement l'app, la rouvrir : Face ID est demandé (première
-      fois : texte « Assokit utilise Face ID pour déverrouiller… »).
+      fois : texte « Assokit utilise Face ID pour déverrouiller… »). Sur l'écran de
+      connexion, le bouton « Se connecter avec Face ID » redemande lui aussi Face ID.
 - [ ] **+ › Scanner une facture** : demande d'accès à l'appareil photo en français, photo,
       montants lus.
 - [ ] **Plus › Paramètres › Changer le logo** (administrateur) : la première fois, iOS
@@ -202,9 +242,10 @@ npx eas-cli@latest submit --platform ios --latest
       (`requestMediaLibraryPermissionsAsync`, appelé avant `launchImageLibraryAsync` dans
       `uploadLogo` et dans le scan depuis la galerie) : sans cet appel, le sélecteur d'iOS 14+
       ne demanderait rien.
-- [ ] **Plus › Paramètres** : ni carte « Formule » ni « Essai » en haut ; rubrique
+- [ ] **Plus › Paramètres** : carte « Votre formule » avec le nom de la formule et ses
+      limites, **sans prix, sans bouton ni lien** ; rien sur un « Essai » ; rubrique
       **Fonctions IA** avec un interrupteur et la phrase qui nomme Anthropic. Tout en bas, la
-      ligne grise commence par `v1.0.1 (` et contient `2026-10-19-retrait-demande` : c'est bien
+      ligne grise commence par `v1.0.1 (` et contient `2026-12-ios-prod` : c'est bien
       le code de ce build.
 - [ ] **Première fonction IA** (Factures › « Analyser via IA », ou + › Scanner une facture) :
       la fenêtre **« Fonctions IA »** nomme Anthropic (États-Unis), avec « Refuser » et
@@ -225,8 +266,10 @@ npx eas-cli@latest submit --platform ios --latest
 - [ ] **Plus › Paramètres** tout en bas : « Supprimer mon compte (RGPD) » grisé avec la
       raison (seule administratrice). Avec `membre@demo-f.assokit.fr` : le bouton s'ouvre,
       la dernière étape affiche le message de compte de démonstration protégé.
-- [ ] Aucun écran ne montre un prix d'Assokit, une formule, un essai, un compte à rebours
-      ou un bouton d'abonnement.
+- [ ] Aucun écran ne montre un prix d'Assokit, un essai, un compte à rebours, un bouton
+      d'abonnement ou le bandeau « Activer mon abonnement » (le **nom** de la formule, sans
+      prix, est permis). Ouvrir dans l'app une page du site (tableau de bord, Paramètres du
+      site) : pas de bandeau ni de « Passer à Pro ».
 - [ ] **Langue** : dans l'app TestFlight, sur la page d'Assokit, la langue indiquée (si la
       rubrique est affichée) doit être le français ; après publication, la fiche App Store
       doit indiquer « Langues : Français » (`CFBundleLocalizations` = `fr`, voir
@@ -257,6 +300,7 @@ Dans **App Store Connect › Apps › Assokit**.
   la facturation et la comptabilité françaises ; les départements et régions d'outre-mer
   font partie de la boutique France). Tous les pays sont possibles, mais sans intérêt
   aujourd'hui.
+- **Achats intégrés** (*In-App Purchases*, menu Monétisation) : n'en déclarer **aucun**.
 - **Mac avec puce Apple** et **Apple Vision Pro** : **décocher** (l'app n'y a pas été testée ;
   Face ID et l'appareil photo n'y fonctionnent pas de la même façon).
 - **Enregistrer**.
@@ -282,7 +326,9 @@ Dans l'ordre de la page :
 5. **Informations générales** : **Copyright** `2026 Raphaël Badr Pujol-Siwane` (titulaire des droits ; le vendeur affiché sera FOCUS POINT AGENCY, voir `attestation-autorisation.md`)
    (`fiche-app-store.md` § 8). L'icône vient du build, rien à importer.
 6. **Informations pour la vérification de l'app** : connexion requise, identifiant, mot de
-   passe, coordonnées et **Notes** en anglais : copier-coller depuis `age-et-revue.md` § 6.
+   passe, coordonnées et **Notes** en anglais : copier-coller depuis `age-et-revue.md` § 6
+   (notes mises à jour le 03/12/2026 ; remplacer les coordonnées entre crochets par les
+   vraies). Ne pas invoquer la règle 3.1.3(b).
 7. **Publication de la version** (*Version Release*) : **Publier manuellement cette
    version** pour la première fois (vous choisissez le jour, après un dernier contrôle) ;
    « automatiquement » conviendra pour les suivantes.
@@ -323,8 +369,9 @@ Dans l'ordre de la page :
 ```
 Thank you for your review. Assokit is a free companion app for the organisations
 (associations and small businesses) that use our web service. Nothing can be bought
-in the app: it shows no price, no plan or trial status, no purchase button and no
-link to a purchase page. A new organisation can only send an account request from
+in the app: it shows no price, no trial status, no purchase or upgrade button and no
+link to a purchase page. It only shows the name of the organisation's current plan and
+its limits, read-only; plans are chosen and paid for on the web by the organisation. A new organisation can only send an account request from
 the app; our team reviews it within 48 hours, nothing is active before approval, and
 no trial or paid period starts in the app.
 Organisations arrange their Assokit plan with us outside the app, which we understand
@@ -423,7 +470,7 @@ de production doit lui aussi être fait **depuis ce même état du dépôt** (vo
 build, pas de nouvelle vérification d'Apple.
 
 ```bash
-cd ~/Assokit/mobile
+cd ~/assokit-build && git pull && cd mobile && npm ci
 npx eas-cli@latest update --channel production --message "Ce qui change"
 ```
 

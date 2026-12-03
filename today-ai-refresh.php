@@ -52,6 +52,8 @@ $auto = !empty($_POST['auto']);
 
 try {
     $result = today_get_or_generate($pdo, $user, !$auto);
+    // Dans l'application : suggestions d'abonnement retirées (compteur JS = cartes affichées)
+    $result['suggestions'] = today_filter_billing(is_array($result['suggestions'] ?? null) ? $result['suggestions'] : []);
 
     echo json_encode([
         'ok' => true,

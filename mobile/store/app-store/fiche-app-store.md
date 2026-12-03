@@ -17,6 +17,12 @@ Règles appliquées, vérifiées ligne par ligne :
 - aucun chiffre, avis client, classement ou récompense ;
 - aucun nom d'une autre plateforme mobile (règle 2.3.10) ni d'un concurrent.
 
+**Point au 03/12/2026** (nouvelle grille Essentiel / Pro / Équipe, Stripe en production,
+bandeau « Activer mon abonnement » des essais sur le site, option Site internet) : rien de
+tout cela ne doit apparaître dans la fiche, les captures ou les « Nouveautés ». Pas de
+prix, pas de nom de formule, ni « essai », ni « abonnement », ni « site internet en
+option ». Le texte ci-dessous n'a pas changé et reste conforme.
+
 Où : **App Store Connect › Apps › Assokit**, puis l'onglet **Distribution** (version iOS
 1.0.1) pour la description, les mots-clés et les URL ; **Informations sur l'app** (*App
 Information*) pour le nom, le sous-titre et les catégories.
@@ -137,7 +143,9 @@ Une question ? Écrivez-nous à contact@assokit.fr
   depuis l'application : notre équipe examine la demande sous 48 h et vous confirme
   l'activation par e-mail. » Sur iPhone, la création d'un compte est une **demande** examinée
   par l'équipe : rien n'est actif avant la validation, aucun essai ne commence dans l'app,
-  aucun prix ni formule n'est affiché (`conformite-ios.md` § B1). Un accès d'essai ouvert
+  aucun prix n'est affiché (`conformite-ios.md` § B1 ; depuis le 12/11/2026, Plus ›
+  Paramètres montre le **nom** de la formule et ses limites, en lecture seule, sans prix ni
+  bouton). Un accès d'essai ouvert
   dans l'app puis impossible à prolonger dans l'app est le motif de refus 3.1.1 le plus
   courant pour une app B2B : la phrase ne parle donc ni d'essai, ni de gratuité, ni
   d'abonnement.
