@@ -245,7 +245,7 @@ npx eas-cli@latest submit --platform ios --latest
 - [ ] **Plus › Paramètres** : carte « Votre formule » avec le nom de la formule et ses
       limites, **sans prix, sans bouton ni lien** ; rien sur un « Essai » ; rubrique
       **Fonctions IA** avec un interrupteur et la phrase qui nomme Anthropic. Tout en bas, la
-      ligne grise commence par `v1.0.1 (` et contient `2026-12-ios-prod` : c'est bien
+      ligne grise commence par `v1.0.1 (` et contient `2026-12-stores` : c'est bien
       le code de ce build.
 - [ ] **Première fonction IA** (Factures › « Analyser via IA », ou + › Scanner une facture) :
       la fenêtre **« Fonctions IA »** nomme Anthropic (États-Unis), avec « Refuser » et

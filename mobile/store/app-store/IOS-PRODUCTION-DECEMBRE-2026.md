@@ -102,7 +102,7 @@ Sur expo.dev › Credentials : laisser **« Enhanced push security » désactiv�
 ## 6. Tester sur l'iPhone
 
 - [ ] Se connecter avec le compte de démo. Accepter les notifications.
-- [ ] Plus › Paramètres : la ligne grise du bas contient `2026-12-ios-prod`. La carte
+- [ ] Plus › Paramètres : la ligne grise du bas contient `2026-12-stores`. La carte
       « Votre formule » n'a ni prix ni bouton.
 - [ ] Aucun prix, aucun « essai », aucun « Activer mon abonnement » nulle part.
 - [ ] **Notification** : sur un ordinateur, se connecter au site avec
