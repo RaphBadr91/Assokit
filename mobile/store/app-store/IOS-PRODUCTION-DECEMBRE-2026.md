@@ -34,6 +34,11 @@ Détails et captures : `publication-ios.md`. Notes pour Apple : `age-et-revue.md
       Fight Mode », ni défi JavaScript sur `/connexion`, `/signup`, `/retirer-demande` et
       `/api/*`. Les évaluateurs sont aux États-Unis et l'app ne sait pas passer un défi.
 
+> **Compte Apple : l'ANCIEN compte** (celui qui a déjà la fiche et le build TestFlight
+> `fr.assokit.app`). Au premier build, choisissez **son équipe**, pas FOCUS POINT AGENCY :
+> `fr.assokit.app` n'est pas disponible pour FOCUS POINT AGENCY. Le transfert vers FOCUS POINT
+> AGENCY se fera après la première publication (section 9).
+
 ## 3. Fabriquer l'app (sur votre ordinateur)
 
 Toujours dans un **dossier neuf**, jamais dans votre dossier qui contient `config.php`.
@@ -82,7 +87,8 @@ Sur expo.dev › Credentials : laisser **« Enhanced push security » désactiv�
 - [ ] **Confidentialité** : URL `https://assokit.fr/confidentialite`, puis les réponses de
       `confidentialite-app.md`.
 - [ ] **Achats intégrés** : aucun.
-- [ ] **Digital Services Act** : professionnel, coordonnées de FOCUS POINT AGENCY.
+- [ ] **Digital Services Act** : professionnel, coordonnées du titulaire du compte Apple
+      utilisé (l'ancien compte, celui du build TestFlight).
 - [ ] **Informations pour la vérification** : compte `admin@demo-f.assokit.fr` /
       `DemoFormation2026!`, vos vraies coordonnées (pas celles entre crochets), et les
       **notes en anglais** de `age-et-revue.md` § 6, copiées telles quelles.
@@ -178,3 +184,20 @@ Réglage technique (`app.json › updates`) : `checkAutomatically: "NEVER"`. C'e
 qui vérifie et télécharge (démarrage, retour au premier plan, bouton) : un seul téléchargement à
 la fois. Ce réglage prend effet au prochain build ; les builds 1.0.1 déjà installés reçoivent
 quand même cette logique par OTA.
+
+## 9. Plus tard : transférer l'app vers FOCUS POINT AGENCY
+
+Apple ne transfère une app qu'après **au moins une version publiée** sur l'App Store.
+Conditions et étapes :
+- [ ] La version 1.0.1 est en ligne sur l'App Store.
+- [ ] Ancien compte : TestFlight arrêté (testeurs et builds retirés, « Informations de test »
+      vidées), aucune version en cours d'examen, accords à jour des deux côtés.
+- [ ] Ancien compte (rôle Titulaire du compte) : App Store Connect › Apps › Assokit ›
+      Informations sur l'app › **Transférer l'app** › identifiant d'équipe de FOCUS POINT
+      AGENCY : `3TQQRQ35QZ` et l'identifiant Apple de son Titulaire.
+- [ ] FOCUS POINT AGENCY accepte le transfert (sous 60 jours) dans App Store Connect.
+- [ ] Ensuite : `npx eas-cli@latest credentials --platform ios` sur le compte FOCUS POINT AGENCY
+      (nouveau certificat de distribution, nouveau profil, **nouvelle clé de notifications** :
+      sans elle, plus aucune notification iPhone), puis un nouveau build et un envoi.
+      L'identifiant `fr.assokit.app`, les avis et les utilisateurs suivent l'app.
+
