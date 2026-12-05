@@ -23,12 +23,8 @@ Détails et captures : `publication-ios.md`. Notes pour Apple : `age-et-revue.md
 - [ ] En SSH : `php seed-demo-formation.php --verifier` affiche les 5 comptes OK et
       « Démo opérationnelle » ; `tail -50 cron-demo-reset.log` montre « DEMO F régénérée »
       pour la nuit dernière.
-- [ ] **Heure de remise à zéro de DEMO F** (cPanel › Tâches Cron, ligne `cron-demo-reset.php`).
-      Aujourd'hui `0 0 * * *` : minuit à Paris = **15 h en Californie**, en pleine journée des
-      évaluateurs (ce qu'ils ont créé disparaît). Conseillé : la passer à **`0 7 * * *`**
-      (7 h Paris = 22 h Californie). Si vous le faites, dans les notes de `age-et-revue.md`
-      § 6, remplacez `00:00 Paris time (3 pm Pacific)` par `07:00 Paris time (10 pm Pacific)`
-      (et de même dans `../google-play/contenu-de-l-application.md` § 2).
+- [x] **Heure de remise à zéro de DEMO F** : cron `cron-demo-reset.php` réglé sur **`0 7 * * *`**
+      (7 h Paris = 22 h Californie) le 05/12/2026 ; les notes Apple et Google le disent déjà.
       Ne lancez jamais de remise à zéro à la main pendant l'examen.
 - [ ] **Démo protégée** (correctif de décembre en ligne) : sur le site, connecté en
       `admin@demo-f.assokit.fr`, ouvrir `https://assokit.fr/abonnement` doit renvoyer au

@@ -161,7 +161,7 @@ Vérifié dans le code : ces comptes n'ont pas de double authentification, leur 
 ne peut pas être changé (`demo-guard.php`), les e-mails et SMS qu'ils envoient sont
 simulés, et une erreur de saisie ne bloque que l'adresse IP de l'examinateur, pas le
 compte. Les comptes gardent leur identifiant d'une nuit à l'autre : la remise à zéro de
-minuit ne déconnecte personne.
+7 h (heure de Paris) ne déconnecte personne.
 
 ### Coordonnées de contact (non publiques)
 
@@ -176,7 +176,7 @@ minuit ne déconnecte personne.
 
 **Mis à jour le 03/12/2026 (fonction non documentée, règle 2.3.1 a)** : ajout du paragraphe STAFF AREA, qui déclare l'espace d'administration réservé aux comptes de l'équipe Assokit (`is_founder` côté serveur ; raccourcis `FOUNDER_SHORTCUTS` de `mobile/App.js`, API `api/app-founder-*.php`). Un espace caché découvert dans le binaire est traité comme une fonction non documentée ; le même texte est dans `../google-play/contenu-de-l-application.md` § 2. Pour rester sous 4 000 : dans l'introduction, la liste des fonctions (déjà dans WHAT TO LOOK AT) et « non-profit » retirés ; phrase « Retirer ma demande » resserrée ; PUBLISHER resserré (« service operated by RBPS » retiré, la page mentions légales le dit) ; « donors », « Thank you for your review. » retirés ; deux tournures raccourcies. Recompté par programme : 3946 caractères Unicode (autant d'unités UTF-16), 3960 octets UTF-8, 3984 avec les 38 retours à la ligne comptés double (CR LF).
 
-**Mis à jour le 03/12/2026 (évaluateurs)** : SIGN-IN donne l'heure de la remise à zéro de DEMO F, « 00:00 Paris time (3 pm Pacific) », au lieu de « nightly » (inexact pour un évaluateur américain : ce qu'il a créé disparaît à 15 h, heure du Pacifique ; sa session reste ouverte). **Si vous passez le cron à 7 h** (voir `IOS-PRODUCTION-DECEMBRE-2026.md`), remplacez par « 07:00 Paris time (10 pm Pacific) » (un caractère de plus). ACCOUNT DELETION explique comment voir une **vraie** suppression : les comptes de démo partagés ne peuvent pas être supprimés, mais une demande d'espace envoyée depuis l'iPhone puis retirée (« Retirer ma demande ») anonymise le compte et efface ses données (vérifié au banc : `/retirer-demande` → 303 `?retrait=ok`, compte `deleted_…@anonyme.assokit.local`, connexion refusée ensuite). Pour rester sous 4 000 : liste « Plus » raccourcie (sans Statistiques, Émargement, Notifications), « no need to create an account » et « An e-mail confirms the activation » retirés, « calendar and general meetings » devient « calendar, meetings ». Recompté par programme : 3925 caractères Unicode (autant d'unités UTF-16), 3939 octets UTF-8, 3962 avec les retours à la ligne comptés double (CR LF). Le paragraphe USER-GENERATED CONTENT n'a pas été touché ; s'il s'allonge, recompter (marge : 38 caractères en CR LF).
+**Mis à jour le 03/12/2026 (évaluateurs)** : SIGN-IN donne l'heure de la remise à zéro de DEMO F, « 07:00 Paris time (10 pm Pacific) » (cron passé à 7 h le 05/12/2026), au lieu de « nightly » (inexact pour un évaluateur américain : ce qu'il a créé disparaît à 15 h, heure du Pacifique ; sa session reste ouverte). **Si vous passez le cron à 7 h** (voir `IOS-PRODUCTION-DECEMBRE-2026.md`), remplacez par « 07:00 Paris time (10 pm Pacific) » (un caractère de plus). ACCOUNT DELETION explique comment voir une **vraie** suppression : les comptes de démo partagés ne peuvent pas être supprimés, mais une demande d'espace envoyée depuis l'iPhone puis retirée (« Retirer ma demande ») anonymise le compte et efface ses données (vérifié au banc : `/retirer-demande` → 303 `?retrait=ok`, compte `deleted_…@anonyme.assokit.local`, connexion refusée ensuite). Pour rester sous 4 000 : liste « Plus » raccourcie (sans Statistiques, Émargement, Notifications), « no need to create an account » et « An e-mail confirms the activation » retirés, « calendar and general meetings » devient « calendar, meetings ». Recompté par programme : 3925 caractères Unicode (autant d'unités UTF-16), 3939 octets UTF-8, 3962 avec les retours à la ligne comptés double (CR LF). Le paragraphe USER-GENERATED CONTENT n'a pas été touché ; s'il s'allonge, recompter (marge : 38 caractères en CR LF).
 
 **Mis à jour le 03/12/2026** : le paragraphe « NOTHING IS SOLD IN THE APP » ne dit plus que l'app n'affiche « aucune formule » (faux depuis le 12/11/2026 : Plus › Paramètres montre la carte « Votre formule », nom et limites, sans prix ni bouton, et des fonctions grisées). Il dit maintenant : formule choisie et payée sur le web par l'organisation, aucun achat, prix, essai, bouton ou lien d'achat dans l'app, nom de la formule en lecture seule. Ne **pas** invoquer la règle 3.1.3(b) « multiplateforme » : elle exige que l'abonnement soit aussi vendu par achat intégré dans l'app. Garder 3.1.3(f) et 3.1.3(c). Pour rester sous 4 000 caractères, la phrase « Approved accounts are deleted… (below) » du paragraphe des demandes d'espace a été retirée (le paragraphe suivant le dit déjà). Recompté par programme : 3939 caractères Unicode (autant d'unités UTF-16), 3953 octets UTF-8, 3976 avec les 37 retours à la ligne comptés double (CR LF). Puis « Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; » (la carte « Votre formule » est aussi dans Plus) et, pour rester sous 4 000 même en CR LF, « reviewed by our team within 48 hours » devient « reviewed within 48 hours » : recompté par programme, 3955 caractères Unicode (autant d'unités UTF-16), 3970 octets UTF-8, 3992 avec les 37 retours à la ligne comptés double (CR LF).
 
@@ -187,7 +187,7 @@ Assokit is the iPhone companion app of assokit.fr, a management service for Fren
 
 SIGN-IN
 Use the account in Sign-In Information: admin@demo-f.assokit.fr / DemoFormation2026!
-Administrator of "DEMO F", a sample organisation with fictional data. Its e-mails and texts are simulated. Data is reset daily at 00:00 Paris time (3 pm Pacific): your changes are erased, you stay signed in.
+Administrator of "DEMO F", a sample organisation with fictional data. Its e-mails and texts are simulated. Data is reset daily at 07:00 Paris time (10 pm Pacific): your changes are erased, you stay signed in.
 
 WHAT TO LOOK AT (native screens)
 - Home: key figures, today's events, quick actions.
@@ -253,6 +253,6 @@ Facultative. Pas nécessaire : le compte de démonstration suffit.
       écrire au demandeur, utiliser son adresse dans le tableau de l'e-mail.
 - [ ] `https://assokit.fr/suppression-compte`, `https://assokit.fr/retirer-demande` et
       `https://assokit.fr/confidentialite` répondent sans connexion.
-- [ ] La démo a été remise à zéro depuis votre propre essai (la remise à zéro de minuit efface
+- [ ] La démo a été remise à zéro depuis votre propre essai (la remise à zéro de 7 h efface
       aussi les accords pour l'IA des comptes DEMO F) : l'examinateur doit voir la question
       « Fonctions IA » à sa première fonction IA.

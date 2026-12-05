@@ -22,11 +22,8 @@ Détails et captures : `publication-android.md`. Textes à coller : `contenu-de-
 - [ ] Sans être connecté : `https://assokit.fr/suppression-compte` et `/confidentialite` s'affichent.
 - [ ] `php seed-demo-formation.php --verifier` affiche les 5 comptes OK et « Démo opérationnelle » ;
       `tail -50 cron-demo-reset.log` montre « DEMO F régénérée » pour la nuit dernière.
-- [ ] **Heure de remise à zéro de la démo** (cPanel › Tâches Cron, ligne `cron-demo-reset.php`) :
-      `0 0 * * *` = minuit à Paris = **15 h en Californie**, en pleine journée des examinateurs.
-      Conseillé : **`0 7 * * *`** (22 h en Californie). Si vous le changez, remplacez dans
-      `contenu-de-l-application.md` § 2 `00:00 Paris time, 3 pm Pacific` par
-      `07:00 Paris time, 10 pm Pacific` (et de même dans les notes Apple).
+- [x] **Heure de remise à zéro de la démo** : cron `cron-demo-reset.php` réglé sur **`0 7 * * *`**
+      (22 h en Californie) le 05/12/2026 ; les notes Apple et Google le disent déjà.
 - [ ] **Démo protégée** : connecté au site en `admin@demo-f.assokit.fr`, `/abonnement` renvoie au
       tableau de bord ; la démo ne peut plus être résiliée ni supprimée par un visiteur.
 - [ ] phpMyAdmin : `SELECT slug,limit_adherents,limit_managers FROM asso_plans WHERE slug='pro-essai'`

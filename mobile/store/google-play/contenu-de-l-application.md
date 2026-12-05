@@ -34,10 +34,10 @@ Carte **Accès à l'application** › **Commencer** :
 
 Autres informations (anglais, pour l'examinateur — 484 caractères) :
 
-L'heure de remise à zéro est écrite (00:00 à Paris = 15 h en Californie, où sont les examinateurs : ce qu'ils ont créé disparaît à ce moment, leur session reste ouverte). **Si le cron `cron-demo-reset.php` passe à `0 7 * * *`** (conseillé, voir `ANDROID-PRODUCTION-DECEMBRE-2026.md`), remplacer `00:00 Paris time, 3 pm Pacific` par `07:00 Paris time, 10 pm Pacific`.
+L'heure de remise à zéro est écrite : 07:00 à Paris = 22 h en Californie (cron `cron-demo-reset.php` réglé sur `0 7 * * *` le 05/12/2026), hors des heures de travail des examinateurs ; leur session reste ouverte.
 
 ```
-Shared demo organisation "DEMO F" with sample data (reset daily at 00:00 Paris time, 3 pm Pacific: your changes are erased; e-mails and SMS are simulated). Open the app, tap "Se connecter", enter the e-mail and password. Then: home dashboard, bottom tabs (Projets, Membres, Plus), the "+" button, Plus > Factures, Agenda, Messages, Boîte mail. Privacy policy: login screen, or Plus > Paramètres > Politique de confidentialité. The app is in French. No purchase is possible in the app.
+Shared demo organisation "DEMO F" with sample data (reset daily at 07:00 Paris time, 10 pm Pacific: your changes are erased; e-mails and SMS are simulated). Open the app, tap "Se connecter", enter the e-mail and password. Then: home dashboard, bottom tabs (Projets, Membres, Plus), the "+" button, Plus > Factures, Agenda, Messages, Boîte mail. Privacy policy: login screen, or Plus > Paramètres > Politique de confidentialité. The app is in French. No purchase is possible in the app.
 ```
 
 3. **« Ajouter des instructions »** encore, pour un **deuxième jeu** (sert à montrer la suppression de compte) :
