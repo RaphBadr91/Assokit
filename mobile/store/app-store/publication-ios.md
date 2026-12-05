@@ -118,7 +118,7 @@ Questions posées au **premier** build, et réponses :
 |---|---|
 | *Do you want to log in to your Apple account?* | **Yes**, puis identifiant Apple, mot de passe et code à 6 chiffres reçu sur l'iPhone |
 | *Select a team* (si plusieurs) | L'équipe du compte Apple Developer d'Assokit |
-| *Bundle identifier fr.assokit.app is not registered… register it?* (si posée) | **Yes** |
+| *Bundle identifier fr.assokit.mobile is not registered… register it?* (si posée) | **Yes** |
 | *Generate a new Apple Distribution Certificate?* | **Yes** (EAS le garde) |
 | *Generate a new Apple Provisioning Profile?* | **Yes** |
 | *Would you like to set up Push Notifications for your project?* | **Yes** |
@@ -138,7 +138,7 @@ security » désactivé** (sinon le serveur devrait envoyer un jeton d'accès Ex
 
 ## Étape 3 — Créer la fiche de l'app dans App Store Connect (si elle n'existe pas)
 
-À faire **après** le build de l'étape 2, qui a enregistré l'identifiant `fr.assokit.app`
+À faire **après** le build de l'étape 2, qui a enregistré l'identifiant `fr.assokit.mobile`
 chez Apple (sinon il n'apparaît pas dans la liste).
 
 1. https://appstoreconnect.apple.com › **Apps** (*Mes apps*) › bouton **+** › **Nouvelle app**
@@ -148,7 +148,7 @@ chez Apple (sinon il n'apparaît pas dans la liste).
    - **Nom** : `Assokit – Gestion asso & TPE` (voir `fiche-app-store.md` § 1 ; si le nom
      est refusé car déjà pris, `Assokit – Asso & TPE`)
    - **Langue principale** : Français (France)
-   - **Identifiant de lot** (*Bundle ID*) : `fr.assokit.app`
+   - **Identifiant de lot** (*Bundle ID*) : `fr.assokit.mobile`
    - **SKU** : `assokit-ios`
    - **Accès utilisateur** : Accès complet
 3. **Créer**.
@@ -167,7 +167,7 @@ cd ~/assokit-build/mobile
 npx eas-cli@latest submit --platform ios --latest
 ```
 
-- Se connecter au compte Apple si demandé ; choisir l'app **Assokit** (`fr.assokit.app`) ;
+- Se connecter au compte Apple si demandé ; choisir l'app **Assokit** (`fr.assokit.mobile`) ;
   à la question *Generate a new App Store Connect API Key?* répondre **Yes** (EAS la garde
   pour les envois suivants).
 - Apple « traite » ensuite le build : **5 à 30 minutes**. Un e-mail « has completed

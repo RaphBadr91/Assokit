@@ -4,7 +4,7 @@ Application native **iOS + Android** construite avec **Expo**. Elle affiche l'ap
 Assokit (`https://assokit.fr`) dans une WebView native, avec splash screen, barre de statut aux
 couleurs Assokit, gestion du bouton retour Android, et **notifications push** (`expo-notifications`).
 
-- **Bundle ID iOS** : `fr.assokit.app`
+- **Bundle ID iOS** : `fr.assokit.mobile` (compte Apple FOCUS POINT AGENCY ; `fr.assokit.app` reste pris par l'ancien compte Apple)
 - **Package Android** : `fr.assokit.app`
 - **Avantage** : avec **EAS Build**, l'iOS se compile **dans le cloud** — pas besoin de Mac/Xcode
   pour builder. (Un compte Apple Developer reste requis pour *publier* sur l'App Store.)
