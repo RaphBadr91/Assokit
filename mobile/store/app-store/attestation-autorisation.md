@@ -21,8 +21,8 @@ intellectuelle sur le logiciel et la marque « Assokit » (marque INPI n° 26 52
 https://assokit.fr,
 
 autorise la société **FOCUS POINT AGENCY** [forme juridique, SIREN, adresse] à publier,
-distribuer et mettre à jour l'application mobile « Assokit » (identifiant iOS `fr.assokit.mobile`,
-Android `fr.assokit.app`) sur l'App Store d'Apple et sur Google Play, en son nom en tant que vendeur,
+distribuer et mettre à jour l'application mobile « Assokit » (identifiant iOS / Android
+`fr.assokit.app`) sur l'App Store d'Apple et sur Google Play, en son nom en tant que vendeur,
 pour une durée indéterminée, révocable à tout moment par écrit.
 
 Fait à [ville], le [date].
@@ -40,8 +40,8 @@ the "Assokit" software and trademark (French INPI trademark no. 26 5259962), als
 **RBPS** [legal form, company number, address], operator of the https://assokit.fr service,
 
 hereby authorize **FOCUS POINT AGENCY** [legal form, company number, address] to publish,
-distribute and update the "Assokit" mobile application (iOS identifier `fr.assokit.mobile`,
-Android identifier `fr.assokit.app`) on Apple's App Store and on Google Play, under its name as the seller, for an
+distribute and update the "Assokit" mobile application (iOS / Android identifier
+`fr.assokit.app`) on Apple's App Store and on Google Play, under its name as the seller, for an
 indefinite period, revocable at any time in writing.
 
 Signed in [city], on [date].

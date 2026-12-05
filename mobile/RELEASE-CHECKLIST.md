@@ -1,6 +1,6 @@
 # Assokit Mobile — Checklist de mise en ligne (App Store + Google Play)
 
-Application Expo SDK 57 / React Native 0.86 · bundle iOS `fr.assokit.mobile`, package Android `fr.assokit.app` · EAS project `dae894d1-…`.
+Application Expo SDK 57 / React Native 0.86 · bundle `fr.assokit.app` · EAS project `dae894d1-…`.
 Ce document liste tout ce qui reste à faire pour publier. ✅ = déjà en place · ⏳ = à faire.
 
 ---
@@ -35,7 +35,7 @@ Puis dans **App Store Connect → TestFlight**, le build apparaît après le tra
 test **interne** ne passe pas par la revue Apple.
 
 Prérequis : compte Apple Developer actif (99 $/an) et l'app créée dans App Store Connect avec le
-bundle `fr.assokit.mobile`. EAS gère les certificats de signature tout seul si tu le laisses faire.
+bundle `fr.assokit.app`. EAS gère les certificats de signature tout seul si tu le laisses faire.
 
 > ⚠️ `supportsTablet: true` dans `app.json` n'empêche **pas** TestFlight, mais obligera à fournir des
 > captures iPad le jour de la soumission en production. Voir §1.
@@ -76,7 +76,7 @@ Ces changements sont dans le code mais **ne prennent effet qu'au prochain build 
 | Point | État | Action |
 |-------|------|--------|
 | `version` 1.0.1 / `buildNumber` / `versionCode` | ✅ | 1.0.0 → 1.0.1 le 18/10/2026 (React Native 0.86.3 : les binaires 1.0.0 distribués ne doivent plus recevoir d'OTA, voir `store/app-store/conformite-ios.md` § A4) ; `eas.json` a `autoIncrement:true` + `appVersionSource:"remote"` → EAS gère l'incrément. |
-| `bundleIdentifier` iOS `fr.assokit.mobile`, `package` Android `fr.assokit.app` | ✅ | différents exprès : `fr.assokit.app` est réservé chez Apple par l'ancien compte (build TestFlight envoyé), non transférable avant une première publication. |
+| `bundleIdentifier` = `package` = `fr.assokit.app` | ✅ | cohérent. |
 | iOS `infoPlist` : Face ID, Caméra, Photos + `ITSAppUsesNonExemptEncryption:false` | ✅ | descriptions présentes (évite le prompt export chiffrement). |
 | Permissions Android (CAMERA, biometric) | ✅ | minimales. |
 | Icônes (1024²) + splash (2732²) | ✅ | présents dans `assets/`. |
@@ -122,7 +122,7 @@ eas submit --platform android --latest
 > et comptes DEMO F), captures `captures-6.9/`. La liste ci-dessous n'est qu'un rappel ; en cas de différence,
 > c'est ce dossier qui fait foi.
 
-- ⏳ Créer l'app (bundle `fr.assokit.mobile`, compte FOCUS POINT AGENCY).
+- ⏳ Créer l'app (bundle `fr.assokit.app`).
 - ⏳ **App Privacy** (« nutrition label ») : déclarer les données collectées. Assokit collecte au moins : e-mail/identifiant (compte), contenu utilisateur (via le compte web), usage. Caméra & Face ID = **locaux, non collectés**.
 - ⏳ **Politique de confidentialité URL** : https://assokit.fr/confidentialite
 - ⏳ **Captures d'écran** : iPhone 6.7" **et** 6.5" (obligatoires). iPad **si** `supportsTablet:true`.

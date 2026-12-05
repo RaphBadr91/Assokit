@@ -34,13 +34,6 @@ Détails et captures : `publication-ios.md`. Notes pour Apple : `age-et-revue.md
       Fight Mode », ni défi JavaScript sur `/connexion`, `/signup`, `/retirer-demande` et
       `/api/*`. Les évaluateurs sont aux États-Unis et l'app ne sait pas passer un défi.
 
-> **Compte Apple : FOCUS POINT AGENCY (équipe 3TQQRQ35QZ).** L'identifiant iOS est
-> `fr.assokit.mobile` : `fr.assokit.app` reste réservé par l'ancien compte Apple (un build
-> TestFlight y a été envoyé ; Apple ne transfère une app qu'après une première publication).
-> Le **nom** de l'app est lui aussi unique sur l'App Store : si l'ancien compte a une fiche
-> « Assokit – Gestion asso & TPE », renommez-la ou supprimez-la dans l'ancien compte
-> (App Store Connect › l'app › Informations › Supprimer l'app) pour libérer le nom.
-
 ## 3. Fabriquer l'app (sur votre ordinateur)
 
 Toujours dans un **dossier neuf**, jamais dans votre dossier qui contient `config.php`.
@@ -64,7 +57,7 @@ Réponses aux questions d'EAS :
 |---|---|
 | Log in to your Apple account? | **Yes**, puis identifiant Apple, mot de passe, code reçu sur l'iPhone |
 | Select a team | l'équipe Apple d'Assokit |
-| Register bundle identifier fr.assokit.mobile? | **Yes** |
+| Register bundle identifier fr.assokit.app? | **Yes** |
 | Generate a new Apple Distribution Certificate? | **Yes** |
 | Generate a new Apple Provisioning Profile? | **Yes** |
 | Set up Push Notifications for your project? | **Yes** |
@@ -82,7 +75,7 @@ Sur expo.dev › Credentials : laisser **« Enhanced push security » désactiv�
 
 ## 4. App Store Connect (appstoreconnect.apple.com › Apps › Assokit)
 
-- [ ] Créer l'app si besoin : bundle `fr.assokit.mobile`, SKU `assokit-ios`, français.
+- [ ] Créer l'app si besoin : bundle `fr.assokit.app`, SKU `assokit-ios`, français.
 - [ ] Champ **Version** : `1.0.1`.
 - [ ] **Fiche** : textes de `fiche-app-store.md`. Ni prix, ni « essai », ni « abonnement ».
 - [ ] **Captures** : celles du dossier `captures-6.9/` (8 images, dans l'ordre).
