@@ -1,0 +1,83 @@
+ACCÈS POUR LES ÉVALUATEURS — À COPIER-COLLER
+============================================
+
+######## APPLE — App Store Connect › Assokit › version 1.0.1 › Informations pour la vérification de l'app ########
+
+Connexion requise : COCHÉE
+Nom d'utilisateur : admin@demo-f.assokit.fr
+Mot de passe      : DemoFormation2026!
+
+Coordonnées (non publiques, à remplir avec VOS vraies informations) :
+Prénom / Nom / Téléphone au format +33 6 ... / E-mail : contact@assokit.fr
+
+Notes (copier tout le texte entre les deux lignes ----, 3928 caractères sur 4000) :
+----
+Assokit is the iPhone companion app of assokit.fr, a management service for French associations and small businesses. The app is in French.
+
+SIGN-IN
+Use the account in Sign-In Information: admin@demo-f.assokit.fr / DemoFormation2026!
+Administrator of "DEMO F", a sample organisation with fictional data. Its e-mails and texts are simulated. Data is reset daily at 07:00 Paris time (10 pm Pacific): your changes are erased, you stay signed in.
+
+WHAT TO LOOK AT (native screens)
+- Home: key figures, today's events, quick actions.
+- Tabs: Projets, Membres, "+" (new invoice, quote, client, member, fee received, event, project, grant), Plus.
+- Plus: Factures, Devis, Clients, Agenda, Cotisations, Subventions, Assemblées, Messages, Boîte mail, Coach IA, Paramètres, Support.
+- "+" > "Scanner une facture": photo of a supplier invoice, amounts read by AI. Camera access is asked only then.
+- Cotisations > "Enregistrer un paiement" only records a fee paid to the association offline; nothing is paid in the app.
+- Amounts shown are the organisation's own bookkeeping, not prices of our service.
+
+NOTHING IS SOLD IN THE APP
+Organisations choose and pay for their Assokit plan on the web, not in the app: no in-app purchase, price, trial, upgrade button or purchase link. Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; features not included are greyed out with a neutral message. A free companion app (3.1.3(f), 3.1.3(c)).
+
+PAYMENTS TO ORGANISATIONS
+On the web, an organisation can link its own Stripe account to be paid by its clients and members. The app only offers "Partager le lien de paiement" (share sheet); these pages open in Safari and our server refuses checkout to the app (3.1.3(e), 3.2.2(iv)).
+
+NEW ORGANISATIONS: ACCOUNT REQUEST
+"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". "Retirer ma demande" (Withdraw my request), on that page or on the "Demande non validée" screen after a refusal, withdraws a pending or refused request and erases its data.
+
+ACCOUNT DELETION (5.1.1(v))
+Plus > Paramètres > "Supprimer mon compte (RGPD)" at the bottom > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
+- Shared demo accounts cannot be deleted: the admin is the only administrator (reason shown); membre@demo-f.assokit.fr / DemoFormation2026! shows the flow up to the last step (message shown).
+- For a real deletion, withdraw an account request (above): account and data are erased.
+
+USER-GENERATED CONTENT
+Messages and documents are shared only inside one organisation, between invited members; no public profiles. In Plus > Messages, long-press a message to report it or hide its author; admins can delete it. A report opens a support ticket. Our terms have a zero-tolerance policy for objectionable content and abusive users: reports are reviewed within 24 hours, offending content is removed and its author can be excluded.
+
+STAFF AREA
+The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
+
+PUBLISHER
+Assokit belongs to Raphaël Badr Pujol-Siwane (assokit.fr/mentions-legales), who authorizes this developer account to publish it; written authorization available on request.
+
+PRIVACY
+No advertising, no tracking, no analytics SDK. AI features send only the needed content to Anthropic, after an in-app consent prompt (Paramètres > Fonctions IA). The web view only shows assokit.fr; other links open in Safari. Privacy policy: Paramètres and the sign-in screen.
+----
+
+
+######## GOOGLE PLAY — Play Console › Contenu de l'application › Accès à l'application ########
+
+Cocher « Tout ou partie des fonctionnalités sont soumises à des restrictions », puis « Ajouter des instructions » 3 fois.
+Pour chaque jeu : DÉCOCHER « Aucune autre information n'est nécessaire » et coller le texte dans « Autres informations ».
+
+--- Jeu 1 ---
+Nom des instructions : Compte de démonstration (administrateur)
+Nom d'utilisateur    : admin@demo-f.assokit.fr
+Mot de passe         : DemoFormation2026!
+Autres informations :
+Shared demo organisation "DEMO F" with sample data (reset daily at 07:00 Paris time, 10 pm Pacific: your changes are erased; e-mails and SMS are simulated). Open the app, tap "Se connecter", enter the e-mail and password. Then: home dashboard, bottom tabs (Projets, Membres, Plus), the "+" button, Plus > Factures, Agenda, Messages, Boîte mail. Privacy policy: login screen, or Plus > Paramètres > Politique de confidentialité. The app is in French. No purchase is possible in the app.
+
+--- Jeu 2 ---
+Nom des instructions : Compte membre (suppression de compte)
+Nom d'utilisateur    : membre@demo-f.assokit.fr
+Mot de passe         : DemoFormation2026!
+Autres informations :
+Use this member account to test account deletion: Plus > Paramètres > "Supprimer mon compte (RGPD)" (bottom) > password > "Supprimer définitivement". This shared demo account is protected so the demo stays usable: the last step says deletion is disabled here, and nothing is deleted. On a real account this step anonymises the personal data at once and signs the user out. The admin cannot delete itself (only admin; reason shown). Web page: https://assokit.fr/suppression-compte
+
+--- Jeu 3 ---
+Nom des instructions : Espace réservé à l'équipe Assokit (information)
+Nom d'utilisateur    : admin@demo-f.assokit.fr
+Mot de passe         : DemoFormation2026!
+Autres informations :
+The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
+
+Ensuite : Tester et publier › Rapport de pré-lancement › Paramètres › mêmes identifiants (admin@demo-f.assokit.fr / DemoFormation2026!).
