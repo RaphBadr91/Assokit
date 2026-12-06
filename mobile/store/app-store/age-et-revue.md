@@ -218,7 +218,7 @@ STAFF AREA
 The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
 
 PUBLISHER
-Published by FOCUS POINT AGENCY (developer account) with the written authorization of the Assokit rights holder, Raphaël Badr Pujol-Siwane (assokit.fr/mentions-legales), available on request.
+Assokit belongs to Raphaël Badr Pujol-Siwane (assokit.fr/mentions-legales), who authorizes this developer account to publish it; written authorization available on request.
 
 PRIVACY
 No advertising, no tracking, no analytics SDK. AI features send only the needed content to Anthropic, after an in-app consent prompt (Paramètres > Fonctions IA). The web view only shows assokit.fr; other links open in Safari. Privacy policy: Paramètres and the sign-in screen.
