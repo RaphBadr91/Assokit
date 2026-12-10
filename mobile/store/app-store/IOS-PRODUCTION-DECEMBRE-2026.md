@@ -39,6 +39,11 @@ Détails et captures : `publication-ios.md`. Notes pour Apple : `age-et-revue.md
 > `fr.assokit.app` n'est pas disponible pour FOCUS POINT AGENCY. Le transfert vers FOCUS POINT
 > AGENCY se fera après la première publication (section 9).
 
+> **iOS 27 (corrigé le 10/12/2026)** : le build 1.0.1 (45), fait avec Xcode 27, se fermait au
+> lancement (« UIScene life cycle is required »). Correctif officiel d'Expo : expo 57.0.34 et
+> `expo-build-properties` avec `ios.enableSceneSupport: true` (app.json). Il faut un **nouveau
+> build** iOS (et Android, mêmes dépendances natives) : une mise à jour à distance ne suffit pas.
+
 ## 3. Fabriquer l'app (sur votre ordinateur)
 
 Toujours dans un **dossier neuf**, jamais dans votre dossier qui contient `config.php`.
