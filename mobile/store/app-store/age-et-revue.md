@@ -30,6 +30,9 @@ thèmes. Réponses :
 | Contenu généré par les utilisateurs (*User-Generated Content*) | **Oui** | Projets, documents, comptes rendus partagés **à l'intérieur d'une association** |
 | Messagerie et discussion (*Messaging and Chat*) | **Oui** | Canaux de discussion entre membres d'une même association |
 | Publicité (*Advertising*) | **Non** | Aucune publicité, ni de tiers ni d'Assokit |
+| Fonctions de réseau social (*Social Media Capabilities* : fil ou découverte de contenus publics) | **Non** | Pas de fil public ni de profils publics : messages et documents restent dans une association |
+| Localisation partagée (*Shared Location*) | **Non** | L'app n'accède pas à la localisation |
+| Rencontres et relations (*Dating and Relationships*) | **Non** | Aucune fonction de rencontre ni de compagnon virtuel |
 
 ### Thèmes (fréquence : Aucune / Rare / Fréquente)
 
@@ -135,9 +138,9 @@ Obligatoire pour être distribué dans l'UE (donc en France). App Store Connect 
 le compte) : déclarer **« Je suis un professionnel »** (*trader*) — Assokit est un service
 commercial. Apple demande alors une **adresse, un téléphone et un e-mail**, vérifiés par
 code, et **les affiche sur la fiche App Store dans l'UE**. Le compte Apple Developer étant
-au nom de **FOCUS POINT AGENCY**, ce sont les coordonnées professionnelles de cette société
-(son adresse, son téléphone, `contact@assokit.fr` ou l'e-mail de l'agence) qui sont
-demandées, pas des coordonnées personnelles.
+utilisé pour la publication étant **l'ancien compte** (transfert vers FOCUS POINT AGENCY après
+la première publication), ce sont les coordonnées professionnelles de **son titulaire** qui
+sont demandées (adresse, téléphone, `contact@assokit.fr`).
 
 ---
 
@@ -172,7 +175,7 @@ compte. Les comptes gardent leur identifiant d'une nuit à l'autre : la remise �
 | Téléphone | `[+33 6 XX XX XX XX]` (format international, joignable en anglais aux heures de bureau américaines si possible) |
 | E-mail | `contact@assokit.fr` |
 
-### Notes (en anglais, 3946 caractères sur 4 000)
+### Notes (en anglais, 3928 caractères sur 4 000)
 
 **Mis à jour le 03/12/2026 (fonction non documentée, règle 2.3.1 a)** : ajout du paragraphe STAFF AREA, qui déclare l'espace d'administration réservé aux comptes de l'équipe Assokit (`is_founder` côté serveur ; raccourcis `FOUNDER_SHORTCUTS` de `mobile/App.js`, API `api/app-founder-*.php`). Un espace caché découvert dans le binaire est traité comme une fonction non documentée ; le même texte est dans `../google-play/contenu-de-l-application.md` § 2. Pour rester sous 4 000 : dans l'introduction, la liste des fonctions (déjà dans WHAT TO LOOK AT) et « non-profit » retirés ; phrase « Retirer ma demande » resserrée ; PUBLISHER resserré (« service operated by RBPS » retiré, la page mentions légales le dit) ; « donors », « Thank you for your review. » retirés ; deux tournures raccourcies. Recompté par programme : 3946 caractères Unicode (autant d'unités UTF-16), 3960 octets UTF-8, 3984 avec les 38 retours à la ligne comptés double (CR LF).
 

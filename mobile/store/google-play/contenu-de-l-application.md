@@ -225,6 +225,7 @@ Avec les permissions actuelles, **aucun formulaire de déclaration n'est demand�
 | `WAKE_LOCK`, `com.google.android.c2dm.permission.RECEIVE` | Ajoutées par Firebase Cloud Messaging (réception des notifications) | Aucune (permissions « normales ») |
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Connexion au serveur assokit.fr | Aucune |
 | `READ/WRITE_EXTERNAL_STORAGE` (Android 12 et moins seulement) | Ajoutées par les modules image et fichiers | Aucune |
+| Permissions « normales » ajoutées par des bibliothèques : badges du lanceur (ShortcutBadger, via expo-notifications), `BIND_GET_INSTALL_REFERRER_SERVICE` (via expo-application), `fr.assokit.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (interne androidx) | Affichées dans l'Explorateur d'app bundle | Aucune |
 
 **Bloquées** dans `app.json › android.blockedPermissions` (le manifeste généré porte `tools:node="remove"`, vérifié par `npx expo prebuild --platform android` le 03/12/2026) : `com.google.android.gms.permission.AD_ID` (identifiant publicitaire) et `android.permission.SYSTEM_ALERT_WINDOW` (« afficher par-dessus les autres applis », ajoutée par React Native pour le mode développement et inutile dans l'app publiée). `RECORD_AUDIO` est aussi retirée (micro désactivé dans le module appareil photo).
 

@@ -85,7 +85,7 @@ PROJETS
 • Un bilan analytique par projet, exportable en PDF
 
 AGENDA ET ASSEMBLÉES GÉNÉRALES
-• Agenda partagé et événements avec les réponses des participants
+• Agenda partagé de vos événements
 • Liste de vos assemblées générales et de vos sessions d'émargement
 
 FACTURATION
@@ -94,8 +94,6 @@ FACTURATION
 
 COMPTABILITÉ
 • Recettes et dépenses, comptabilité analytique par projet
-• Notes de frais
-• Export du fichier des écritures comptables (FEC)
 
 SUBVENTIONS
 • Suivi de vos demandes et de leurs échéances de dépôt et de compte rendu
@@ -112,8 +110,7 @@ UNE IA QUI VOUS FAIT GAGNER DU TEMPS
 
 VOS DONNÉES PROTÉGÉES
 • Hébergement en France
-• Conformité RGPD : export et suppression de vos données à tout moment
-• Double authentification
+• Conformité RGPD : suppression de votre compte depuis l'application
 • Aucune publicité, aucune revente de données
 
 UN COMPTE ASSOKIT EST NÉCESSAIRE
@@ -122,7 +119,7 @@ Votre compte vous est créé par votre association ou votre entreprise. Nouvelle
 Une question ? Écrivez-nous à contact@assokit.fr
 ```
 
-2663 caractères.
+2536 caractères (recomptés le 12/12/2026 : FEC, double authentification, export RGPD, notes de frais et réponses des participants retirés, introuvables dans l'app).
 
 ### Ce qui a été écarté, et pourquoi
 
@@ -230,8 +227,9 @@ Vérifié dans `mentions-legales.php` : **RBPS exploite** le site et le service,
 INPI n° 26 5259962) est **Raphaël Badr Pujol-Siwane**. Le champ Copyright d'Apple attend le
 titulaire des droits exclusifs : c'est lui.
 
-Le compte Apple Developer est au nom de **FOCUS POINT AGENCY** : c'est elle qui apparaîtra
-comme **vendeur** (« Seller ») sur la fiche. Le champ Copyright reste celui du **titulaire
+Le vendeur (« Seller ») affiché sur la fiche est le **titulaire du compte Apple Developer
+qui publie** (l'ancien compte, celui du build TestFlight ; transfert vers FOCUS POINT AGENCY
+après la première publication, `IOS-PRODUCTION-DECEMBRE-2026.md` § 9). Le champ Copyright reste celui du **titulaire
 des droits**, Raphaël Badr Pujol-Siwane : vendeur et titulaire des droits peuvent être
 différents. Les notes de vérification le précisent (rubrique « PUBLISHER » de
 `age-et-revue.md`) et `attestation-autorisation.md` contient l'autorisation de publication
@@ -273,6 +271,6 @@ France »).
 | Nom | 30 | 28 |
 | Sous-titre | 30 | 30 |
 | Texte promotionnel | 170 | 132 |
-| Description | 4 000 | 2663 |
+| Description | 4 000 | 2536 |
 | Mots-clés | 100 | 94 caractères (97 octets) |
 | Notes de version | 4 000 | 286 |

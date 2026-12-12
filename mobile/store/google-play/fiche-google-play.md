@@ -49,7 +49,7 @@ PROJETS
 • Un bilan analytique par projet, exportable en PDF
 
 AGENDA ET ASSEMBLÉES GÉNÉRALES
-• Agenda partagé et événements avec les réponses des participants
+• Agenda partagé de vos événements
 • Liste de vos assemblées générales et de vos sessions d'émargement
 
 FACTURATION
@@ -58,8 +58,6 @@ FACTURATION
 
 COMPTABILITÉ
 • Recettes et dépenses, comptabilité analytique par projet
-• Notes de frais
-• Export du fichier des écritures comptables (FEC)
 
 SUBVENTIONS
 • Suivi de vos demandes et de leurs échéances de dépôt et de compte rendu
@@ -76,8 +74,7 @@ UNE IA QUI VOUS FAIT GAGNER DU TEMPS
 
 VOS DONNÉES PROTÉGÉES
 • Hébergement en France
-• Conformité RGPD : export et suppression de vos données à tout moment
-• Double authentification
+• Conformité RGPD : suppression de votre compte depuis l'application
 • Aucune publicité, aucune revente de données
 
 UN COMPTE ASSOKIT EST NÉCESSAIRE
@@ -86,7 +83,7 @@ L'application est réservée aux structures qui utilisent Assokit : connectez-vo
 Une question ? Écrivez-nous à contact@assokit.fr
 ```
 
-2 637 caractères (recomptés le 03/12/2026 ; 3 012 avant l'alignement).
+2 510 caractères (recomptés le 12/12/2026 : FEC, double authentification, export RGPD, notes de frais et réponses des participants retirés, introuvables dans l'app ; 2 637 avant).
 
 ### Ce qui a été retiré (03/12/2026)
 
@@ -185,5 +182,5 @@ Vérifié dans le code :
 |---|---|---|
 | Nom | 30 | 28 |
 | Description courte | 80 | 72 |
-| Description complète | 4 000 | 2 637 |
+| Description complète | 4 000 | 2 510 |
 | Notes de version 1.0.1 | 500 | 319 |

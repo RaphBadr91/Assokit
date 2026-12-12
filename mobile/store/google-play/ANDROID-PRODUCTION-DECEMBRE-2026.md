@@ -45,14 +45,16 @@ npx eas-cli@latest build --platform android --profile production
 - Ce build contient déjà la permission « par-dessus les autres applis » **bloquée** et la petite
   **icône de notification** (carré Assokit blanc, teinte verte) : rien à faire.
 - Télécharger le `.aab` : expo.dev › projet assokit › Builds › Android › **Download**.
+- **Uniquement un `.aab` fabriqué après le 10/12/2026** (mise à jour Expo 57.0.34) : les plus
+  anciens ne doivent être ni importés ni promus.
 
 ## 4. Play Console › Créer l'application, puis « Contenu de l'application »
 
 - [ ] Nom `Assokit – Gestion asso & TPE`, Français (France), **Application**, **Gratuite**.
 - [ ] **Accès à l'application** : « Tout ou partie des fonctionnalités sont soumises à des
-      restrictions » ; **deux** jeux d'identifiants, `admin@demo-f.assokit.fr` puis
-      `membre@demo-f.assokit.fr`, mot de passe `DemoFormation2026!`, avec les textes anglais de
-      `contenu-de-l-application.md` § 2. Mêmes identifiants admin dans **Tester et publier ›
+      restrictions » ; **trois** jeux d'identifiants à copier depuis `../ACCES-EVALUATEURS.txt`
+      (administrateur, membre, et l'information sur l'espace réservé à l'équipe Assokit), mot de
+      passe `DemoFormation2026!`. Mêmes identifiants admin dans **Tester et publier ›
       Rapport de pré-lancement › Paramètres**.
 - [ ] **Annonces** : Non. **Identifiant publicitaire** : Non.
 - [ ] **Classification (IARC)** : « Utilitaire, productivité, communication ou autre » ; interaction
@@ -84,7 +86,8 @@ npx eas-cli@latest build --platform android --profile production
 - [ ] Pays : France (en option Belgique, Suisse, Luxembourg, Monaco). **Publication gérée** activée.
 - [ ] Juste avant : se connecter dans l'app avec les deux comptes de démo. Ne pas envoyer dans
       l'heure qui précède la remise à zéro. Pendant l'examen, ne jamais la lancer à la main.
-- [ ] Release › même `.aab` (ou « Promouvoir » depuis le test fermé) › **Envoyer pour examen**.
+- [ ] Release › le `.aab` d'après le 10/12/2026 (versionCode le plus élevé ; « Promouvoir » seulement
+      si la release de test contient ce `.aab`) › **Envoyer pour examen**.
 
 Sur Android, le bouton « Créer mon espace » crée un vrai espace en essai de 14 jours
 (ensuite accès limité, aucun achat dans l'app).

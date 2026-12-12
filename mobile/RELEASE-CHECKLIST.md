@@ -65,7 +65,7 @@ cd ~/assokit-build/mobile && git pull && npx eas-cli@latest update --channel pro
 Ces changements sont dans le code mais **ne prennent effet qu'au prochain build EAS** :
 - ✅ 03/12/2026 (Android, natif : premier `.aab`) : `app.json › android.blockedPermissions` bloque aussi `SYSTEM_ALERT_WINDOW` ; plugin `expo-notifications` avec `icon` `./assets/notification-icon.png` (96 × 96, blanc sur transparent) et `color` `#059669`. Vérifié par `npx expo prebuild --platform android --no-install` (manifeste : `tools:node="remove"`, `meta-data` `default_notification_icon` / `default_notification_color`). Sans effet sur iOS (`npx expo export --platform ios` compile toujours).
 - ✅ 03/12/2026 (`UI_REV` `2026-12-ios-prod`) : le bouton « Se connecter avec Face ID » redemande Face ID ; le jeton push est renvoyé au retour au premier plan et après une session perdue ; la permission des notifications est demandée après l'écran d'accueil, plus en même temps que Face ID. JavaScript seul : dans le build soumis à Apple, puis en OTA pour les builds déjà installés.
-- ✅ Sécurité : auto-login biométrique fail-closed, validation stricte du domaine (`isAssokitUrl`), `originWhitelist` HTTPS uniquement, permission Android `READ_EXTERNAL_STORAGE` retirée.
+- ✅ Sécurité : auto-login biométrique fail-closed, validation stricte du domaine (`isAssokitUrl`), `originWhitelist` HTTPS uniquement, permission Android `READ_EXTERNAL_STORAGE` retirée de `app.json` (les modules l'ajoutent encore, limitée à Android 12 et moins).
 - ✅ Fonctionnel : message chat non perdu sur échec, scan facture MIME réel, raccourcis TPE Devis/Recettes natifs, menu « Plus » filtré par profil.
 - ✅ Accessibilité : labels sur champs / œil mot de passe / switch, contraste MUTE relevé.
 
