@@ -241,7 +241,7 @@ render_sidebar('mairie-dashboard');
 
 
   <!-- 2 COLONNES : TOP 5 ASSO + TOP 5 PROJETS -->
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;margin-bottom:18px;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)) !important;gap:14px;margin-bottom:18px;">
 
     <!-- TOP 5 ASSOCIATIONS ACTIVES -->
     <?php if (!empty($top_assos)): ?>

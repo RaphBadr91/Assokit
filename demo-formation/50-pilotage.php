@@ -114,7 +114,7 @@ function df_seed_pilotage(): void
                         . "{$c['retard_nb']} factures clients sont en retard pour " . $eur($c['retard_eur']) . ($c['retard_client'] ? ", la plus ancienne chez {$c['retard_client']}" : '') . '. '
                         . ($c['subv_nom'] ? "Le dossier « {$c['subv_nom']} » est à déposer dans {$c['subv_j']} jours. " : '')
                         . "{$c['cotis_semaine']} cotisations encaissées cette semaine et {$c['devis_envoyes']} devis en attente de réponse.";
-                $hl = ["{$c['nouveaux30']} nouveaux adhérents en 30 jours", 'Le PLIE atteint 14 sorties positives sur 40 à mi-parcours', 'Le module Word de la Ville de Démoville noté 4,7/5'];
+                $hl = ["{$c['nouveaux30']} nouveaux adhérents en 30 jours", 'Le PLIE atteint 14 sorties positives sur 40 à mi-parcours', 'Le module bureautique de la Ville noté 4,7/5'];
                 $wa = ["{$c['retard_nb']} factures en retard (" . $eur($c['retard_eur']) . ')', 'Stage de remobilisation : budget consommé à 94 %'];
                 $re = [['icon' => '📞', 'title' => 'Relancer les factures en retard', 'why' => 'Trois relances suffisent souvent à récupérer la moitié du montant.'],
                        ['icon' => '📅', 'title' => 'Boucler le dossier de subvention', 'why' => $c['subv_nom'] ? "L'échéance de « {$c['subv_nom']} » tombe dans {$c['subv_j']} jours." : 'Une échéance approche.'],

@@ -77,7 +77,7 @@ function df_seed_agenda(): void
         [-17, ['10:00', '12:00'], 'Comité de suivi Fondation', 'meeting', 'blue', 'Visio (Teams)', 'plie', 'insertion', 'project_only', 'Point d\'étape avec Claire Vasseur.'],
         [-10, ['18:00', '21:00'], 'Soirée de rentrée bénévoles', 'internal', 'teal', 'Locaux DEMO F', null, 'evenements', 'organization', 'Accueil des nouveaux bénévoles, buffet partagé.'],
         [-3, ['09:00', '12:30'], 'Jury de certification Pix', 'workshop', 'purple', 'Salle informatique', 'pass-numerique', 'formatrice', 'organization', '12 candidats.'],
-        [0, ['17:30', '19:00'], 'Café des langues', 'public', 'green', 'Médiathèque de Massy', 'fle-automne', 'benevole', 'public', 'Pratiquer le français autour d\'un café, ouvert à tous.'],
+        [0, ['17:30', '19:00'], 'Café des langues', 'public', 'green', 'Médiathèque de Démoville', 'fle-automne', 'benevole', 'public', 'Pratiquer le français autour d\'un café, ouvert à tous.'],
         [0, ['19:00', '20:30'], 'Réunion de bureau', 'meeting', 'blue', 'Salle Hopper', null, 'admin', 'organization', 'Préparation de l\'assemblée générale.'],
         [1, ['10:00', '12:00'], 'RDV OPCO — plan de formation', 'meeting', 'blue', 'Visio', 'clea', 'salarie', 'organization', 'Financement de la certification CléA.'],
         [[2, 4], null, 'Formation SST — Ville (client)', 'workshop', 'red', 'Démoville — Hôtel de ville', 'bureautique-mairie', 'formatrice', 'organization', 'Sauveteur secouriste du travail, 12 agents.'],
@@ -139,12 +139,12 @@ function df_seed_evenements_publics(): void
     $liste = [
         // [titre, jour, début, fin, lieu, adresse, max, projet, [oui, peut-être, non], statut]
         ['Forum de l\'emploi & de l\'alternance', 5, '14:00', '18:00', 'Salle Jean-Moulin', '2 avenue Jean-Moulin, 91300 Massy', 120, 'job-dating', [78, 14, 6], 'published'],
-        ['Café des langues', 0, '17:30', '19:00', 'Médiathèque de Massy', 'Place de France, 91300 Massy', 25, 'fle-automne', [22, 3, 1], 'published'],
+        ['Café des langues', 0, '17:30', '19:00', 'Médiathèque de Démoville', 'Place de France, 91300 Massy', 25, 'fle-automne', [22, 3, 1], 'published'],
         ['Journée portes ouvertes', 12, '10:00', '17:00', 'Locaux DEMO F', '12 rue des Ateliers, 91300 Massy', null, null, [41, 12, 3], 'published'],
         ['Remise des certificats Pix & DELF', 19, '18:00', '20:00', 'Salle des fêtes', '1 place de la Mairie, 91300 Massy', 80, 'delf-b1', [35, 10, 2], 'published'],
         ['Soirée solidaire de fin d\'année', 42, '18:30', '22:00', 'Salle des fêtes', '1 place de la Mairie, 91300 Massy', 150, null, [18, 9, 1], 'published'],
         ['Rentrée solidaire — inscriptions', -27, '10:00', '17:00', 'Locaux DEMO F', '12 rue des Ateliers, 91300 Massy', null, null, [64, 7, 5], 'published'],
-        ['Conférence « Le numérique pour tous »', -52, '18:30', '20:30', 'Médiathèque de Massy', 'Place de France, 91300 Massy', 60, 'pass-numerique', [37, 6, 4], 'published'],
+        ['Conférence « Le numérique pour tous »', -52, '18:30', '20:30', 'Médiathèque de Démoville', 'Place de France, 91300 Massy', 60, 'pass-numerique', [37, 6, 4], 'published'],
         ['Sortie culturelle au musée', 8, '13:30', '18:00', 'Paris', 'Palais de la Porte Dorée, 75012 Paris', 20, 'fle-automne', [9, 0, 0], 'cancelled'],
     ];
     $membres = df_tous_membres();

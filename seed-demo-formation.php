@@ -76,6 +76,15 @@ function df_verifier(PDO $pdo, callable $dire): array
         }
         $dire(sprintf('  %-32s %s', $email, $etat));
     }
+    // Compte de la collectivité de démonstration (demo-formation/60-collectivite.php).
+    // Signalé ici, sans bloquer : DEMO F n'en dépend pas.
+    try {
+        require_once __DIR__ . '/demo-formation/60-collectivite.php';
+        $pc = dfc_controle();
+        $dire(sprintf('  %-32s %s', DFC_LOCAL . '@' . DF_DOMAINE, $pc ? 'À VÉRIFIER : ' . implode(', ', $pc) : 'OK'));
+    } catch (Throwable $e) {
+        $dire(sprintf('  %-32s %s', 'collectivite@' . DF_DOMAINE, 'contrôle impossible : ' . $e->getMessage()));
+    }
     $dire('');
 
     // Écrans : chaque ligne doit être non nulle, sinon l'écran est vide devant le prospect.

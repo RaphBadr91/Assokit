@@ -157,8 +157,9 @@ App Store Connect › onglet **Distribution** › version **iOS 1.0.1** › tout
 | Nom d'utilisateur | `admin@demo-f.assokit.fr` |
 | Mot de passe | `DemoFormation2026!` |
 
-Le second compte (membre, pour la suppression de compte) est donné dans les notes : la
-console n'a qu'un seul couple identifiant / mot de passe.
+Le second compte (membre, pour la suppression de compte) et le troisième (collectivité,
+pour l'aperçu 9, depuis le 13/12/2026) sont donnés dans les notes : la console n'a qu'un seul
+couple identifiant / mot de passe.
 
 Vérifié dans le code : ces comptes n'ont pas de double authentification, leur mot de passe
 ne peut pas être changé (`demo-guard.php`), les e-mails et SMS qu'ils envoient sont
@@ -175,7 +176,11 @@ compte. Les comptes gardent leur identifiant d'une nuit à l'autre : la remise �
 | Téléphone | `[+33 6 XX XX XX XX]` (format international, joignable en anglais aux heures de bureau américaines si possible) |
 | E-mail | `contact@assokit.fr` |
 
-### Notes (en anglais, 3928 caractères sur 4 000)
+### Notes (en anglais, 3953 caractères sur 4 000)
+
+**Mis à jour le 13/12/2026 (aperçu 9, chemin de l'examinateur)** : LOCAL AUTHORITIES dit maintenant « scroll to "Mes associations" » : la liste de l'aperçu 9 est en bas de la page, sous le tableau de bord, comme le dit déjà le jeu 4 de Google Play. Pour rester sous 4 000 : « (assokit.fr page shown in the app) » devient « (assokit.fr page in the app) ». Recompté par programme : 3953 caractères Unicode (autant d'unités UTF-16), 3971 octets UTF-8, 3994 avec les 41 retours à la ligne comptés double (CR LF) ; marge de 6 caractères. Le bloc est identique, caractère pour caractère, à celui de `../ACCES-EVALUATEURS.txt`.
+
+**Mis à jour le 13/12/2026 (aperçu 9, collectivités et mairies)** : ajout du paragraphe LOCAL AUTHORITIES, qui donne le compte `collectivite@demo-f.assokit.fr` (même mot de passe) et le chemin jusqu'à l'écran de l'aperçu 9 (« Ouvrir l’espace collectivité », puis « Mes associations »), en précisant que cet espace est une page d'assokit.fr affichée dans l'app. Sans ce compte, l'examinateur ne peut pas retrouver l'écran de l'aperçu 9 (règle 2.3.1). **Ce compte n'existe pas encore en production** : voir la case à cocher ajoutée dans « Avant chaque envoi en vérification ». Tant qu'il n'existe pas, retirez ce paragraphe, l'aperçu 9 et la rubrique « COLLECTIVITÉS ET MAIRIES » de la description. Pour rester sous 4 000 : liste du « + » raccourcie (sans client ni « fee received », déjà expliqué à la ligne Cotisations), « Clients » et « Assemblées » retirés de la liste Plus, la phrase sur l'écran « Votre espace est en cours de validation » retirée (« on that page » devient « on the pending-request page »), STAFF AREA resserré (« manage customer spaces » et « shows no purchase option » retirés), « (reason shown) », « (message shown) » et « at the bottom » retirés. Recompté par programme : 3949 caractères Unicode (autant d'unités UTF-16), 3967 octets UTF-8, 3990 avec les 41 retours à la ligne comptés double (CR LF).
 
 **Mis à jour le 03/12/2026 (fonction non documentée, règle 2.3.1 a)** : ajout du paragraphe STAFF AREA, qui déclare l'espace d'administration réservé aux comptes de l'équipe Assokit (`is_founder` côté serveur ; raccourcis `FOUNDER_SHORTCUTS` de `mobile/App.js`, API `api/app-founder-*.php`). Un espace caché découvert dans le binaire est traité comme une fonction non documentée ; le même texte est dans `../google-play/contenu-de-l-application.md` § 2. Pour rester sous 4 000 : dans l'introduction, la liste des fonctions (déjà dans WHAT TO LOOK AT) et « non-profit » retirés ; phrase « Retirer ma demande » resserrée ; PUBLISHER resserré (« service operated by RBPS » retiré, la page mentions légales le dit) ; « donors », « Thank you for your review. » retirés ; deux tournures raccourcies. Recompté par programme : 3946 caractères Unicode (autant d'unités UTF-16), 3960 octets UTF-8, 3984 avec les 38 retours à la ligne comptés double (CR LF).
 
@@ -194,11 +199,14 @@ Administrator of "DEMO F", a sample organisation with fictional data. Its e-mail
 
 WHAT TO LOOK AT (native screens)
 - Home: key figures, today's events, quick actions.
-- Tabs: Projets, Membres, "+" (new invoice, quote, client, member, fee received, event, project, grant), Plus.
-- Plus: Factures, Devis, Clients, Agenda, Cotisations, Subventions, Assemblées, Messages, Boîte mail, Coach IA, Paramètres, Support.
+- Tabs: Projets, Membres, "+" (new invoice, quote, member, event, project, grant…), Plus.
+- Plus: Factures, Devis, Agenda, Cotisations, Subventions, Messages, Boîte mail, Coach IA, Paramètres, Support.
 - "+" > "Scanner une facture": photo of a supplier invoice, amounts read by AI. Camera access is asked only then.
 - Cotisations > "Enregistrer un paiement" only records a fee paid to the association offline; nothing is paid in the app.
 - Amounts shown are the organisation's own bookkeeping, not prices of our service.
+
+LOCAL AUTHORITIES (screenshot 9)
+collectivite@demo-f.assokit.fr / DemoFormation2026! > "Ouvrir l’espace collectivité" (assokit.fr page in the app) > scroll to "Mes associations": associations followed by a fictional town.
 
 NOTHING IS SOLD IN THE APP
 Organisations choose and pay for their Assokit plan on the web, not in the app: no in-app purchase, price, trial, upgrade button or purchase link. Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; features not included are greyed out with a neutral message. A free companion app (3.1.3(f), 3.1.3(c)).
@@ -207,18 +215,18 @@ PAYMENTS TO ORGANISATIONS
 On the web, an organisation can link its own Stripe account to be paid by its clients and members. The app only offers "Partager le lien de paiement" (share sheet); these pages open in Safari and our server refuses checkout to the app (3.1.3(e), 3.2.2(iv)).
 
 NEW ORGANISATIONS: ACCOUNT REQUEST
-"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". "Retirer ma demande" (Withdraw my request), on that page or on the "Demande non validée" screen after a refusal, withdraws a pending or refused request and erases its data.
+"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. The app then shows "Demande envoyée". "Retirer ma demande" (Withdraw my request), on the pending-request page or on the "Demande non validée" screen after a refusal, withdraws a pending or refused request and erases its data.
 
 ACCOUNT DELETION (5.1.1(v))
-Plus > Paramètres > "Supprimer mon compte (RGPD)" at the bottom > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
-- Shared demo accounts cannot be deleted: the admin is the only administrator (reason shown); membre@demo-f.assokit.fr / DemoFormation2026! shows the flow up to the last step (message shown).
+Plus > Paramètres > "Supprimer mon compte (RGPD)" > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
+- Shared demo accounts cannot be deleted: the admin is the only administrator; membre@demo-f.assokit.fr / DemoFormation2026! shows the flow up to the last step.
 - For a real deletion, withdraw an account request (above): account and data are erased.
 
 USER-GENERATED CONTENT
 Messages and documents are shared only inside one organisation, between invited members; no public profiles. In Plus > Messages, long-press a message to report it or hide its author; admins can delete it. A report opens a support ticket. Our terms have a zero-tolerance policy for objectionable content and abusive users: reports are reviewed within 24 hours, offending content is removed and its author can be excluded.
 
 STAFF AREA
-The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
+The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). Our team uses it to validate space requests and answer support tickets. Customer and demo accounts never see it; it sells nothing.
 
 PUBLISHER
 Assokit belongs to Raphaël Badr Pujol-Siwane (assokit.fr/mentions-legales), who authorizes this developer account to publish it; written authorization available on request.
@@ -233,6 +241,30 @@ Facultative. Pas nécessaire : le compte de démonstration suffit.
 
 ### Avant chaque envoi en vérification
 
+- [ ] **Compte collectivité (aperçu 9, depuis le 13/12/2026)** : `collectivite@demo-f.assokit.fr`
+      n'existe en production qu'après la mise en ligne du 13/12/2026 (`git pull`), puis
+      `/usr/local/bin/php seed-demo-formation.php` et
+      `/usr/local/bin/php seed-demo-formation.php --verifier`, qui doit afficher
+      « collectivite@demo-f.assokit.fr   OK ». Cette mise en ligne contient aussi le garde qui
+      empêche de changer le mot de passe de ce compte partagé (`action-mairie-settings.php`,
+      vérifié au banc). Puis, dans l'app (TestFlight) : se connecter avec ce compte, « Ouvrir
+      l’espace collectivité », défiler jusqu'à « Mes associations » : l'écran doit ressembler à
+      l'aperçu 9. Si ce n'est pas fait, retirer l'aperçu 9, le paragraphe LOCAL AUTHORITIES des
+      notes et la rubrique « COLLECTIVITÉS ET MAIRIES » de la description.
+- [ ] **Page traversée pour l'aperçu 9 (`/mairie-dashboard`)** : pour atteindre « Mes
+      associations », l'examinateur défile tout le tableau de bord. Le bloc « Top 5
+      associations actives / Top 5 projets en cours » s'affichait sur deux colonnes étroites,
+      noms coupés lettre par lettre, sur les iPhone de 6,3 à 6,9 pouces. Corrigé dans le dépôt
+      le 13/12/2026 (`mairie-dashboard.php`, une seule colonne de 375 à 440 points au banc).
+      Après la mise en ligne, **vérifier sur un iPhone 6,9 pouces** (TestFlight, compte
+      collectivité) que le bloc est lisible. À savoir aussi : le haut de cette page est titré
+      « Assokit IA · Suivi de vos associations », et l'écran natif « Espace collectivité » dit
+      deux fois « disponible sur le site ».
+- [ ] **Décision sur l'aperçu 9** : il montre une page du site affichée dans l'app, pas un
+      écran natif. L'ajouter à la version en cours de vérification (build 46) donne une
+      surface de plus à examiner. Le choix prudent : envoyer les aperçus 1 à 8, sans le
+      paragraphe LOCAL AUTHORITIES ni la rubrique « COLLECTIVITÉS ET MAIRIES », et garder
+      l'aperçu 9 pour une version suivante.
 - [ ] **DEMO F n'est pas en essai** et n'a **aucune fonction grisée** : se connecter dans
       l'app avec `admin@demo-f.assokit.fr`, ouvrir Plus : Boîte mail, Coach IA et Copilote
       doivent être actifs (les notes les citent), et rien ne doit dire « Pendant l'essai ».

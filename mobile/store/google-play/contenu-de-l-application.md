@@ -64,13 +64,28 @@ Use this member account to test account deletion: Plus > Paramètres > "Supprime
 | Mot de passe | `DemoFormation2026!` |
 | Case « Aucune autre information… » | **Décochée** |
 
-Autres informations (293 caractères ; même texte que la rubrique STAFF AREA des notes Apple, `../app-store/age-et-revue.md`) :
+Autres informations (293 caractères ; la rubrique STAFF AREA des notes Apple, `../app-store/age-et-revue.md`, dit la même chose en plus court depuis le 13/12/2026) :
 
 ```
 The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
 ```
 
-5. Laisser décoché « Autoriser Android à utiliser les identifiants… » s'il est proposé. **Enregistrer**.
+5. **« Ajouter des instructions »** une quatrième fois, pour le **compte collectivité** (ajout du 13/12/2026) : l'app a un espace pour les mairies et collectivités (écran natif « Espace collectivité », puis l'espace du site ouvert dans l'app), qu'aucun des comptes précédents ne montre. Sur l'App Store, c'est l'écran de l'aperçu 9 (`../app-store/README-visuels.md`). **À n'ajouter qu'une fois le compte créé en production** (`demo-guard.php`, `demo-formation/60-collectivite.php` et `demo-formation/verifier-collectivite.php` en ligne, `seed-demo-formation.php` relancé, et `action-mairie-settings.php` corrigé pour refuser le changement de mot de passe de ce compte partagé) ; avant cela, l'examinateur tomberait sur « identifiants incorrects » :
+
+| Champ | Valeur |
+|---|---|
+| Nom des instructions | `Compte collectivité (mairie)` |
+| Nom d'utilisateur | `collectivite@demo-f.assokit.fr` |
+| Mot de passe | `DemoFormation2026!` |
+| Case « Aucune autre information… » | **Décochée** |
+
+Autres informations (396 caractères) :
+
+```
+Local-authority account ("collectivité"): a fictional town following 5 sample associations. Sign in, tap "Ouvrir l’espace collectivité", scroll to "Mes associations", then tap "Voir" to open an association (Profil, Projets, Subventions, Adhérents). This space is a page of assokit.fr shown inside the app. Same demo rules: sample data, reset daily at 07:00 Paris time; nothing is sold in the app.
+```
+
+6. Laisser décoché « Autoriser Android à utiliser les identifiants… » s'il est proposé. **Enregistrer**.
 
 ### Pourquoi deux comptes
 

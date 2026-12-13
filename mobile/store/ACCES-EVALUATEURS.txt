@@ -10,7 +10,23 @@ Mot de passe      : DemoFormation2026!
 Coordonnées (non publiques, à remplir avec VOS vraies informations) :
 Prénom / Nom / Téléphone au format +33 6 ... / E-mail : contact@assokit.fr
 
-Notes (copier tout le texte entre les deux lignes ----, 3928 caractères sur 4000) :
+ATTENTION — compte collectivité (aperçu 9, paragraphe LOCAL AUTHORITIES des notes, jeu 4 de Google) :
+collectivite@demo-f.assokit.fr n'existe en production qu'après la mise en ligne du 13/12/2026. En SSH :
+  cd ~/public_html && git pull origin claude/new-session-36m7pw
+  /usr/local/bin/php seed-demo-formation.php
+  /usr/local/bin/php seed-demo-formation.php --verifier
+La dernière commande doit afficher « collectivite@demo-f.assokit.fr   OK » et « Démo opérationnelle ».
+Puis, dans l'app (TestFlight, iPhone 6,9 pouces si possible) : se connecter avec ce compte, « Ouvrir l'espace
+collectivité », défiler jusqu'à « Mes associations » ; l'écran doit ressembler à l'aperçu 9 et le bloc « Top 5 »
+doit tenir sur une seule colonne. Les deux correctifs nécessaires sont dans cette mise en ligne : le mot de passe
+du compte partagé ne peut plus être changé (action-mairie-settings.php) et le bloc « Top 5 » est lisible sur
+les grands iPhone (mairie-dashboard.php).
+Si ce n'est pas fait ou pas vérifié : retirer le paragraphe LOCAL AUTHORITIES, l'aperçu 9, la rubrique
+« COLLECTIVITÉS ET MAIRIES » de la description, et ne pas ajouter le jeu 4.
+À SAVOIR — l'aperçu 9 montre une page du site affichée dans l'app, pas un écran natif : c'est une surface de plus
+à examiner. Le choix le plus prudent reste la série 1 à 8.
+
+Notes (copier tout le texte entre les deux lignes ----, 3953 caractères sur 4000) :
 ----
 Assokit is the iPhone companion app of assokit.fr, a management service for French associations and small businesses. The app is in French.
 
@@ -20,11 +36,14 @@ Administrator of "DEMO F", a sample organisation with fictional data. Its e-mail
 
 WHAT TO LOOK AT (native screens)
 - Home: key figures, today's events, quick actions.
-- Tabs: Projets, Membres, "+" (new invoice, quote, client, member, fee received, event, project, grant), Plus.
-- Plus: Factures, Devis, Clients, Agenda, Cotisations, Subventions, Assemblées, Messages, Boîte mail, Coach IA, Paramètres, Support.
+- Tabs: Projets, Membres, "+" (new invoice, quote, member, event, project, grant…), Plus.
+- Plus: Factures, Devis, Agenda, Cotisations, Subventions, Messages, Boîte mail, Coach IA, Paramètres, Support.
 - "+" > "Scanner une facture": photo of a supplier invoice, amounts read by AI. Camera access is asked only then.
 - Cotisations > "Enregistrer un paiement" only records a fee paid to the association offline; nothing is paid in the app.
 - Amounts shown are the organisation's own bookkeeping, not prices of our service.
+
+LOCAL AUTHORITIES (screenshot 9)
+collectivite@demo-f.assokit.fr / DemoFormation2026! > "Ouvrir l’espace collectivité" (assokit.fr page in the app) > scroll to "Mes associations": associations followed by a fictional town.
 
 NOTHING IS SOLD IN THE APP
 Organisations choose and pay for their Assokit plan on the web, not in the app: no in-app purchase, price, trial, upgrade button or purchase link. Plus and Paramètres only show the current plan name (and its limits in Paramètres), read-only; features not included are greyed out with a neutral message. A free companion app (3.1.3(f), 3.1.3(c)).
@@ -33,18 +52,18 @@ PAYMENTS TO ORGANISATIONS
 On the web, an organisation can link its own Stripe account to be paid by its clients and members. The app only offers "Partager le lien de paiement" (share sheet); these pages open in Safari and our server refuses checkout to the app (3.1.3(e), 3.2.2(iv)).
 
 NEW ORGANISATIONS: ACCOUNT REQUEST
-"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. The app then shows "Demande envoyée"; signing in before approval shows "Votre espace est en cours de validation". "Retirer ma demande" (Withdraw my request), on that page or on the "Demande non validée" screen after a refusal, withdraws a pending or refused request and erases its data.
+"Créer l'espace de ma structure" (welcome screen) or "Demander la création de mon espace" (sign-in screen) opens a request form, reviewed within 48 hours. The app then shows "Demande envoyée". "Retirer ma demande" (Withdraw my request), on the pending-request page or on the "Demande non validée" screen after a refusal, withdraws a pending or refused request and erases its data.
 
 ACCOUNT DELETION (5.1.1(v))
-Plus > Paramètres > "Supprimer mon compte (RGPD)" at the bottom > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
-- Shared demo accounts cannot be deleted: the admin is the only administrator (reason shown); membre@demo-f.assokit.fr / DemoFormation2026! shows the flow up to the last step (message shown).
+Plus > Paramètres > "Supprimer mon compte (RGPD)" > password > "Supprimer définitivement": personal data is anonymised at once and the user is signed out.
+- Shared demo accounts cannot be deleted: the admin is the only administrator; membre@demo-f.assokit.fr / DemoFormation2026! shows the flow up to the last step.
 - For a real deletion, withdraw an account request (above): account and data are erased.
 
 USER-GENERATED CONTENT
 Messages and documents are shared only inside one organisation, between invited members; no public profiles. In Plus > Messages, long-press a message to report it or hide its author; admins can delete it. A report opens a support ticket. Our terms have a zero-tolerance policy for objectionable content and abusive users: reports are reviewed within 24 hours, offending content is removed and its author can be excluded.
 
 STAFF AREA
-The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
+The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). Our team uses it to validate space requests and answer support tickets. Customer and demo accounts never see it; it sells nothing.
 
 PUBLISHER
 Assokit belongs to Raphaël Badr Pujol-Siwane (assokit.fr/mentions-legales), who authorizes this developer account to publish it; written authorization available on request.
@@ -56,7 +75,8 @@ No advertising, no tracking, no analytics SDK. AI features send only the needed 
 
 ######## GOOGLE PLAY — Play Console › Contenu de l'application › Accès à l'application ########
 
-Cocher « Tout ou partie des fonctionnalités sont soumises à des restrictions », puis « Ajouter des instructions » 3 fois.
+Cocher « Tout ou partie des fonctionnalités sont soumises à des restrictions », puis « Ajouter des instructions » 4 fois
+(3 fois seulement tant que le compte collectivité n'existe pas en production).
 Pour chaque jeu : DÉCOCHER « Aucune autre information n'est nécessaire » et coller le texte dans « Autres informations ».
 
 --- Jeu 1 ---
@@ -79,5 +99,12 @@ Nom d'utilisateur    : admin@demo-f.assokit.fr
 Mot de passe         : DemoFormation2026!
 Autres informations :
 The app also contains an administration area reserved to Assokit staff accounts (flag is_founder on the server). It lets our team validate space requests, answer support tickets and manage customer spaces. Customer and demo accounts never see it; it sells nothing and shows no purchase option.
+
+--- Jeu 4 ---
+Nom des instructions : Compte collectivité (mairie)
+Nom d'utilisateur    : collectivite@demo-f.assokit.fr
+Mot de passe         : DemoFormation2026!
+Autres informations :
+Local-authority account ("collectivité"): a fictional town following 5 sample associations. Sign in, tap "Ouvrir l’espace collectivité", scroll to "Mes associations", then tap "Voir" to open an association (Profil, Projets, Subventions, Adhérents). This space is a page of assokit.fr shown inside the app. Same demo rules: sample data, reset daily at 07:00 Paris time; nothing is sold in the app.
 
 Ensuite : Tester et publier › Rapport de pré-lancement › Paramètres › mêmes identifiants (admin@demo-f.assokit.fr / DemoFormation2026!).

@@ -154,7 +154,7 @@ function df_organisation(): int
         'billing_address_street'  => '12 rue des Ateliers',
         'billing_address_complement' => 'Bâtiment B — 1er étage',
         'billing_address_zip'     => '91300',
-        'billing_address_city'    => 'Massy',
+        'billing_address_city'    => 'Démoville',
         'billing_address_country' => 'FR',
         'billing_email'           => 'contact@' . DF_DOMAINE,
         'billing_phone'           => df_tel(1234, false),
@@ -340,7 +340,7 @@ function df_seed_personnes(): void
             'adhesion_valid_until' => df_fin_depuis_paiement(-df_entre(20, 300)),
             'notes_admin'   => $fonction,
             'created_at'    => df_jh($debut, '10:00'),
-            'last_login_at' => df_jh(-df_entre(0, 6), sprintf('%02d:%02d', df_entre(8, 20), df_entre(0, 59))),
+            'last_login_at' => df_jh(-df_entre(1, 6), sprintf('%02d:%02d', df_entre(8, 20), df_entre(0, 59))),
         ];
         if ($contrat !== 'volunteer') {
             $plus['contract_start_date'] = df_j($debut);
@@ -406,7 +406,7 @@ function df_seed_personnes(): void
             'adhesion_date' => df_j($debut),
             'adhesion_valid_until' => $fin,
             'created_at'    => df_jh($debut, sprintf('%02d:%02d', df_entre(9, 19), df_entre(0, 59))),
-            'last_login_at' => $mdpProvisoire ? null : (df_proba(0.55) ? df_jh(-df_entre(0, 40), sprintf('%02d:%02d', df_entre(8, 21), df_entre(0, 59))) : null),
+            'last_login_at' => $mdpProvisoire ? null : (df_proba(0.55) ? df_jh(-df_entre(1, 40), sprintf('%02d:%02d', df_entre(8, 21), df_entre(0, 59))) : null),
             'must_change_password' => $mdpProvisoire ? 1 : 0,
             'onboarding_completed_at' => $mdpProvisoire ? null : df_jh($debut + 1, '10:00'),
             'notes_admin'   => $benevole ? df_choix(['Bénévole — accompagnement numérique', 'Bénévole — conversation FLE',

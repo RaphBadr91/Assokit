@@ -72,7 +72,7 @@ L'application donne accès à votre espace Assokit depuis votre iPhone, avec des
 DANS VOTRE POCHE
 • Un accueil avec vos chiffres clés : budget engagé, encaissements, factures en retard, événements à venir
 • Le bouton « + » pour créer en un geste, selon votre profil, une facture, un devis, un client, un adhérent, une cotisation reçue, un événement, un projet ou une subvention
-• Le scan des factures fournisseurs : photographiez la facture, l'IA lit le fournisseur, la date et les montants HT, TVA et TTC
+• Le scan des factures fournisseurs : photographiez la facture, un agent Assokit lit le fournisseur, la date et les montants HT, TVA et TTC
 • Les notifications sur votre iPhone
 • Le déverrouillage par Face ID ou Touch ID, selon votre iPhone
 
@@ -103,10 +103,18 @@ COMMUNICATION
 • Suivi de vos diffusions e-mail
 • La boîte mail Gmail de votre structure reliée à Assokit : tri, rattachement aux fiches, réponses
 
-UNE IA QUI VOUS FAIT GAGNER DU TEMPS
-• Un copilote et un coach pour piloter votre structure
-• L'analyse de vos factures et de vos statistiques
-• Des brouillons de réponse dans la boîte mail, que vous relisez avant tout envoi
+VOS AGENTS ASSOKIT
+• Un agent trie votre boîte mail : urgence, catégorie et échéance repérées dans chaque message
+• Un agent prépare votre bilan de la semaine : points forts, points de vigilance et actions recommandées
+• Un agent lit vos factures photographiées
+• Un agent analyse vos factures et vos statistiques
+• Un agent rédige des brouillons de réponse dans la boîte mail, que vous relisez avant tout envoi
+• Un copilote répond à vos questions sur votre structure
+Les agents Assokit s'appuient sur l'intelligence artificielle, activée avec votre accord.
+
+COLLECTIVITÉS ET MAIRIES
+• Un espace collectivité pour suivre vos associations : adhérents, subventions en instruction, dernière connexion
+• La fiche de chaque association suivie : profil, projets, subventions et adhérents
 
 VOS DONNÉES PROTÉGÉES
 • Hébergement en France
@@ -119,7 +127,27 @@ Votre compte vous est créé par votre association ou votre entreprise. Nouvelle
 Une question ? Écrivez-nous à contact@assokit.fr
 ```
 
-2536 caractères (recomptés le 12/12/2026 : FEC, double authentification, export RGPD, notes de frais et réponses des participants retirés, introuvables dans l'app).
+3106 caractères (recomptés par programme le 13/12/2026).
+
+**Modifié le 13/12/2026, à la demande du fondateur : on ne dit plus « IA », on parle des
+« agents Assokit ».** La rubrique « UNE IA QUI VOUS FAIT GAGNER DU TEMPS » devient « VOS
+AGENTS ASSOKIT » (un agent par tâche : tri de la boîte mail, bilan de la semaine, lecture
+des factures photographiées, analyse des factures et des statistiques, brouillons de
+réponse), et le scan de facture dit « un agent Assokit lit… ». Une seule phrase garde les
+mots « intelligence artificielle » : « Les agents Assokit s'appuient sur l'intelligence
+artificielle, activée avec votre accord. » Ne la retirez pas : l'app demande cet accord
+avant le premier usage (règle 5.1.2(i) d'Apple) et ses écrans portent encore les libellés
+« Coach IA », « Analyse IA » et « Copilote IA » ; sans cette phrase, un examinateur ne
+ferait pas le lien entre la fiche et l'app. Nouvelle rubrique « COLLECTIVITÉS ET
+MAIRIES » : l'espace collectivité (liste des associations suivies, puis fiche de chaque
+association) s'ouvre dans l'app avec un compte de collectivité ; elle ne promet ni
+messagerie ni e-mailing, que l'app ne permet pas d'atteindre dans cet espace. Nom,
+sous-titre, texte promotionnel, mots-clés et notes de version ne contenaient pas « IA » :
+inchangés. La fiche Google Play (`../google-play/fiche-google-play.md`) n'a pas encore
+reçu ces changements.
+
+(Le 12/12/2026 : FEC, double authentification, export RGPD, notes de frais et réponses des
+participants retirés, introuvables dans l'app.)
 
 ### Ce qui a été écarté, et pourquoi
 
@@ -253,9 +281,18 @@ Première version d'Assokit sur iPhone :
 
 ## 10. Captures d'écran
 
-Prêtes dans ce dossier : `captures-6.9/01-accueil.png` … `08-coach-ia.png`
-(1290 × 2796, iPhone 6,9 pouces), détail et méthode dans
-[`README-visuels.md`](README-visuels.md). Aucune capture iPad à fournir
+Prêtes dans ce dossier : **`apercus-v2/01-accueil.png` … `09-collectivites.png`**
+(9 aperçus du 13/12/2026, 1290 × 2796, iPhone 6,9 pouces ; légendes sans « IA », avec
+les « agents Assokit », et un aperçu pour les collectivités et mairies), détail et méthode
+dans [`README-visuels.md`](README-visuels.md). L'ancienne série `captures-6.9/` (8 captures
+d'octobre) reste dans le dépôt, mais n'est plus à importer. L'aperçu 9 suppose que le
+compte de démonstration `collectivite@demo-f.assokit.fr` existe en production : tant que ce
+n'est pas le cas, importez seulement les aperçus 1 à 8 et retirez la rubrique
+« COLLECTIVITÉS ET MAIRIES » de la description. Il suppose aussi que la correction de la page
+`/mairie-dashboard` (bloc « Top 5 » illisible sur les grands iPhone, corrigé dans le dépôt
+le 13/12/2026) soit en ligne : voir « Deuxième condition pour l'aperçu 9 » dans
+`README-visuels.md`. Un seul libellé « IA » reste visible sur les 9 aperçus : le titre
+d'écran « Coach IA » de l'aperçu 5. Aucune capture iPad à fournir
 (`ios.supportsTablet: false`). Apple réduit lui-même les captures pour les autres tailles
 d'iPhone. Elles montrent l'application en cours d'utilisation, avec des données (règle
 2.3.3), et aucun prix Assokit.
@@ -271,6 +308,6 @@ France »).
 | Nom | 30 | 28 |
 | Sous-titre | 30 | 30 |
 | Texte promotionnel | 170 | 132 |
-| Description | 4 000 | 2536 |
+| Description | 4 000 | 3106 |
 | Mots-clés | 100 | 94 caractères (97 octets) |
 | Notes de version | 4 000 | 286 |

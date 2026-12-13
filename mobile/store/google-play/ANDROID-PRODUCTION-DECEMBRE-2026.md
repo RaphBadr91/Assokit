@@ -53,7 +53,8 @@ npx eas-cli@latest build --platform android --profile production
 - [ ] Nom `Assokit – Gestion asso & TPE`, Français (France), **Application**, **Gratuite**.
 - [ ] **Accès à l'application** : « Tout ou partie des fonctionnalités sont soumises à des
       restrictions » ; **trois** jeux d'identifiants à copier depuis `../ACCES-EVALUATEURS.txt`
-      (administrateur, membre, et l'information sur l'espace réservé à l'équipe Assokit), mot de
+      (administrateur, membre, et l'information sur l'espace réservé à l'équipe Assokit ; plus un
+      quatrième, le compte collectivité, seulement une fois ce compte créé en production), mot de
       passe `DemoFormation2026!`. Mêmes identifiants admin dans **Tester et publier ›
       Rapport de pré-lancement › Paramètres**.
 - [ ] **Annonces** : Non. **Identifiant publicitaire** : Non.

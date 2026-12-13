@@ -47,7 +47,9 @@ if (!function_exists('ak_is_demo_org')) {
             global $pdo;
             if ($pdo instanceof PDO) {
                 try {
-                    $extra = array_map('intval', $pdo->query("SELECT id FROM organizations WHERE BINARY slug IN ('demo-evry', 'demo-corbeil', 'demo-paris', 'demo-tpe')")->fetchAll(PDO::FETCH_COLUMN));
+                    // df-suivie-* : associations fictives suivies par la collectivité de démonstration
+                    // « Ville de Démoville » (demo-formation/60-collectivite.php), sans compte de connexion
+                    $extra = array_map('intval', $pdo->query("SELECT id FROM organizations WHERE BINARY slug IN ('demo-evry', 'demo-corbeil', 'demo-paris', 'demo-tpe', 'df-suivie-omnisports', 'df-suivie-jardins', 'df-suivie-musique', 'df-suivie-entraide')")->fetchAll(PDO::FETCH_COLUMN));
                 } catch (Throwable $e) {}
             }
         }
@@ -60,7 +62,54 @@ if (!function_exists('ak_demo_session')) {
     function ak_demo_session(): bool {
         if (session_status() !== PHP_SESSION_ACTIVE && empty($_SESSION)) return false;
         $u = function_exists('current_user') ? current_user() : null;
-        return is_array($u) && ak_is_demo_org($u['org_id'] ?? 0);
+        if (!is_array($u)) return false;
+        if (ak_is_demo_org($u['org_id'] ?? 0)) return true;
+        // Agent de la collectivité de démonstration (aucune association : org_id vide)
+        return (int)($u['org_id'] ?? 0) <= 0 && ak_demo_parent_org_user($u);
+    }
+}
+
+if (!function_exists('ak_demo_parent_org_id')) {
+    /**
+     * id de la collectivité de démonstration « Ville de Démoville » (0 si absente) : celle du
+     * compte partagé collectivite@demo-f.assokit.fr (demo-formation/60-collectivite.php).
+     */
+    function ak_demo_parent_org_id(): int {
+        static $id = null;
+        if ($id !== null) return $id;
+        $id = 0;
+        global $pdo;
+        if ($pdo instanceof PDO) {
+            try {
+                $s = $pdo->prepare("SELECT parent_org_id FROM users WHERE email = ? AND (org_id IS NULL OR org_id = 0) LIMIT 1");
+                $s->execute(['collectivite@' . AK_DEMO_DOMAIN]);
+                $id = (int)$s->fetchColumn();
+            } catch (Throwable $e) {}
+        }
+        return $id;
+    }
+}
+
+if (!function_exists('ak_demo_parent_org_user')) {
+    /**
+     * Ce compte est-il un agent de la collectivité de démonstration ? Comme pour DEMO F, ses
+     * e-mails sont simulés : le compte est partagé (stores, démonstrations).
+     * @param array $user  ligne users (parent_org_id relu en base s'il manque)
+     */
+    function ak_demo_parent_org_user(array $user): bool {
+        $demo = ak_demo_parent_org_id();
+        if ($demo <= 0) return false;
+        $pid = $user['parent_org_id'] ?? null;
+        if ($pid === null && !empty($user['id'])) {
+            global $pdo;
+            if (!($pdo instanceof PDO)) return false;
+            try {
+                $s = $pdo->prepare("SELECT parent_org_id FROM users WHERE id = ? LIMIT 1");
+                $s->execute([(int)$user['id']]);
+                $pid = $s->fetchColumn();
+            } catch (Throwable $e) { return false; }
+        }
+        return (int)$pid === $demo;
     }
 }
 
@@ -116,7 +165,7 @@ if (!function_exists('ak_demo_mail_blocked')) {
 
 if (!function_exists('ak_demo_protected_account')) {
     /**
-     * Compte de connexion partagé de la démo (admin@, salarie@…) : on n'en
+     * Compte de connexion partagé de la démo (admin@, salarie@…, collectivite@) : on n'en
      * change ni le mot de passe, ni l'e-mail, ni la 2FA, et on ne le supprime pas.
      * @param array|int $user  ligne users (avec email) ou id
      */
@@ -134,7 +183,7 @@ if (!function_exists('ak_demo_protected_account')) {
         // Comptes de démo / de validation Apple-Google : mot de passe connu, donc figés
         if (in_array($email, ['demo@assokit.fr', 'apple.review@assokit.fr', 'demo-review@assokit.fr'], true)) return true;
         return in_array($email, array_map(fn($p) => $p . '@' . AK_DEMO_DOMAIN,
-            ['admin', 'salarie', 'benevole', 'membre', 'financeur']), true);
+            ['admin', 'salarie', 'benevole', 'membre', 'financeur', 'collectivite']), true);
     }
 }
 

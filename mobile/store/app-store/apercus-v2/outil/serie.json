@@ -1,0 +1,82 @@
+[
+ {
+  "raw": "../../apercus-v2-sans-legende/01-accueil.png",
+  "out": "../01-accueil.png",
+  "tone": "foret",
+  "l1": "Votre association",
+  "l2": "en un coup d'œil",
+  "sub": "Budget, factures en retard, adhérents et projets : l'essentiel dès l'ouverture."
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/02-boite-mail.png",
+  "out": "../02-boite-mail.png",
+  "tone": "encre",
+  "l1": "Vos agents Assokit",
+  "l2": "trient vos e-mails",
+  "sub": "Urgence, catégorie et échéance repérées dans chaque message : l'urgent d'abord."
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/03-projet.png",
+  "out": "../03-projet.png",
+  "tone": "foret",
+  "l1": "Suivez vos projets",
+  "l2": "étape par étape",
+  "sub": "Avancement, budget engagé, référent et étapes validées : tout le suivi d'un projet."
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/04-factures.png",
+  "out": "../04-factures.png",
+  "tone": "foret",
+  "l1": "Facturez et suivez",
+  "l2": "vos encaissements",
+  "sub": "Montant, client, date et statut de chaque facture : payée, en attente ou en retard."
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/05-bilan-semaine.png",
+  "out": "../05-bilan-semaine.png",
+  "tone": "encre",
+  "l1": "Vos agents Assokit",
+  "l2": "font le point",
+  "sub": "Bilan de la semaine : points forts, points de vigilance et actions recommandées.",
+  "zoom": "48,1899,1194,138,36",
+  "zoomScale": 0.96,
+  "zoomDy": 6
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/06-cotisations.png",
+  "out": "../06-cotisations.png",
+  "tone": "foret",
+  "l1": "Cotisations payées",
+  "l2": "ou en attente",
+  "sub": "Chaque campagne avec les cotisations reçues et celles en attente.",
+  "zoom": "48,1452,1194,309,54",
+  "zoomScale": 0.96
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/07-agenda.png",
+  "out": "../07-agenda.png",
+  "tone": "foret",
+  "l1": "Votre agenda,",
+  "l2": "relié à vos projets",
+  "sub": "Réunions, ateliers et formations, jour par jour, avec le lieu et le projet lié."
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/08-messagerie.png",
+  "out": "../08-messagerie.png",
+  "tone": "foret",
+  "l1": "Échangez avec",
+  "l2": "toute votre équipe",
+  "sub": "Des canaux de discussion pour toute l'association."
+ },
+ {
+  "raw": "../../apercus-v2-sans-legende/09-collectivites.png",
+  "out": "../09-collectivites.png",
+  "tone": "sapin",
+  "l1": "Mairies, suivez",
+  "l2": "vos associations",
+  "sub": "Espace collectivité : adhérents, subventions en instruction et dernière connexion.",
+  "zoom": "105,627,1080,408,30",
+  "zoomScale": 0.81,
+  "zoomDy": -8.5
+ }
+]

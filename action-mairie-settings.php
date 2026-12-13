@@ -9,6 +9,7 @@ activity_log_request();
 require_once __DIR__ . '/includes-layout.php';
 require_once __DIR__ . '/includes-permissions.php';
 require_once __DIR__ . '/includes-mairie-channels.php';
+require_once __DIR__ . '/demo-guard.php';
 if (function_exists('ak_session_guard')) ak_session_guard(); // agent retiré depuis sa connexion : session fermée tout de suite
 require_login();
 require_parent_org_user();
@@ -32,6 +33,14 @@ $user_id = (int)$current['id'];
 // Rôle relu en base (current_user() ne charge pas forcément parent_org_role)
 $is_mairie_admin = ak_mairie_user_role($pdo, $current) === 'admin' || is_platform_admin($current);
 $action = $_POST['action'] ?? '';
+
+// Compte de démonstration partagé (collectivite@demo-f.assokit.fr) : ni mot de passe, ni profil,
+// ni agents modifiables, comme les autres comptes de la démo (demo-guard.php)
+if (ak_demo_protected_account($user_id)) {
+    $_SESSION['flash_error'] = ak_demo_message();
+    header('Location: /mairie-parametres');
+    exit;
+}
 
 try {
     switch ($action) {

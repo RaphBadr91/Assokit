@@ -179,7 +179,7 @@ function df_cat_projets(): array
             ], ['salarie' => 'Référent', 'numerique2' => 'Animateur'],
             false, null,
             'Montée en compétences de l\'équipe administrative du CCAS sur Excel et les outils collaboratifs.'],
-        'clea' => ['clients', 'Certification CléA numérique — session entreprises', 'draft', 'salarie',
+        'clea' => ['clients', 'Certification numérique — session entreprises', 'draft', 'salarie',
             'Massy — Salle informatique DEMO F', 6000, 0, [0, 0], 21, 90, [
                 ['Signer la convention de formation', false, 'salarie'],
                 ['Habilitation évaluateur CléA', false, null],
