@@ -301,6 +301,8 @@ d'iPhone. Elles montrent l'application en cours d'utilisation, avec des données
 textes qui annoncent des écrans absents (« Codes QR », « reçus fiscaux », « Fait en
 France »).
 
+Les deux images de la rubrique « Informations de la page produit » (« En-tête » et « Résultats de recherche », facultatives, iOS 27 et suivants) sont dans [`page-produit/`](page-produit/LISEZ-MOI.md).
+
 ## 11. Récapitulatif des longueurs
 
 | Champ | Limite Apple | Ce fichier |

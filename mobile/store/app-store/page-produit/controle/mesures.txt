@@ -1,0 +1,22 @@
+Mesures relevées par outil/compose-page-produit.js au dernier rendu (px, origine en haut à gauche).
+
+en-tete-3840x1646.png  (4.02 Mo)
+  format : 3840 × 1646 px, RVB 8 bits (type de couleur 2), blocs IHDR sRGB IDAT IEND, ni alpha ni tRNS
+  police Geist chargée, tous les caractères présents
+  logo : x 1237.98 → 2602.02, y 558.41 → 910.41 ; marges dans la zone sûre : gauche 141.0, haut 65.4, droite 141.0, bas 243.6 px
+  texte-signature : x 1187.02 → 2652.98, y 980.59 → 1097.59 ; marges dans la zone sûre : gauche 90.0, haut 487.6, droite 90.0, bas 56.4 px
+  dégradés : 5330 pavés de 32 px sans premier plan, écart moyen maximal 0.065 niveau (limite 0,15)
+
+recherche-3840x2560.png  (5.63 Mo)
+  format : 3840 × 2560 px, RVB 8 bits (type de couleur 2), blocs IHDR sRGB IDAT IEND, ni alpha ni tRNS
+  police Geist chargée, tous les caractères présents
+  texte-titre-1 : x 896 → 1975.41, y 1118.48 → 1295.48 ; marges dans la zone sûre : gauche 60.0, haut 353.5, droite 1028.6, bas 499.5 px
+  texte-titre-2 : x 896 → 1901.7, y 1264 → 1441 ; marges dans la zone sûre : gauche 60.0, haut 499.0, droite 1102.3, bas 354.0 px
+  cadre : x 2076.73 → 2943.27, y 367.73 → 2191.27 (866.5 × 1823.5 px) ; écran : x 2100 → 2920, y 391 → 2168 (820 × 1777 px)
+  quatre chiffres clés : y 787.6 → 1184.2, dans la zone sûre (y 765 → 1795)
+  écart entre le titre et le cadre : 101.3 px (limite 100) ; hauteur de capitale : 97.0 px, soit 9.7 px quand l'image fait 384 px de large (limite 9)
+  encre du titre : x 899 → 1972, y 1156 → 1421 ; à 104.7 px du cadre
+  écran : 1384950 pixels comparés à la capture réduite en Lanczos, aucun écart
+  dégradés : 6625 pavés de 32 px sans premier plan, écart moyen maximal 0.062 niveau (limite 0,15)
+
+textes ajoutés : « Toute votre gestion. Un seul espace. » (en-tête) ; « Votre association / en un coup d’œil » (recherche). Aucun autre.

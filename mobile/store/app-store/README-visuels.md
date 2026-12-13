@@ -5,6 +5,8 @@
 RVB, sans transparence**. Aucun prix, aucune mention d'essai ou d'abonnement, aucun bouton
 d'achat : rien ne s'achète dans l'application (règle 3.1.1 d'Apple).
 
+Les deux images de la rubrique « Informations de la page produit » (« En-tête » et « Résultats de recherche », facultatives, iOS 27 et suivants) sont dans [`page-produit/`](page-produit/LISEZ-MOI.md).
+
 Ce qui change par rapport à la série d'octobre (`captures-6.9/`, décrite plus bas et laissée
 en place) :
 
