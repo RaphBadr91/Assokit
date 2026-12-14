@@ -61,3 +61,6 @@ sitemap-*.xml.gz
 
 # Plugin build artifact
 wordpress-plugin/*.zip
+
+# Dossier de présentation (PDF et sources, hors dépôt)
+presentation/
