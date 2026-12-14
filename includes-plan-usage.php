@@ -146,6 +146,9 @@ function ak_plan_usage_data(PDO $pdo, int $org_id): ?array {
  * ($compact = true : tableau de bord, Paramètres). '' si rien à afficher.
  */
 function ak_render_plan_usage_card(PDO $pdo, int $org_id, bool $compact = false, array $opts = []): string {
+    // App (iPhone, Android) et comptes de démo : pas de carte « Ma formule » (nom de l'offre, « 5 / 1 000 »)
+    // sur le tableau de bord ni dans Paramètres (règles Apple 3.1.1 / 3.1.3(f), Google Play)
+    if ($compact && function_exists('ak_billing_hidden') && ak_billing_hidden()) return '';
     $d = ak_plan_usage_data($pdo, $org_id);
     if (!$d || !empty($d['trial_over'])) return '';
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');

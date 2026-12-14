@@ -59,8 +59,10 @@ try {
 
     // Volume d'e-mails groupés du mois (formule, api/_app-plan.php) : information seulement, l'envoi se
     // fait sur le site, qui applique le quota (ak_email_quota_block). Jamais de prix ni de « Passer à… ».
+    // App (iPhone, Android) et comptes de démo : aucun compteur « 1 267 sur 20 000 » qui renverrait à une
+    // offre (règles Apple 3.1.1 / 3.1.3(f), Google Play) ; l'appli n'affiche alors pas le bloc.
     $email_quota = null;
-    try {
+    if (!(function_exists('ak_billing_hidden') && ak_billing_hidden())) try {
         require_once __DIR__ . '/_app-plan.php';
         if (app_plan_load() && app_plan_live($pdo) && function_exists('ak_get_current_plan') && function_exists('ak_emails_sent_month')) {
             $plan = ak_get_current_plan($pdo, $org_id);

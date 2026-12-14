@@ -199,7 +199,8 @@ render_sidebar('parametres');
     </form>
   </div>
 
-  <!-- ABONNEMENT / QUOTA -->
+  <!-- ABONNEMENT / QUOTA (jamais dans l'app ni pour les comptes de démo : règles Apple 3.1.1 / 3.1.3(f), Google Play) -->
+  <?php if (!ak_billing_hidden()): ?>
   <div class="set-card">
     <h2>📦 Abonnement</h2>
     <p class="card-desc">Votre pack d'associations et le statut de votre compte.</p>
@@ -223,6 +224,7 @@ render_sidebar('parametres');
     <?php endif; ?>
     <p style="color:#6b7280;font-size:.8rem;margin-top:14px;margin-bottom:0;">Pour modifier votre quota ou votre abonnement, contactez Assokit à <a href="mailto:contact@assokit.fr" style="color:#059669;">contact@assokit.fr</a>.</p>
   </div>
+  <?php endif; ?>
 
   <!-- AGENTS -->
   <div class="set-card">

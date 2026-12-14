@@ -40,7 +40,7 @@ try {
                     'type'     => (string) ($po['type'] ?? 'mairie'),
                     'web_path' => '/mairie-dashboard',
                     'message'  => $po_open
-                        ? 'L’espace collectivité (associations suivies, messagerie, quota) est disponible sur le site.'
+                        ? 'Suivez vos associations, leurs projets et leurs subventions dans l’espace collectivité.'
                         : ak_parent_org_closed_message($po),
                     'open'     => $po_open,
                 ];
@@ -226,7 +226,8 @@ try {
     // IOS_SIGNUP_REQUEST), quelle que soit la version de l'app. Choix du Fondateur : le nom de la
     // formule reste affiché hors essai (information, sans prix) ; pendant l'essai ou après un essai
     // terminé, aucun nom. Retour en arrière : remettre 'plan_label' => '—' sans condition.
-    if (function_exists('ak_is_ios_app') && ak_is_ios_app()) {
+    // Même règle sur Android (revue Google Play, paiements) : ni « Essai Pro jusqu’au… », ni « J-14 ».
+    if (function_exists('ak_is_mobile_app') && ak_is_mobile_app()) {
         $ios_label = (string) ($plan_info['plan_label'] ?? '');
         if (!empty($plan_info['in_trial']) || !empty($plan_info['trial_expired']) || !empty($plan_info['trial_paused'])
             || stripos($ios_label, 'essai') !== false) $ios_label = '—';
@@ -457,7 +458,10 @@ try {
         'trial_subscribed' => !empty($plan_info['trial_subscribed']),
         'first_charge_at'  => !empty($plan_info['trial_subscribed']) ? ($plan_info['first_charge_at'] ?? null) : null,
         // Pendant l'essai : « Essai Pro » (même si un paiement Stripe pris pendant l'essai est en attente)
-        'plan_label'      => (string) (!empty($plan_info['in_trial']) && !empty($plan_info['trial_name']) ? $plan_info['trial_name']
+        // App (iPhone, Android) et comptes de démo : aucun nom de formule (« Formule Sur-mesure ») ;
+        // l'appli affiche alors « Tous vos outils » (règles Apple 3.1.1 / 3.1.3(f), Google Play)
+        'plan_label'      => (function_exists('ak_billing_hidden') && ak_billing_hidden()) ? ''
+                             : (string) (!empty($plan_info['in_trial']) && !empty($plan_info['trial_name']) ? $plan_info['trial_name']
                                        : ($plan_info['plan_label'] === '—' ? '' : $plan_info['plan_label'])),
         'today'        => $today,
         'ai_consent'   => $ai_consent,

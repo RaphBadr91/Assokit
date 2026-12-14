@@ -168,9 +168,9 @@ render_sidebar('parametres');
       <?php else: ?>
         <?php
           // Formule de l'association : même texte que « Mon abonnement », l'appli et le cockpit fondateur.
-          // Jamais dans l'app iPhone (règle 3.1.1 d'Apple), comme la carte native de l'app (IOS_SIGNUP_REQUEST)
+          // Jamais dans l'app (iPhone et Android) ni pour les comptes de démo (règles Apple 3.1.1 / 3.1.3(f), Google Play)
           @require_once __DIR__ . '/plan-helpers.php';
-          $plan_ti = (!ak_is_ios_app() && function_exists('ak_plan_trial_info')) ? ak_plan_trial_info($pdo, $org_id) : null;
+          $plan_ti = (!ak_billing_hidden() && function_exists('ak_plan_trial_info')) ? ak_plan_trial_info($pdo, $org_id) : null;
         ?>
         <?php if ($plan_ti && $plan_ti['label'] !== '' && $plan_ti['label'] !== '—'):
           $plan_tone = $plan_ti['trial_expired'] ? ['#FEF2F2', '#FECACA', '#991B1B'] : ($plan_ti['in_trial'] ? ['#FFFBEB', '#FCD34D', '#92400E'] : null);
@@ -204,11 +204,11 @@ render_sidebar('parametres');
         <?php
           // Ce que comprend la formule (version compacte, sans prix), avec la garantie de l'offre fondateur.
           // Le lien vers Mon abonnement est déjà dans la carte ci-dessus.
-          if ($plan_ti && !$plan_ti['trial_expired'] && !ak_is_ios_app()
+          if ($plan_ti && !$plan_ti['trial_expired'] && !ak_billing_hidden()
               && !function_exists('ak_render_plan_usage_card') && is_file(__DIR__ . '/includes-plan-usage.php')) {
               require_once __DIR__ . '/includes-plan-usage.php';
           }
-          if ($plan_ti && !$plan_ti['trial_expired'] && !ak_is_ios_app() && function_exists('ak_render_plan_usage_card')) {
+          if ($plan_ti && !$plan_ti['trial_expired'] && !ak_billing_hidden() && function_exists('ak_render_plan_usage_card')) {
               echo ak_render_plan_usage_card($pdo, $org_id, true, ['link' => false, 'title' => 'Utilisation de votre formule']);
           }
         ?>

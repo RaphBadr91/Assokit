@@ -71,7 +71,7 @@ try {
             require_once __DIR__ . '/_app-plan.php';
             $is_manager = in_array((string) ($u['role'] ?? ''), ['admin', 'coordinator', 'referent'], true);
             $plan_card = app_plan_card($pdo, $org_id, $is_manager);
-            if (is_array($plan_card) && function_exists('ak_is_ios_app') && ak_is_ios_app()) {
+            if (is_array($plan_card) && function_exists('ak_is_mobile_app') && ak_is_mobile_app()) {
                 $plan_card['states'] = array_values(array_filter((array) ($plan_card['states'] ?? []),
                     fn($st) => (string) ($st['tone'] ?? '') !== 'trial'));
                 $trial_row = (string) ($plan_card['slug'] ?? '') === 'pro-essai' || stripos((string) ($plan_card['name'] ?? ''), 'essai') !== false;
@@ -91,6 +91,11 @@ try {
             $plan_card = null;
         }
     }
+    // Revue App Store / Google Play (règles Apple 3.1.1 et 3.1.3(f), paiements Google Play) : dans l'app
+    // (iPhone et Android) et pour les comptes de démo, aucune carte « Votre formule » (nom de l'offre,
+    // fonctions incluses, compteurs « 5 sur 1 000 »). L'appli n'affiche alors ni la carte ni sa carte
+    // de secours, car api/app-dashboard.php renvoie aussi plan_label vide.
+    if (function_exists('ak_billing_hidden') && ak_billing_hidden()) $plan_card = null;
 
     // Site internet de la structure (option du site web, lots C et D, appels protégés) : gestionnaires seulement,
     // et seulement si une commande existe. Information NEUTRE, la même sur iPhone et Android : un état (en ligne,

@@ -197,12 +197,14 @@ function ak_signup_fallback(PDO $pdo, array $lead, ?int $signup_id, string $reas
         return 'Merci ' . $lead['first_name'] . ' ! Votre demande pour « ' . $lead['org_name'] . ' » est bien enregistrée. '
              . 'Notre équipe l’examine et vous écrit à ' . $lead['email'] . ' sous 48 h. Inutile de recommencer.';
     }
+    // App Android (revue Google Play) : « demande », jamais « demande d’essai »
+    $demande = ak_is_mobile_app() ? 'demande' : 'demande d’essai';
     if ($kind === 'incident') {
-        return 'Merci ' . $lead['first_name'] . ' ! Votre demande d’essai pour « ' . $lead['org_name'] . ' » est bien enregistrée. '
+        return 'Merci ' . $lead['first_name'] . ' ! Votre ' . $demande . ' pour « ' . $lead['org_name'] . ' » est bien enregistrée. '
              . 'Un incident nous empêche de l’ouvrir automatiquement : notre équipe l’active pour vous et vous écrit à '
              . $lead['email'] . ' sous 24 h ouvrées. Inutile de recommencer.';
     }
-    return 'Merci ' . $lead['first_name'] . ' ! Votre demande d’essai pour « ' . $lead['org_name'] . ' » est bien enregistrée. '
+    return 'Merci ' . $lead['first_name'] . ' ! Votre ' . $demande . ' pour « ' . $lead['org_name'] . ' » est bien enregistrée. '
          . 'Par sécurité, elle ne peut pas être ouverte automatiquement pour le moment : notre équipe la vérifie et vous écrit à '
          . $lead['email'] . ' sous 24 h ouvrées. Inutile de recommencer.';
 }
@@ -355,7 +357,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($limited !== null && (!ak_rate_limit('signup_limited', 3, 3600, ak_signup_ip_key($ip)) || !ak_rate_limit('signup_limited_all', 200, 3600, 'all'))) {
                 error_log('[signup] demande limitée non enregistrée (plafond horaire atteint)');
-                $error = ($review ? 'Trop de demandes' : 'Trop de demandes d’essai') . ' en peu de temps. Merci de réessayer dans une heure, ou écrivez-nous depuis la page Contact.';
+                $error = (($review || ak_is_mobile_app()) ? 'Trop de demandes' : 'Trop de demandes d’essai') . ' en peu de temps. Merci de réessayer dans une heure, ou écrivez-nous depuis la page Contact.';
             }
         }
 
@@ -762,8 +764,8 @@ form[data-type="asso"] .only-tpe, form[data-type="tpe"] .only-asso { display: no
     <?php // Anciens liens ?plan= : « association » = formule Pro (slug assokit), « organisation » = Sur-mesure ?>
     <?php if ($review): // App iPhone : une demande, examinée par l'équipe (ni prix, ni essai, ni gratuité, ni abonnement) ?>
       <span class="plan-pill"><span class="plan-pill-dot"></span>Validation par notre équipe sous <?= (int)AK_SIGNUP_REVIEW_HOURS ?> h</span>
-    <?php elseif (ak_billing_hidden()): ?>
-      <span class="plan-pill"><span class="plan-pill-dot"></span>Aucun achat dans l’application</span>
+    <?php elseif (ak_billing_hidden()): // App Android : pastille neutre (ni achat, ni essai, ni durée) ?>
+      <span class="plan-pill"><span class="plan-pill-dot"></span>Hébergé en France</span>
     <?php elseif ($form['plan'] === 'association'): ?>
       <span class="plan-pill"><span class="plan-pill-dot"></span>Formule Pro · essai gratuit <?= (int)AK_TRIAL_DAYS ?> jours</span>
     <?php elseif ($form['plan'] === 'organisation'): ?>
@@ -773,7 +775,7 @@ form[data-type="asso"] .only-tpe, form[data-type="tpe"] .only-asso { display: no
     <?php endif; ?>
 
     <?php // Dans l'application : aucun prix ni mot d'achat (règles de paiement Google Play, Apple 3.1.1 / 3.1.3 f).
-          // La durée reste dite : l'utilisateur sait que l'accès complet dure AK_TRIAL_DAYS jours (CGU § 4). ?>
+          // Ni durée d'essai (« pendant 14 jours ») : elle reste dans les CGU (§ 4), lues avant l'inscription. ?>
     <?php if ($sent !== null): ?>
     <h1>Demande envoyée</h1>
     <p class="sub">Notre équipe l’examine sous <?= (int)AK_SIGNUP_REVIEW_HOURS ?> h. Vous recevrez un e-mail dès l’activation de votre espace.</p>
@@ -782,7 +784,7 @@ form[data-type="asso"] .only-tpe, form[data-type="tpe"] .only-asso { display: no
     <p class="sub">Votre demande est examinée par notre équipe sous <?= (int)AK_SIGNUP_REVIEW_HOURS ?> h. Un e-mail vous confirme l’activation de votre espace : vous pourrez alors vous connecter avec l’adresse e-mail et le mot de passe choisis ici.</p>
     <?php elseif (ak_billing_hidden()): ?>
     <h1>Créez l’espace de votre structure</h1>
-    <p class="sub">Les fonctions sont ouvertes dès l’inscription, pendant <?= (int)AK_TRIAL_DAYS ?> jours.</p>
+    <p class="sub">Les fonctions sont ouvertes dès l’inscription.</p>
     <?php else: ?>
     <h1>Démarrez votre essai Pro gratuit</h1>
     <p class="sub">Toutes les fonctions de la formule Pro pendant <?= (int)AK_TRIAL_DAYS ?> jours, activées dès l’inscription. Sans carte bancaire, sans engagement.

@@ -167,6 +167,7 @@ render_sidebar('mairie-dashboard');
           · Bienvenue <strong><?= h($current['first_name']) ?></strong>
         </p>
       </div>
+      <?php if (!ak_billing_hidden()): // App et comptes de démo : aucun quota du pack (règle Apple 3.1.1) ?>
       <div style="text-align:right;">
         <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.1em;opacity:0.6;">Quota</div>
         <div style="font-size:32px;font-weight:700;line-height:1;"><?= $nb_orgs ?> <span style="opacity:0.5;font-size:18px;font-weight:500;"<?= $quota_label === '∞' ? ' title="Quota illimité"' : '' ?>>/ <?= $quota_label ?></span></div>
@@ -177,6 +178,7 @@ render_sidebar('mairie-dashboard');
           </div>
         <?php endif; ?>
       </div>
+      <?php endif; ?>
     </div>
   </div>
 
@@ -190,7 +192,7 @@ render_sidebar('mairie-dashboard');
       <div>
         <div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.07em;font-weight:600;">🏢 Asso suivies</div>
         <div style="font-size:24px;font-weight:700;margin-top:3px;line-height:1;"><?= $nb_orgs ?></div>
-        <div style="font-size:11px;opacity:0.6;margin-top:2px;"><?= $quota_label === '∞' ? 'quota illimité' : 'sur quota de ' . $quota_label ?></div>
+        <div style="font-size:11px;opacity:0.6;margin-top:2px;"><?= ak_billing_hidden() ? 'associations suivies' : ($quota_label === '∞' ? 'quota illimité' : 'sur quota de ' . $quota_label) ?></div>
       </div>
       <div>
         <div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.07em;font-weight:600;">👥 Adhérents</div>

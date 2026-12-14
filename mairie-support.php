@@ -162,10 +162,12 @@ render_sidebar('support');
       <summary style="font-weight:600;color:#0A0A0B;cursor:pointer;font-size:13.5px;">Puis-je modifier les données d'une association suivie ?</summary>
       <p style="margin:10px 0 0;color:#3F3F46;font-size:13px;line-height:1.6;">Vous êtes en mode lecture seule. Les modifications doivent être faites par l'association elle-même. Vous pouvez les contacter via la messagerie Assokit.</p>
     </details>
+    <?php if (!ak_billing_hidden()): // ni quota ni devis dans l'app ni pour les comptes de démo (Apple 3.1.1, Google Play) ?>
     <details style="padding:12px 0;border-bottom:1px solid #F4F4F5;">
       <summary style="font-weight:600;color:#0A0A0B;cursor:pointer;font-size:13.5px;">Comment augmenter mon quota d'associations ?</summary>
       <p style="margin:10px 0 0;color:#3F3F46;font-size:13px;line-height:1.6;">Envoyez-nous un message en précisant le nouveau quota souhaité. Devis personnalisé sous 48h.</p>
     </details>
+    <?php endif; ?>
     <details style="padding:12px 0;border-bottom:1px solid #F4F4F5;">
       <summary style="font-weight:600;color:#0A0A0B;cursor:pointer;font-size:13.5px;">Comment écrire à toutes mes associations en une fois ?</summary>
       <p style="margin:10px 0 0;color:#3F3F46;font-size:13px;line-height:1.6;">Menu <a href="/mairie-emailing" style="color:#059669;">Emailing</a> : rédigez votre message puis choisissez « Tous les administrateurs » ou une sélection d'associations. L'historique de vos campagnes s'affiche en bas de la page.</p>
