@@ -36,7 +36,7 @@ L'application donne accès à votre espace Assokit depuis votre téléphone, ave
 DANS VOTRE POCHE
 • Un accueil avec vos chiffres clés : budget engagé, encaissements, factures en retard, événements à venir
 • Le bouton « + » pour créer en un geste, selon votre profil, une facture, un devis, un client, un adhérent, une cotisation reçue, un événement, un projet ou une subvention
-• Le scan des factures fournisseurs : photographiez la facture, l'IA lit le fournisseur, la date et les montants HT, TVA et TTC
+• Le scan des factures fournisseurs : photographiez la facture, un agent Assokit lit le fournisseur, la date et les montants HT, TVA et TTC
 • Les notifications sur votre téléphone
 • La connexion par empreinte digitale ou reconnaissance faciale, selon votre téléphone
 
@@ -67,10 +67,18 @@ COMMUNICATION
 • Suivi de vos diffusions e-mail
 • La boîte mail Gmail de votre structure reliée à Assokit : tri, rattachement aux fiches, réponses
 
-UNE IA QUI VOUS FAIT GAGNER DU TEMPS
-• Un copilote et un coach pour piloter votre structure
-• L'analyse de vos factures et de vos statistiques
-• Des brouillons de réponse dans la boîte mail, que vous relisez avant tout envoi
+VOS AGENTS ASSOKIT
+• Un agent trie votre boîte mail : urgence, catégorie et échéance repérées dans chaque message
+• Un agent prépare votre bilan de la semaine : points forts, points de vigilance et actions recommandées
+• Un agent lit vos factures photographiées
+• Un agent analyse vos factures et vos statistiques
+• Un agent rédige des brouillons de réponse dans la boîte mail, que vous relisez avant tout envoi
+• Un copilote répond à vos questions sur votre structure
+Les agents Assokit s'appuient sur l'intelligence artificielle, activée avec votre accord.
+
+COLLECTIVITÉS ET MAIRIES
+• Un espace collectivité pour suivre vos associations : adhérents, subventions en instruction, dernière connexion
+• La fiche de chaque association suivie : profil, projets, subventions et adhérents
 
 VOS DONNÉES PROTÉGÉES
 • Hébergement en France
@@ -83,7 +91,7 @@ L'application est réservée aux structures qui utilisent Assokit : connectez-vo
 Une question ? Écrivez-nous à contact@assokit.fr
 ```
 
-2 510 caractères (recomptés le 12/12/2026 : FEC, double authentification, export RGPD, notes de frais et réponses des participants retirés, introuvables dans l'app ; 2 637 avant).
+3 080 caractères (recomptés le 15/12/2026 : « UNE IA… » devient « VOS AGENTS ASSOKIT », rubrique « COLLECTIVITÉS ET MAIRIES » ajoutée, comme sur l’App Store ; avant : 2 510 le 12/12/2026 : FEC, double authentification, export RGPD, notes de frais et réponses des participants retirés, introuvables dans l'app ; 2 637 avant).
 
 ### Ce qui a été retiré (03/12/2026)
 
@@ -136,7 +144,7 @@ Tous les fichiers sont prêts dans ce dossier ; le détail (formats, ordre des c
 |---|---|---|
 | **Icône de l'application** | PNG 512 × 512, 1 Mo max | ✅ `icon-512.png` (réduction de `mobile/assets/icon.png`) |
 | **Image de présentation** (*feature graphic*) | 1024 × 500, JPEG ou PNG sans transparence — **obligatoire** | ✅ `feature-graphic-1024x500.png` |
-| **Captures d'écran téléphone** | 2 minimum, 8 maximum ; JPEG ou PNG sans transparence ; côtés entre 320 et 3 840 px ; le grand côté ne dépasse pas 2 fois le petit | ✅ `captures/01-accueil.png` … `08-coach-ia.png` (1080 × 1920, avec légende), **ou** `captures-sans-legende/` (même série sans légende). N'importez qu'une des deux séries. |
+| **Captures d'écran téléphone** | 2 minimum, 8 maximum ; JPEG ou PNG sans transparence ; côtés entre 320 et 3 840 px ; le grand côté ne dépasse pas 2 fois le petit | ✅ `captures/01-accueil.png` … `08-agent-bilan.png` (1080 × 1920, avec légende), **ou** `captures-sans-legende/` (même série sans légende). N'importez qu'une des deux séries. |
 | Captures tablette 7" et 10" | Facultatives | — |
 | Vidéo YouTube | Facultative | — |
 

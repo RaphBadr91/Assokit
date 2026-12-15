@@ -16,7 +16,7 @@ parfois ces menus.
 |---|---|---|
 | `icon-512.png` | 512 × 512, PNG 32 bits (canal alpha présent mais entièrement opaque), 8 Ko | **Icône de l'application** (*App icon*) |
 | `feature-graphic-1024x500.png` | 1024 × 500, PNG 24 bits sans transparence | **Image de présentation** (*Feature graphic*), obligatoire |
-| `captures/01-accueil.png` … `captures/08-coach-ia.png` | 8 × 1080 × 1920 (9:16), PNG 24 bits | **Captures d'écran de téléphone** (*Phone screenshots*), à importer dans l'ordre 01 → 08 |
+| `captures/01-accueil.png` … `captures/08-agent-bilan.png` | 8 × 1080 × 1920 (9:16), PNG 24 bits | **Captures d'écran de téléphone** (*Phone screenshots*), à importer dans l'ordre 01 → 08 |
 | `captures-sans-legende/01-accueil.png` … `08-coach-ia.png` | 8 × 1080 × 1920 (9:16), PNG 24 bits | Variante sans légende, **à la place** de la série précédente si vous la préférez. N'importez pas les deux séries. |
 
 Google accepte entre 2 et 8 captures de téléphone. Pour que l'application puisse
@@ -54,7 +54,7 @@ seulement ce qu'on voit à l'écran.
 | 5 | `05-cotisations.png` | Cotisations : montant encaissé, campagnes avec nombre de paiements reçus et en attente | Cotisations : qui a payé, qui est en attente |
 | 6 | `06-messagerie.png` | Canal de discussion « Général » | Échangez avec votre équipe et vos bénévoles |
 | 7 | `07-boite-mail.png` | Boîte mail, vue « Prioritaires » : catégories et urgences attribuées par l'IA (refaite le 03/12/2026, expéditeurs fictifs) | Vos e-mails triés par l'IA, l'urgent d'abord |
-| 8 | `08-coach-ia.png` | Coach IA : bilan de la semaine, points forts, points de vigilance | Chaque semaine, un bilan et des conseils par l'IA |
+| 8 | `08-agent-bilan.png` | Coach IA : bilan de la semaine, points forts, points de vigilance | Votre bilan de la semaine / par votre agent Assokit (légende refaite le 15/12/2026, sans « IA » ; la 07 dit « Vos agents Assokit / trient vos e-mails ») |
 
 Les légendes et l'image de présentation reprennent la police (Geist) et le dégradé
 vert (`#0B3B2A` → `#0E7A5A` → `#12B886`) des planches App Store de
