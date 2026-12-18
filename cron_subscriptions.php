@@ -308,6 +308,23 @@ if (function_exists('ak_sub_expire_cancelled')) {
 echo "   ↓ {$counters['cancelled_expired']} association(s) passée(s) au plan Démarrage\n";
 
 // ============================================================
+// 5. Abonnements annuels : rappel d'échéance (reconduction tacite, 1 à 2 mois avant)
+// ============================================================
+// annual-billing-helpers.php : un e-mail par échéance (carnet cron_envois), montant et date relus chez Stripe.
+// Aucun abonnement annuel : rien. Jamais bloquant pour le reste de la tâche.
+if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+    echo "\n📋 Étape 5 : Abonnements annuels, rappel d'échéance\n";
+    echo str_repeat('-', 60) . "\n";
+    try {
+        require_once __DIR__ . '/annual-billing-helpers.php';
+        foreach (ak_annual_renewal_notices($pdo) as $line) echo '   ' . $line . "\n";
+    } catch (Throwable $e) {
+        echo "   ❌ Erreur : " . get_class($e) . "\n";
+        $counters['errors']++;
+    }
+}
+
+// ============================================================
 // Bilan
 // ============================================================
 echo "\n" . str_repeat('=', 60) . "\n";

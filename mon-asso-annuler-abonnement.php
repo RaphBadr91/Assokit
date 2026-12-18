@@ -54,6 +54,9 @@ if ($trial_card && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['flash_error'] = 'Session expirée, veuillez réessayer.';
         header('Location: /mon-asso-plan'); exit;
     }
+    // Abonnement annuel (annual-billing-helpers.php) : « à la fin de l'année payée » ; mensuel : texte d'avant
+    $paid_period = (is_file(__DIR__ . '/annual-billing-helpers.php') && (require_once __DIR__ . '/annual-billing-helpers.php'))
+        ? ak_annual_words(ak_annual_org_cycle($pdo, $org_id))['period'] : 'du mois payé';
     if (($_POST['action'] ?? '') === 'cancel_trial_subscription') {
         $why = ak_stripe_is_configured($pdo) || ak_stripe_get_secret_key($pdo)
             ? ak_stripe_trial_sub_cancel($pdo, $org_id, true)
@@ -61,10 +64,10 @@ if ($trial_card && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($why === AK_STRIPE_TRIAL_CHARGE_PENDING) {
             // Essai terminé, première facture émise par Stripe mais pas encore réglée : ni annulation sans frais
             // (la date est passée), ni résiliation tant que le prélèvement n'a pas abouti
-            $_SESSION['flash_error'] = 'Votre essai est terminé : le premier prélèvement de votre abonnement est en cours. Vous pourrez résilier dès qu’il aura abouti (la résiliation prendra effet à la fin du mois payé).';
+            $_SESSION['flash_error'] = 'Votre essai est terminé : le premier prélèvement de votre abonnement est en cours. Vous pourrez résilier dès qu’il aura abouti (la résiliation prendra effet à la fin ' . $paid_period . ').';
         } elseif ($why === AK_STRIPE_TRIAL_ALREADY_CHARGED) {
             // L'essai vient de se terminer et Stripe a déjà prélevé : l'abonnement est en cours (relu et appliqué)
-            $_SESSION['flash_error'] = 'Votre essai est terminé et le premier prélèvement de votre abonnement a déjà eu lieu : votre abonnement est en cours. Pour le résilier (effet à la fin du mois payé), utilisez « Annuler mon abonnement ».';
+            $_SESSION['flash_error'] = 'Votre essai est terminé et le premier prélèvement de votre abonnement a déjà eu lieu : votre abonnement est en cours. Pour le résilier (effet à la fin ' . $paid_period . '), utilisez « Annuler mon abonnement ».';
         } elseif ($why === null) {
             $_SESSION['flash_success'] = 'Abonnement annulé : aucun prélèvement n’aura lieu.'
                 . (!empty($trial_info['end_fr']) ? ' Votre essai gratuit continue jusqu’au ' . $trial_info['end_fr'] . ', puis votre association passe en accès limité (Démarrage) ; vos données sont conservées.' : '')
@@ -270,13 +273,16 @@ render_sidebar('mon-asso-plan');
     <?php if ($trial_card && $trial_card['charging']): ?>
 
       <!-- Essai terminé, premier prélèvement en cours chez Stripe : plus d'annulation sans frais, résiliation après -->
-      <?php $tc_amount = ak_trial_card_amount($pdo, $trial_card); ?>
+      <?php $tc_amount = ak_trial_card_amount($pdo, $trial_card);
+      // Souscription annuelle (annual-billing-helpers.php) : « fin de l'année payée » ; mensuelle : texte d'avant
+      $tc_period = (is_file(__DIR__ . '/annual-billing-helpers.php') && (require_once __DIR__ . '/annual-billing-helpers.php'))
+          ? ak_annual_words(ak_annual_org_cycle($pdo, $org_id, null, $trial_card))['period'] : 'du mois payé'; ?>
       <div style="background:#FFFBEB;border:2px solid #FCD34D;border-radius:18px;padding:36px 32px;text-align:center;">
         <div style="font-size:54px;margin-bottom:14px;">⏳</div>
         <h1 style="margin:0 0 8px;font-size:22px;color:#92400E;">Premier prélèvement en cours</h1>
         <p style="color:#78350F;line-height:1.65;font-size:14.5px;margin:0 0 22px;">
           Votre essai est terminé<?= $trial_card['charge_fr'] !== '' ? ' le <strong>' . h($trial_card['charge_fr']) . '</strong>' : '' ?> et le premier prélèvement de votre abonnement<?= $tc_amount !== '' ? ' (' . h($tc_amount) . ')' : '' ?> est en cours<?= $trial_card['pm_type'] === 'sepa_debit' ? ' : la banque le confirme sous quelques jours ouvrés' : '' ?>.<br>
-          L’annulation sans frais n’est plus possible. Vous pourrez résilier dès que le prélèvement aura abouti : la résiliation prendra effet à la fin du mois payé.
+          L’annulation sans frais n’est plus possible. Vous pourrez résilier dès que le prélèvement aura abouti : la résiliation prendra effet à la fin <?= h($tc_period) ?>.
         </p>
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
           <a href="/mon-asso-plan" style="background:#0F172A;color:white;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">← Mon abonnement</a>

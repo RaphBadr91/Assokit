@@ -5,16 +5,15 @@
  * Templates HTML des emails envoyés par les jobs CRON
  * ============================================================
  *
- * 7 templates :
+ * Templates :
  *   - relance_j3   (doux)
  *   - relance_j7   (ferme)
  *   - relance_j15  (urgent)
- *   - essai_j7     (avant-goût)
- *   - essai_j3     (invitation)
- *   - essai_j0     (accueil)
  *   - renouvellement (nouvelle facture émise)
  *   - site_renouvellement, site_rappel, site_hors_ligne, site_resiliation (option Site internet,
  *     cron-job-sites.php : mise hors ligne du SITE, jamais suspension de l'accès)
+ * Les anciens essai_j7 / essai_j3 / essai_j0 ne sont plus là : ils n'étaient plus appelés. Les e-mails d'essai
+ * sont écrits par cron-trial-check.php (ak_trial_email_build) et relances-achat-helpers.php.
  *
  * Identité visuelle : émeraude #059669, ton positif et humaniste.
  * ============================================================
@@ -28,13 +27,11 @@ if (!defined('CRON_EXECUTING') && !defined('CRON_ADMIN_UI')) {
 /**
  * Retourne le HTML complet d'un email selon son type.
  *
- * @param string $type  relance_j3|relance_j7|relance_j15|essai_j7|essai_j3|essai_j0|renouvellement
+ * @param string $type  relance_j3|relance_j7|relance_j15|renouvellement|site_*
  * @param array  $vars  Variables à injecter (first_name, amount, due_date, invoice_number, etc.)
  */
 function cron_email_render(string $type, array $vars): array
 {
-    // Prix des formules (HT + note de TVA, lus en base, includes-pricing.php) : jamais écrits en dur
-    require_once __DIR__ . '/includes-pricing.php';
     $vars = array_merge([
         'first_name'     => 'bonjour',
         'asso_name'      => 'votre association',
@@ -96,66 +93,6 @@ function cron_email_render(string $type, array $vars): array
                    nous sommes là pour vous accompagner.</p>
             ';
             $cta = ['label' => 'Régler maintenant', 'url' => $vars['billing_url']];
-            break;
-
-        // Fin d'essai (grille 2026) : Pro mis en avant, « Gardez tout pour 21,99 € HT/mois », Essentiel
-        // et Équipe proposés, note de TVA. Ces e-mails partent sans adresse de réponse : pas de
-        // « répondez-nous ». Bouton vers /mon-asso-plan (site uniquement, jamais dans l'appli).
-        case 'essai_j7':
-            $subject = 'Plus qu\'une semaine pour découvrir Assokit 🌱';
-            $preheader = 'Il vous reste 7 jours d\'essai gratuit de la formule Pro.';
-            $title = 'Votre essai se poursuit 🌱';
-            $body = '
-                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
-                <p>Vous avez encore 7 jours pour explorer la formule Pro d\'Assokit avec ' . htmlspecialchars($vars['asso_name']) . '.</p>
-                <p>Votre essai gratuit se termine le <strong>' . htmlspecialchars($vars['trial_end_date']) . '</strong>.
-                   C\'est le bon moment pour tester :</p>
-                <ul>
-                    <li>✨ Le copilote IA, qui vous propose chaque jour vos priorités</li>
-                    <li>🔔 Les relances automatiques des cotisations ou des impayés, à activer dans Relances</li>
-                    <li>✍️ Les devis signés en ligne, transformés en facture en un clic</li>
-                </ul>
-                <p>Une question ? Écrivez-nous depuis votre espace, rubrique Support : une personne de l\'équipe vous répond en moins de 24&nbsp;h ouvrées.</p>
-            ';
-            $cta = ['label' => 'Voir les formules', 'url' => 'https://assokit.fr/mon-asso-plan'];
-            break;
-
-        case 'essai_j3':
-            // Limite de membres d'Essentiel lue en base (vide = sans plafond, rien n'est cité)
-            $j3_ess = ak_pricing_state()['plans']['ak-essentiel']['adherents'] ?? null;
-            $j3_ess_txt = $j3_ess === null ? '' : ', jusqu’à ' . number_format((int)$j3_ess, 0, ',', "\u{00A0}") . ' membres, bureau compris';
-            $subject = 'Plus que 3 jours d’essai : on garde ce que vous avez construit ?';
-            $preheader = 'Gardez tout pour ' . ak_offer_price()['per_month'] . ', ou choisissez la formule qui vous va.';
-            $title = 'Plus que 3 jours ✨';
-            $body = '
-                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
-                <p>Votre essai de la formule Pro se termine le <strong>' . htmlspecialchars($vars['trial_end_date']) . '</strong>.</p>
-                <p>Pour que tout continue comme aujourd’hui pour ' . htmlspecialchars($vars['asso_name']) . ' (relances automatiques, factures récurrentes,
-                   devis signés en ligne, copilote IA), <strong>gardez tout pour ' . htmlspecialchars(ak_offer_price()['per_month']) . '</strong> avec Pro,
-                   sans engagement. Vous n’avez rien à ressaisir.</p>
-                <p>Vous gérez surtout à la main ? <strong>Essentiel</strong> (' . htmlspecialchars(ak_plan_price('ak-essentiel')['per_month'] . $j3_ess_txt) . ') garde toute votre gestion, avec la relance en un clic.
-                   Vous êtes plusieurs à gérer chaque jour, ou vous êtes une petite fédération ? <strong>Équipe</strong> (' . htmlspecialchars(ak_plan_price('ak-equipe')['per_month']) . ') donne à chacun ses priorités du jour.</p>
-                <p>Si vous ne choisissez rien, rien n’est prélevé, et vos données restent conservées et exportables.</p>
-                <p style="font-size:12px;color:#71717A;">' . htmlspecialchars(ak_vat_note()) . '</p>
-            ';
-            $cta = ['label' => 'Choisir ma formule', 'url' => 'https://assokit.fr/mon-asso-plan'];
-            break;
-
-        case 'essai_j0':
-            $subject = 'Votre essai est terminé : vos données vous attendent';
-            $preheader = 'Rien n’a été prélevé. Reprenez où vous en étiez, quand vous voulez.';
-            $title = 'Votre essai est terminé';
-            $body = '
-                <p>Bonjour ' . htmlspecialchars($vars['first_name']) . ',</p>
-                <p>Votre essai de la formule Pro est terminé. Rien n’a été prélevé. Les données de ' . htmlspecialchars($vars['asso_name']) . ' et vos réglages sont bien là.
-                   Vous choisissez votre formule quand vous le souhaitez.</p>
-                <p>Pour reprendre exactement où vous en étiez, avec les relances qui partent sans vous,
-                   <strong>gardez tout pour ' . htmlspecialchars(ak_offer_price()['per_month']) . '</strong> avec Pro. Sans engagement, résiliable à tout moment.</p>
-                <p>Vous hésitez ? Essentiel (' . htmlspecialchars(ak_plan_price('ak-essentiel')['per_month']) . ') et Équipe (' . htmlspecialchars(ak_plan_price('ak-equipe')['per_month']) . ') sont sur la même page.
-                   Pour une grande fédération, un réseau ou une collectivité territoriale, le Sur-mesure est sur devis. Écrivez-nous depuis votre espace, rubrique Support : nous vous aidons à choisir.</p>
-                <p style="font-size:12px;color:#71717A;">' . htmlspecialchars(ak_vat_note()) . '</p>
-            ';
-            $cta = ['label' => 'Choisir ma formule', 'url' => 'https://assokit.fr/mon-asso-plan'];
             break;
 
         case 'renouvellement':

@@ -37,6 +37,10 @@
  *   - sinon → rappel de l'abonnement en place.
  * Même renvoi vers /stripe-change-plan pour une souscription faite pendant l'essai.
  *
+ * Formule annuelle (?cycle=yearly, annual-billing-helpers.php) : bascule « Paiement mensuel / Paiement annuel (2 mois
+ * offerts) » sous le choix de la formule, seulement si la vente à l'année est ouverte (ak_annual_enabled) ; montant,
+ * récapitulatif, bouton et mentions de l'année (12 mois payés 10). Fermée : page exactement mensuelle, comme avant.
+ *
  * SI Stripe pas encore configuré → affiche un message d'attente
  * --------------------------------------------------------------
  */
@@ -48,6 +52,8 @@ require_once __DIR__ . '/includes-layout.php';
 require_once __DIR__ . '/stripe-sync-helpers.php';
 require_once __DIR__ . '/stripe-plan-change-helpers.php';
 require_once __DIR__ . '/includes-pricing.php';
+// Formule annuelle (12 mois payés 10) : proposée seulement si la vente à l'année est ouverte (ak_annual_enabled)
+if (is_file(__DIR__ . '/annual-billing-helpers.php')) require_once __DIR__ . '/annual-billing-helpers.php';
 
 require_login();
 // Apple 3.1.1 : aucun tunnel d'achat ne doit s'ouvrir dans l'app.
@@ -247,21 +253,29 @@ $test_mode = $stripe_ready && ak_stripe_get_mode($pdo) === 'test';
 
 // Option domaine : seulement si elle est vendue pour cette formule (aujourd'hui : jamais)
 if (ak_addon_domain_offer($plan) !== 'addon') $with_addon_domain = false;
+// Périodicité (?cycle=yearly) : formule annuelle, 12 mois payés 10 (annual-billing-helpers.php), seulement si la vente à
+// l'année est ouverte, pour Essentiel, Pro et Équipe, sans option mensuelle. Sinon : mensuel, exactement comme avant.
+$annual_on = function_exists('ak_annual_enabled') && ak_annual_enabled($pdo) && ak_annual_plan_eligible($plan) && !$with_addon_domain;
+$cycle = ($annual_on && function_exists('ak_annual_cycle_param') && ak_annual_cycle_param($_GET['cycle'] ?? '') === 'yearly') ? 'yearly' : 'monthly';
+$cw = function_exists('ak_annual_words') ? ak_annual_words($cycle) : ['each' => 'chaque mois', 'period' => 'du mois payé', 'per' => '/mois', 'first' => 'le premier mois', 'label' => 'Mensuel', 'adj' => 'mensuel', 'total' => 'Total mensuel'];
+$cycle_q = $cycle === 'yearly' ? '&cycle=yearly' : '';
 // Membres ou gestionnaires au-delà des limites de la formule choisie : pas de souscription à cette formule
 $usage_blockers = !$live_stripe && !$trial_card ? ak_pc_usage_blockers($pdo, $org_id, $plan) : [];
 // Calculs prix : formule et add-on HT, TVA de la plateforme (celle que Stripe ajoute), total TTC prélevé
 $plan_cents = (int)($plan['price_cents'] ?? 0);
+// Montant d'une échéance de la formule : le mois, ou l'année (10 mois) pour la formule annuelle
+$charge_cents = $cycle === 'yearly' ? ak_annual_amount_cents($plan_cents) : $plan_cents;
 $addon_cents = $with_addon_domain ? AK_ADDON_DOMAIN_HT_CENTS : 0; // +10 € HT/mois
 $vat_rate = function_exists('ak_vat_applicable_rate') ? ak_vat_applicable_rate($pdo) : 0.0;
-$price = ak_price_split($plan_cents + $addon_cents, $vat_rate);
+$price = ak_price_split($charge_cents + $addon_cents, $vat_rate);
 // Stripe calcule la TVA ligne par ligne (formule, puis option), arrondie au centime sur chaque ligne :
 // même calcul ici, pour que le montant affiché (et celui de la feuille Apple Pay / Google Pay) soit
 // exactement celui de la première facture
 if ($addon_cents > 0 && $vat_rate > 0) {
-    $line_vat = ak_price_split($plan_cents, $vat_rate)['vat_cents'] + ak_price_split($addon_cents, $vat_rate)['vat_cents'];
+    $line_vat = ak_price_split($charge_cents, $vat_rate)['vat_cents'] + ak_price_split($addon_cents, $vat_rate)['vat_cents'];
     if ($line_vat !== $price['vat_cents']) {
         $price['vat_cents'] = $line_vat;
-        $price['ttc_cents'] = $plan_cents + $addon_cents + $line_vat;
+        $price['ttc_cents'] = $charge_cents + $addon_cents + $line_vat;
         $price['vat'] = ak_price_eur($line_vat);
         $price['ttc'] = ak_price_eur($price['ttc_cents']);
     }
@@ -279,7 +293,7 @@ $setup_mode = $setup_end !== null;
 $first_charge_fr = $setup_mode ? date('d/m/Y', $setup_end) : '';
 $first_charge_str = $total_str . ($price['has_vat'] ? ' TTC' : '');
 // Libellé du bouton (repris par le JavaScript après une erreur)
-$btn_label = $setup_mode ? 'Activer mon abonnement · 0 € aujourd’hui' : '💳 Payer ' . $total_str . ($price['has_vat'] ? ' TTC' : ' HT') . '/mois';
+$btn_label = $setup_mode ? 'Activer mon abonnement · 0 € aujourd’hui' : '💳 Payer ' . $total_str . ($price['has_vat'] ? ' TTC' : ' HT') . $cw['per'];
 // Offre d'activation (trial-activation-helpers.php) : état de l'essai (en cours, terminé), rappel J-3 prévu,
 // ce que l'association garde (volumes réels). Lecture seule : les gardes ci-dessus restent seules juges.
 require_once __DIR__ . '/trial-activation-helpers.php';
@@ -308,6 +322,8 @@ render_sidebar('mon-asso-paiement');
     $live_label = function_exists('ak_plan_label') ? ak_plan_label($live_stripe['plan_slug'] ?? '', $live_stripe['plan_name'] ?? null) : (string)($live_stripe['plan_name'] ?? '');
     $live_end_fr = !empty($live_stripe['current_period_end']) && strtotime((string)$live_stripe['current_period_end']) ? date('d/m/Y', strtotime((string)$live_stripe['current_period_end'])) : '';
     $btn = 'display:inline-flex;align-items:center;gap:7px;padding:11px 20px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;';
+    // Abonnement annuel en place : « à la fin de l'année payée » (annual-billing-helpers.php)
+    $live_cw = function_exists('ak_annual_words') ? ak_annual_words(ak_annual_org_cycle($pdo, $org_id, $live_stripe)) : ['period' => 'du mois payé'];
   ?>
 
   <!-- ============================================ -->
@@ -345,7 +361,7 @@ render_sidebar('mon-asso-paiement');
         <p style="font-size:14px;color:#475569;margin:0 0 16px;line-height:1.6;">
           Votre association a déjà un abonnement par carte en cours : il n’y a rien à payer ici.
           <?php if ($with_addon_domain && $has_addon): ?>Le domaine personnel est déjà inclus.<?php endif; ?>
-          Pour changer de formule, choisissez-la dans « Mon abonnement » : une montée prend effet tout de suite, au prorata ; une baisse, à la fin du mois payé. Jamais de double prélèvement.
+          Pour changer de formule, choisissez-la dans « Mon abonnement » : une montée prend effet tout de suite, au prorata ; une baisse, à la fin <?= htmlspecialchars($live_cw['period']) ?>. Jamais de double prélèvement.
         </p>
       <?php endif; ?>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -364,6 +380,8 @@ render_sidebar('mon-asso-paiement');
   <?php elseif ($trial_card):
     $btn = 'display:inline-flex;align-items:center;gap:7px;padding:11px 20px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;';
     $tc_amount = ak_trial_card_amount($pdo, $trial_card);   // « TTC » d'après l'abonnement souscrit
+    // Souscription annuelle pendant l'essai : « puis chaque année » (annual-billing-helpers.php)
+    $tc_cw = function_exists('ak_annual_words') ? ak_annual_words(ak_annual_org_cycle($pdo, $org_id, null, $trial_card)) : ['each' => 'chaque mois'];
   ?>
 
   <!-- ============================================ -->
@@ -378,10 +396,10 @@ render_sidebar('mon-asso-paiement');
   <div style="background:white;border:1px solid #E2E8F0;border-radius:14px;padding:28px;max-width:640px;">
     <p style="font-size:14px;color:#475569;margin:0 0 16px;line-height:1.6;">
       <?php if ($trial_card['charging']): ?>
-      Votre essai est terminé : le premier prélèvement<?= $tc_amount !== '' ? ' de <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?> est en cours. Votre abonnement s’active dès qu’il aura abouti, puis se renouvelle chaque mois à la même date.
+      Votre essai est terminé : le premier prélèvement<?= $tc_amount !== '' ? ' de <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?> est en cours. Votre abonnement s’active dès qu’il aura abouti, puis se renouvelle <?= htmlspecialchars($tc_cw['each']) ?> à la même date.
       <?php else: ?>
       Votre essai gratuit continue<?= !empty($trial_info['end_fr']) ? ' jusqu’au <strong>' . htmlspecialchars($trial_info['end_fr']) . '</strong>' : '' ?>.
-      Le premier prélèvement<?= $tc_amount !== '' ? ' de <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?> aura lieu automatiquement<?= $trial_card['charge_fr'] !== '' ? ' le <strong>' . htmlspecialchars($trial_card['charge_fr']) . '</strong>' : '' ?>, à la fin de votre essai, puis chaque mois à la même date.
+      Le premier prélèvement<?= $tc_amount !== '' ? ' de <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?> aura lieu automatiquement<?= $trial_card['charge_fr'] !== '' ? ' le <strong>' . htmlspecialchars($trial_card['charge_fr']) . '</strong>' : '' ?>, à la fin de votre essai, puis <?= htmlspecialchars($tc_cw['each']) ?> à la même date.
       Vous pouvez annuler avant cette date sans frais : aucun montant ne sera prélevé.
       <?php endif; ?>
     </p>
@@ -417,7 +435,8 @@ render_sidebar('mon-asso-paiement');
         $op_slug = (string)$op['slug'];
         $op_cur = $op_slug === (string)($plan['slug'] ?? '');
         $op_block = ak_pc_usage_blockers($pdo, $org_id, $op);
-        $op_price = ak_pc_price_label((int)$op['price_cents'], $vat_rate);
+        $op_yearly = $cycle === 'yearly' && ak_annual_plan_eligible($op);
+        $op_price = $op_yearly ? ak_annual_price_label((int)$op['price_cents'], $vat_rate) : ak_pc_price_label((int)$op['price_cents'], $vat_rate);
         $op_style = 'flex:1;min-width:150px;display:block;padding:12px 14px;border-radius:12px;text-decoration:none;line-height:1.4;';
       ?>
         <?php if ($op_block && !$op_cur): ?>
@@ -427,13 +446,32 @@ render_sidebar('mon-asso-paiement');
             <div style="font-size:11.5px;margin-top:4px;"><?= htmlspecialchars(implode(' ', $op_block)) ?></div>
           </div>
         <?php else: ?>
-          <a role="listitem" href="/mon-asso-paiement?plan=<?= htmlspecialchars(rawurlencode($op_slug)) ?>"<?= $op_cur ? ' aria-current="true"' : '' ?>
+          <a role="listitem" href="/mon-asso-paiement?plan=<?= htmlspecialchars(rawurlencode($op_slug)) ?><?= $op_yearly ? '&amp;cycle=yearly' : '' ?>"<?= $op_cur ? ' aria-current="true"' : '' ?>
              style="<?= $op_style ?><?= $op_cur ? 'background:#ECFDF5;border:2px solid #059669;color:#065F46;' : 'background:white;border:1px solid #E2E8F0;color:#0F172A;' ?>">
             <div style="font-weight:700;font-size:14px;"><?= $op_cur ? '✓ ' : '' ?><?= htmlspecialchars($op['label']) ?></div>
             <div style="font-size:12.5px;color:<?= $op_cur ? '#047857' : '#64748B' ?>;"><?= htmlspecialchars($op_price) ?></div>
           </a>
         <?php endif; ?>
       <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($annual_on && $stripe_ready && !$refusal && !$pending_until && !$usage_blockers):
+    // Formule annuelle : 12 mois payés 10 (« 2 mois offerts »), prix lus en base (10 × le prix mensuel HT)
+    $an = ak_annual_price($plan_cents, $vat_rate);
+    $cy_style = 'flex:1;min-width:200px;display:block;padding:12px 14px;border-radius:12px;text-decoration:none;line-height:1.4;';
+  ?>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;" role="radiogroup" aria-label="Payer au mois ou à l’année">
+      <a role="radio" aria-checked="<?= $cycle === 'monthly' ? 'true' : 'false' ?>" href="/mon-asso-paiement?plan=<?= htmlspecialchars(rawurlencode($target_plan_slug)) ?>"
+         style="<?= $cy_style ?><?= $cycle === 'monthly' ? 'background:#ECFDF5;border:2px solid #059669;color:#065F46;' : 'background:white;border:1px solid #E2E8F0;color:#0F172A;' ?>">
+        <div style="font-weight:700;font-size:14px;"><?= $cycle === 'monthly' ? '✓ ' : '' ?>Paiement mensuel</div>
+        <div style="font-size:12.5px;color:#64748B;"><?= htmlspecialchars(ak_pc_price_label($plan_cents, $vat_rate)) ?> · sans engagement</div>
+      </a>
+      <a role="radio" aria-checked="<?= $cycle === 'yearly' ? 'true' : 'false' ?>" href="/mon-asso-paiement?plan=<?= htmlspecialchars(rawurlencode($target_plan_slug)) ?>&amp;cycle=yearly"
+         style="<?= $cy_style ?><?= $cycle === 'yearly' ? 'background:#ECFDF5;border:2px solid #059669;color:#065F46;' : 'background:white;border:1px solid #E2E8F0;color:#0F172A;' ?>">
+        <div style="font-weight:700;font-size:14px;"><?= $cycle === 'yearly' ? '✓ ' : '' ?>Paiement annuel <span style="background:#059669;color:white;font-size:11px;padding:2px 8px;border-radius:999px;margin-left:4px;white-space:nowrap;"><?= htmlspecialchars($an['offer']) ?></span></div>
+        <div style="font-size:12.5px;color:#64748B;"><?= htmlspecialchars($an['label']) ?> · 12 mois pour le prix de <?= (int)AK_ANNUAL_PAID_MONTHS ?></div>
+      </a>
     </div>
   <?php endif; ?>
 
@@ -453,7 +491,7 @@ render_sidebar('mon-asso-paiement');
           Vous gardez tous vos jours d’essai : aucun prélèvement aujourd’hui. Le premier prélèvement aura lieu le <?= htmlspecialchars($first_charge_fr) ?>, à la fin de votre essai. Vos données et réglages sont conservés.
           <?php if (($plan['slug'] ?? '') === 'ak-equipe'): ?><br>L’essai porte sur les fonctions Pro ; les fonctions et les volumes Équipe s’activent à l’abonnement, à la fin de votre essai.<?php endif; ?>
         <?php else: ?>
-          Votre essai se termine dans moins de 48 heures : le premier mois est prélevé aujourd’hui et votre abonnement commence tout de suite. Vos données et réglages sont conservés.
+          Votre essai se termine dans moins de 48 heures : <?= htmlspecialchars($cw['first']) ?> est prélevé<?= $cycle === 'yearly' ? 'e' : '' ?> aujourd’hui et votre abonnement commence tout de suite. Vos données et réglages sont conservés.
         <?php endif; ?>
       </div>
     </div>
@@ -547,9 +585,23 @@ render_sidebar('mon-asso-paiement');
           <p style="font-size:13px; color:#047857; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:10px; line-height:1.55; margin:12px 0 0; padding:10px 12px; text-align:center;">
             <strong>Aucun prélèvement aujourd’hui.</strong> Premier prélèvement de <?= htmlspecialchars($first_charge_str) ?> le <?= htmlspecialchars($first_charge_fr) ?>, à la fin de votre essai. Vous pouvez annuler avant sans frais.
           </p>
+          <?php if ($cycle === 'yearly'): ?>
+          <p style="font-size:12px; color:#64748B; line-height:1.55; margin:10px 0 0; text-align:center;">
+            En confirmant, vous acceptez les <a href="/cgu#paiement" target="_blank" rel="noopener" style="color:#059669;">conditions générales</a> et autorisez le prélèvement automatique de votre abonnement annuel le <?= htmlspecialchars($first_charge_fr) ?>,
+            puis chaque année à la même date ; annulation sans frais avant le premier prélèvement, puis résiliation à tout moment depuis « Mon abonnement », effet à la fin de l’année payée ; aucun remboursement au prorata.
+            Un e-mail vous rappelle chaque échéance au moins un mois avant.
+          </p>
+          <?php else: ?>
           <p style="font-size:12px; color:#64748B; line-height:1.55; margin:10px 0 0; text-align:center;">
             En confirmant, vous acceptez les <a href="/cgu#paiement" target="_blank" rel="noopener" style="color:#059669;">conditions générales</a> et autorisez le prélèvement automatique de votre abonnement à partir du <?= htmlspecialchars($first_charge_fr) ?>,
             puis le <?= $ch_day ?> de chaque mois<?= $ch_day > 28 ? ' (ou le dernier jour du mois)' : '' ?> ; annulation sans frais avant le premier prélèvement, puis résiliation à tout moment depuis « Mon abonnement », effet à la fin du mois payé ; aucun remboursement au prorata.
+          </p>
+          <?php endif; ?>
+          <?php elseif ($cycle === 'yearly'): ?>
+          <p style="font-size:12px; color:#64748B; line-height:1.55; margin:12px 0 0; text-align:center;">
+            En confirmant, vous acceptez les <a href="/cgu#paiement" target="_blank" rel="noopener" style="color:#059669;">conditions générales</a>.
+            Première année prélevée aujourd’hui, puis renouvellement automatique chaque année à la même date ;
+            résiliation à tout moment depuis « Mon abonnement », effet à la fin de l’année payée ; aucun remboursement au prorata. Un e-mail vous rappelle chaque échéance au moins un mois avant.
           </p>
           <?php else: ?>
           <p style="font-size:12px; color:#64748B; line-height:1.55; margin:12px 0 0; text-align:center;">
@@ -576,9 +628,9 @@ render_sidebar('mon-asso-paiement');
         <div style="display:flex; justify-content:space-between; align-items:flex-start; padding:10px 0; border-bottom:1px solid #F1F5F9;">
           <div style="flex:1;">
             <div style="font-weight:600; font-size:14px;">Formule <?= htmlspecialchars($plan_label) ?></div>
-            <div style="color:#64748B; font-size:12px; margin-top:2px;"><?= htmlspecialchars($plan['tagline'] ?? 'Abonnement mensuel') ?></div>
+            <div style="color:#64748B; font-size:12px; margin-top:2px;"><?= $cycle === 'yearly' ? 'Abonnement annuel · 12 mois pour le prix de ' . (int)AK_ANNUAL_PAID_MONTHS : htmlspecialchars($plan['tagline'] ?? 'Abonnement mensuel') ?></div>
           </div>
-          <div style="font-weight:700; font-size:14px; white-space:nowrap;"><?= htmlspecialchars(ak_price_eur($plan_cents)) ?>&nbsp;HT/mois</div>
+          <div style="font-weight:700; font-size:14px; white-space:nowrap;"><?= htmlspecialchars(ak_price_eur($charge_cents)) ?>&nbsp;HT<?= $cw['per'] ?></div>
         </div>
 
         <!-- Add-on domaine (option) -->
@@ -605,15 +657,15 @@ render_sidebar('mon-asso-paiement');
           <div style="display:flex; justify-content:space-between;"><span>TVA <?= htmlspecialchars($price['rate_label']) ?></span><span style="white-space:nowrap;"><?= htmlspecialchars($price['vat']) ?></span></div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0 6px;">
-          <div style="font-weight:700; font-size:16px;">Total TTC / mois</div>
+          <div style="font-weight:700; font-size:16px;">Total TTC <?= $cycle === 'yearly' ? '/ an' : '/ mois' ?></div>
           <div style="font-weight:800; font-size:22px; color:#059669; white-space:nowrap;"><?= htmlspecialchars($price['ttc']) ?></div>
         </div>
         <div style="font-size:11.5px; color:#64748B; margin-top:4px;">
-          <?= htmlspecialchars($price['ht']) ?> HT + TVA <?= htmlspecialchars($price['rate_label']) ?> (<?= htmlspecialchars($price['vat']) ?>) = <?= htmlspecialchars($price['ttc']) ?> TTC / mois
+          <?= htmlspecialchars($price['ht']) ?> HT + TVA <?= htmlspecialchars($price['rate_label']) ?> (<?= htmlspecialchars($price['vat']) ?>) = <?= htmlspecialchars($price['ttc']) ?> TTC <?= $cycle === 'yearly' ? '/ an' : '/ mois' ?>
         </div>
         <?php else: ?>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 0 6px; margin-top:6px; border-top:2px solid #0F172A;">
-          <div style="font-weight:700; font-size:16px;">Total mensuel</div>
+          <div style="font-weight:700; font-size:16px;"><?= htmlspecialchars($cw['total']) ?></div>
           <div style="font-weight:800; font-size:22px; color:#059669; white-space:nowrap;"><?= htmlspecialchars($total_str) ?>&nbsp;HT</div>
         </div>
         <div style="font-size:11px; color:#64748B; margin-top:6px;">
@@ -630,6 +682,11 @@ render_sidebar('mon-asso-paiement');
         </div>
         <?php endif; ?>
 
+        <?php if ($cycle === 'yearly'): ?>
+        <!-- Formule annuelle : les 2 mois offerts, calculés depuis le prix mensuel lu en base -->
+        <div style="font-size:12.5px; color:#047857; margin-top:8px; line-height:1.5;">🎁 <?= (int)AK_ANNUAL_FREE_MONTHS ?>&nbsp;mois offerts par rapport au paiement mensuel (<?= htmlspecialchars(ak_annual_price($plan_cents, $vat_rate)['saving']) ?> d’économie par an).</div>
+        <?php endif; ?>
+
         <?php if ($kept_sentence !== ''): ?>
         <!-- Ce que l'association garde : volumes réels lus en base -->
         <p style="margin:14px 0 0; font-size:13px; color:#0F172A; line-height:1.5;">💾 <?= htmlspecialchars($kept_sentence) ?></p>
@@ -638,13 +695,19 @@ render_sidebar('mon-asso-paiement');
         <!-- Garanties -->
         <div style="background:#F0FDF4; border:1px solid #A7F3D0; border-radius:8px; padding:12px 14px; margin-top:18px; font-size:12px; color:#047857; line-height:1.55;">
           <?php if ($setup_mode): ?>
+          <?php if ($cycle === 'yearly'): ?>
+          ✅ <strong>Annulable sans frais</strong> jusqu’au premier prélèvement, depuis Mon abonnement<br>
+          <?php else: ?>
           ✅ <strong>Sans engagement</strong>, annulable à tout moment depuis Mon abonnement<br>
+          <?php endif; ?>
           <?php if (!empty($act['reminder_3d'])): ?>✅ <strong>Rappel par e-mail 3 jours avant</strong> le premier prélèvement<br><?php endif; ?>
           ✅ <strong>Paiement sécurisé par Stripe</strong> : aucune surprise<br>
+          <?php elseif ($cycle === 'yearly'): ?>
+          ✅ <strong>Résiliable à tout moment</strong>, effet à la fin de l’année payée<br>
           <?php else: ?>
           ✅ <strong>Sans engagement</strong> — résiliable à tout moment, effet en fin de période en cours<br>
           <?php endif; ?>
-          ✅ <strong>Renouvellement automatique</strong> chaque mois<br>
+          ✅ <strong>Renouvellement automatique</strong> <?= htmlspecialchars($cw['each']) ?><?= $cycle === 'yearly' ? ', rappel par e-mail au moins un mois avant' : '' ?><br>
           ✅ <strong>Vos données et réglages</strong> sont conservés
         </div>
 
@@ -736,7 +799,8 @@ render_sidebar('mon-asso-paiement');
             headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             body: JSON.stringify({
               plan_slug: <?= json_encode($target_plan_slug) ?>,
-              with_addon_domain: <?= $with_addon_domain ? 'true' : 'false' ?>
+              with_addon_domain: <?= $with_addon_domain ? 'true' : 'false' ?><?php if ($cycle === 'yearly'): ?>,
+              cycle: 'yearly'<?php endif; ?>
             })
           });
           let data = {};

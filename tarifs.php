@@ -11,7 +11,9 @@
  *   seulement si l'option est proposée à la vente dans asso_options ; seule offre avec un engagement,
  *   12 mois puis mensuel) et Sur-mesure (fédérations, collectivités : sur devis, lien /contact).
  * Essai gratuit de 14 jours sur Pro, sans carte bancaire. Formules : abonnement mensuel, sans
- * engagement, pas de formule annuelle.
+ * engagement ; paiement à l'année possible (12 mois payés 10, « 2 mois offerts ») seulement une fois la vente à
+ * l'année ouverte par le fondateur (ak_annual_enabled, annual-billing-helpers.php) : ligne « ou … HT/an » sous
+ * chaque prix et deux phrases de FAQ, calculées depuis les prix mensuels lus ; fermée, la page est inchangée.
  * Ton : court, orienté bénéfice. AUCUN calcul affiché (prix par jour, par membre, par gestionnaire,
  * rapports « x fois plus ») ; seule phrase chiffrée : l'écart Pro − Essentiel, CALCULÉ depuis les prix
  * lus (masqué s'il est nul, négatif ou inconnu). Aucun avis, chiffre ou logo inventé ; aucun
@@ -50,6 +52,18 @@ foreach (['ak-essentiel', 'assokit', 'ak-equipe'] as $s) $price[$s] = ak_plan_pr
 // seulement si elle est proposée à la vente
 $site_opt = ak_site_option_price($db);
 $site_on = !empty($site_opt['sellable']);
+// Formule annuelle (12 mois payés 10) : annoncée seulement si la vente à l'année est ouverte et le paiement en ligne en
+// service. Prix annuel = 10 × le prix mensuel HT lu ci-dessus (jamais écrit en dur).
+$annual_on = false;
+if ($db && $stripe_on && is_file(__DIR__ . '/annual-billing-helpers.php')) {
+    try { require_once __DIR__ . '/annual-billing-helpers.php'; $annual_on = ak_annual_enabled($db); } catch (Throwable $e) { $annual_on = false; }
+}
+// « ou 149,90 € HT/an · 2 mois offerts » (TTC ajouté si la TVA s'applique)
+$annual_line = function (string $slug) use ($P, $grid, $annual_on): string {
+    if (!$annual_on || (int)($P[$slug]['price'] ?? 0) <= 0) return '';
+    $a = ak_annual_price((int)$P[$slug]['price'], $grid['vat_rate']);
+    return 'ou ' . $a['label'] . ' · ' . $a['offer'];
+};
 
 // Fonctions d'Équipe : citées seulement une fois livrées
 $live_n1 = is_file(__DIR__ . '/journal-equipe.php');
@@ -144,7 +158,11 @@ $tarifs_faqs[] = ['Quelle formule choisir ?',
 $tarifs_faqs[] = ['Puis-je changer de formule ?', $change_plan_live
     ? 'Oui, depuis Mon abonnement. Une montée prend effet tout de suite, au prorata ; une baisse, à la fin du mois payé.'
     : 'Oui, sur simple demande au support : nous faisons le changement pour vous.'];
-$tarifs_faqs[] = ['Y a-t-il un engagement ?', 'Non' . ($site_on ? ', pour les formules' : '') . '. L’abonnement est mensuel et résiliable à tout moment depuis votre espace. La résiliation prend effet à la fin du mois déjà payé : pas de frais, pas de remboursement du mois entamé.'
+$tarifs_faqs[] = ['Y a-t-il un engagement ?', ($annual_on
+        // Vente à l'année ouverte : l'année est payée d'avance, sans remboursement au prorata (« non » vaut pour le mois)
+        ? 'Non pour le paiement au mois' . ($site_on ? ' des formules' : '') . ' : il est résiliable à tout moment depuis votre espace, et la résiliation prend effet à la fin du mois déjà payé, sans frais ni remboursement du mois entamé.'
+          . ' Vous pouvez aussi payer à l’année : 12 mois pour le prix de ' . AK_ANNUAL_PAID_MONTHS . ', payés d’avance et renouvelés chaque année (un e-mail vous le rappelle au moins un mois avant) ; la résiliation prend alors effet à la fin de l’année payée, sans remboursement de l’année entamée.'
+        : 'Non' . ($site_on ? ', pour les formules' : '') . '. L’abonnement est mensuel et résiliable à tout moment depuis votre espace. La résiliation prend effet à la fin du mois déjà payé : pas de frais, pas de remboursement du mois entamé.')
     . ($site_on ? ' Seule l’option Site internet, facultative, a une durée minimale de ' . $site_months . ' mois.' : '')];
 $tarifs_faqs[] = ['Existe-t-il une formule gratuite ? Que se passe-t-il si je ne choisis rien ?', $readonly_live
     ? 'Non. Après l’essai, sans formule choisie, vos données sont conservées et votre espace reste consultable et exportable, mais vous ne pouvez plus rien créer ni envoyer. Vous reprenez où vous en étiez dès que vous choisissez une formule.'
@@ -157,7 +175,7 @@ if ($site_on) {
 }
 $tarifs_faqs[] = ['Que compte un crédit IA, et quels e-mails sont comptés ?', $credit_def . ' ' . $email_def . ' Les compteurs repartent à zéro le 1er de chaque mois.'];
 $tarifs_faqs[] = ['Comment se passe le paiement ?',
-    ($stripe_on ? 'Par carte ou prélèvement SEPA, chaque mois, en paiement sécurisé par Stripe.' : 'Sur facture mensuelle, par virement.')
+    ($stripe_on ? 'Par carte ou prélèvement SEPA, chaque mois' . ($annual_on ? ' ou une fois par an (2 mois offerts)' : '') . ', en paiement sécurisé par Stripe.' : 'Sur facture mensuelle, par virement.')
     . ' Vos factures sont dans votre espace, rubrique « Mon abonnement › Mes factures ». ' . $vat_note];
 $tarifs_faqs[] = ['Le support est-il humain ? Et la facture électronique ?',
     'Oui. Une équipe répond en français, par e-mail, sous 24 h ouvrées, dans toutes les formules. Avec Équipe, une prise en main d’une heure en visio est incluse (à demander dans les 3 mois)' . ($live_n4 ? ' et vos demandes passent en tête de file' : '') . '. '
@@ -220,6 +238,7 @@ $li = function (array $items): void {
           <span class="ak-pcard-amt"><?= pub_h($amt($price['ak-essentiel'])) ?></span><span class="ak-pcard-per"><?= pub_h($per($price['ak-essentiel'])) ?></span>
         </div>
         <?php if ($price['ak-essentiel']['has_vat']): ?><p class="ak-pcard-ttc"><?= pub_h($ttc_line($price['ak-essentiel'])) ?></p><?php endif; ?>
+        <?php if (($al = $annual_line('ak-essentiel')) !== ''): ?><p class="ak-pcard-ttc ak-pcard-annual"><?= pub_h($al) ?></p><?php endif; ?>
         <p class="ak-pcard-pitch">Tout votre asso, enfin au même endroit.</p>
         <p class="ak-pcard-vol"><?= pub_h($vol('ak-essentiel')) ?></p>
         <ul class="ak-pcard-features">
@@ -243,6 +262,7 @@ $li = function (array $items): void {
           <span class="ak-pcard-amt"><?= pub_h($amt($price['assokit'])) ?></span><span class="ak-pcard-per"><?= pub_h($per($price['assokit'])) ?></span>
         </div>
         <?php if ($price['assokit']['has_vat']): ?><p class="ak-pcard-ttc"><?= pub_h($ttc_line($price['assokit'])) ?></p><?php endif; ?>
+        <?php if (($al = $annual_line('assokit')) !== ''): ?><p class="ak-pcard-ttc ak-pcard-annual"><?= pub_h($al) ?></p><?php endif; ?>
         <p class="ak-pcard-pitch">Assokit travaille à votre place.</p>
         <?php if ($gap_line !== ''): ?><p class="ak-pcard-gap"><?= pub_h($gap_line) ?></p><?php endif; ?>
         <p class="ak-pcard-vol"><?= pub_h($vol('assokit')) ?></p>
@@ -267,6 +287,7 @@ $li = function (array $items): void {
           <span class="ak-pcard-amt"><?= pub_h($amt($price['ak-equipe'])) ?></span><span class="ak-pcard-per"><?= pub_h($per($price['ak-equipe'])) ?></span>
         </div>
         <?php if ($price['ak-equipe']['has_vat']): ?><p class="ak-pcard-ttc"><?= pub_h($ttc_line($price['ak-equipe'])) ?></p><?php endif; ?>
+        <?php if (($al = $annual_line('ak-equipe')) !== ''): ?><p class="ak-pcard-ttc ak-pcard-annual"><?= pub_h($al) ?></p><?php endif; ?>
         <p class="ak-pcard-pitch">Toute l’équipe avance dans le même sens.</p>
         <p class="ak-pcard-vol"><?= pub_h($vol('ak-equipe')) ?></p>
         <p class="ak-pcard-feat-title">Tout Pro, plus&nbsp;:</p>
@@ -385,7 +406,7 @@ $li = function (array $items): void {
     </div>
     <ul class="ak-promise">
       <li><strong><?= (int)$trial_days ?>&nbsp;jours gratuits, sans carte bancaire.</strong> Toutes les fonctions Pro. Sans formule choisie, rien n’est prélevé.</li>
-      <li><strong>Résiliable à tout moment.</strong> Abonnement mensuel, résiliation en quelques clics, effective à la fin du mois payé.<?= $site_on ? ' Seule l’option Site internet a une durée minimale (' . $site_months . '&nbsp;mois).' : '' ?></li>
+      <li><strong>Résiliable à tout moment.</strong> <?= $annual_on ? 'Au mois : résiliation en quelques clics, effective à la fin du mois payé. À l’année (payée d’avance)&nbsp;: effective à la fin de l’année payée.' : 'Abonnement mensuel, résiliation en quelques clics, effective à la fin du mois payé.' ?><?= $site_on ? ' Seule l’option Site internet a une durée minimale (' . $site_months . '&nbsp;mois).' : '' ?></li>
       <li><strong>Pas de hausse surprise.</strong> Toute hausse est annoncée au moins 30&nbsp;jours avant&nbsp;: vous pouvez résilier avant.</li>
       <li><strong>Vos données vous appartiennent.</strong> Adhérents, factures, FEC&nbsp;: exportables quand vous voulez.</li>
       <li><strong>Hébergé en France.</strong> Chez O2Switch, sauvegardes quotidiennes, RGPD, double authentification.</li>
@@ -461,6 +482,7 @@ $li = function (array $items): void {
 .ak-pcard-amt { font-size: 48px; font-weight: 800; color: #111827; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .ak-pcard-per { font-size: 15px; color: #374151; font-weight: 700; }
 .ak-pcard-ttc { font-size: 13px; color: #4b5563; margin: 6px 0 0; }
+.ak-pcard-annual { color: #047857; font-weight: 600; }
 .ak-pcard-pitch { font-size: 17px; font-weight: 700; color: #111827; line-height: 1.35; margin: 18px 0 0; }
 .ak-pcard-gap { align-self: flex-start; margin: 10px 0 0; padding: 5px 12px; border-radius: 999px; background: #D1FAE5; color: #065F46; font-size: 13.5px; font-weight: 700; }
 .ak-pcard-vol { font-size: 14px; color: #047857; font-weight: 700; margin: 12px 0 0; }

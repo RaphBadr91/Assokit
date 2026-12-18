@@ -20,6 +20,9 @@
  *      (trial_end), la carte ou le mandat SEPA est seulement enregistré (pending_setup_intent),
  *      abonnement arrêté par Stripe à la fin de l'essai si rien n'a été enregistré
  *      (trial_settings missing_payment_method=cancel)
+ *   Formule annuelle (corps JSON cycle = « yearly », annual-billing-helpers.php) : seulement si la vente à l'année est
+ *      ouverte (ak_annual_enabled), pour Essentiel, Pro et Équipe, sans option mensuelle ; prix annuel de la formule
+ *      (asso_plans.stripe_price_id_yearly) vérifié à 10 × le prix mensuel HT. Essai : même règle (0 € aujourd'hui).
  *   4. Retourne { clientSecret, mode: 'payment' } (premier mois prélevé maintenant, stripe.confirmPayment)
  *      ou { clientSecret, mode: 'setup', trialEnd } (essai : stripe.confirmSetup) au JavaScript
  *   (la ligne asso_subscriptions naît au premier paiement réussi : page de retour ou webhook ; pendant
@@ -152,6 +155,18 @@ if (!is_array($body)) {
 
 $plan_slug = (string)($body['plan_slug'] ?? '');
 $with_addon_domain = !empty($body['with_addon_domain']);
+// Périodicité : « yearly » = formule annuelle (12 mois payés 10, annual-billing-helpers.php), seulement si la vente
+// à l'année est ouverte ; toute autre valeur (ou rien) = mensuel, comme avant
+$cycle = 'monthly';
+if (($body['cycle'] ?? '') === 'yearly') {
+    if (is_file(__DIR__ . '/annual-billing-helpers.php')) require_once __DIR__ . '/annual-billing-helpers.php';
+    if (!function_exists('ak_annual_enabled') || !ak_annual_enabled($pdo)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Le paiement à l’année n’est pas encore proposé. Choisissez le paiement mensuel. Aucun montant n’a été prélevé.']);
+        exit;
+    }
+    $cycle = 'yearly';
+}
 
 // Récupération du plan + son stripe_price_id
 try {
@@ -201,7 +216,16 @@ if ($why_limits = ak_pc_usage_blockers($pdo, $org_id, $plan)) {
     exit;
 }
 
-$plan_price_id = $plan['stripe_price_id_monthly'] ?? null;
+// Formule annuelle : seulement Essentiel, Pro, Équipe (jamais l'offre fondateur ni le Sur-mesure), sans option
+// mensuelle (Stripe n'accepte qu'une seule périodicité par abonnement)
+if ($cycle === 'yearly' && (!ak_annual_plan_eligible($plan) || $with_addon_domain)) {
+    http_response_code(400);
+    echo json_encode(['error' => $with_addon_domain ? 'L’option domaine personnel ne se paie qu’au mois. Aucun montant n’a été prélevé.'
+        : 'Cette formule ne se paie pas à l’année. Choisissez le paiement mensuel. Aucun montant n’a été prélevé.']);
+    exit;
+}
+
+$plan_price_id = $cycle === 'yearly' ? ($plan['stripe_price_id_yearly'] ?? null) : ($plan['stripe_price_id_monthly'] ?? null);
 if (empty($plan_price_id)) {
     http_response_code(503);
     echo json_encode(['error' => 'Le paiement en ligne de cette formule n’est pas encore prêt. Contactez-nous : nous activons votre abonnement.']);
@@ -210,12 +234,14 @@ if (empty($plan_price_id)) {
 // Le prix Stripe doit être EXACTEMENT celui affiché sur la page (prix HT modifié dans « Plans tarifaires »
 // sans relancer « Configurer Stripe automatiquement » : le client paierait l'ancien montant)
 $unavailable = 'Le paiement en ligne est momentanément indisponible. Aucun montant n’a été prélevé. Réessayez dans quelques minutes ou contactez-nous.';
-if ($why = ak_stripe_price_problem($pdo, (string)$plan_price_id, (int)$plan['price_cents'])) {
+$expected_cents = $cycle === 'yearly' ? ak_annual_amount_cents((int)$plan['price_cents']) : (int)$plan['price_cents'];
+if ($why = ($cycle === 'yearly' ? ak_stripe_price_problem_yearly($pdo, (string)$plan_price_id, $expected_cents)
+                                : ak_stripe_price_problem($pdo, (string)$plan_price_id, (int)$plan['price_cents']))) {
     error_log('[stripe-create-payment-intent] prix Stripe ' . $plan_price_id . ' de la formule ' . $plan_slug . ' : ' . $why);
-    ak_stripe_once($pdo, 0, 'prix:' . $plan_price_id . ':' . (int)$plan['price_cents'] . ':' . date('Ymd'), function () use ($pdo, $plan, $why) {
+    ak_stripe_once($pdo, 0, 'prix:' . $plan_price_id . ':' . $expected_cents . ':' . date('Ymd'), function () use ($pdo, $plan, $why, $cycle, $expected_cents) {
         ak_stripe_notify_founder($pdo, '⚠️ Paiement bloqué : prix Stripe à mettre à jour',
-            '<p>Une association a voulu souscrire la formule « ' . ak_stripe_h(ak_plan_label($plan['slug'] ?? '', $plan['name'] ?? null)) . ' », mais son prix Stripe ne correspond plus au prix affiché ('
-            . ak_stripe_h(ak_format_price_cents((int)$plan['price_cents'])) . ' HT) : ' . ak_stripe_h($why) . '</p>'
+            '<p>Une association a voulu souscrire la formule « ' . ak_stripe_h(ak_plan_label($plan['slug'] ?? '', $plan['name'] ?? null)) . ' »' . ($cycle === 'yearly' ? ' à l’année' : '') . ', mais son prix Stripe ne correspond plus au prix affiché ('
+            . ak_stripe_h(ak_format_price_cents($expected_cents)) . ' HT' . ($cycle === 'yearly' ? ' par an' : '') . ') : ' . ak_stripe_h($why) . '</p>'
             . '<p>Le paiement a été refusé (aucun montant prélevé). Cliquez sur « Configurer Stripe automatiquement » dans Configuration Stripe pour mettre le prix à jour.</p>', null);
     });
     http_response_code(503);
@@ -392,12 +418,14 @@ try {
         'payment_behavior' => 'default_incomplete',
         'payment_settings[save_default_payment_method]' => 'on_subscription',
         'expand' => ['latest_invoice.payment_intent', 'pending_setup_intent'],
-        'description' => 'Abonnement Assokit ' . ak_plan_label($plan_slug, $plan['name'] ?? null) . ' — ' . ($user['org_name'] ?: ('association n°' . $org_id)),
+        'description' => 'Abonnement Assokit ' . ak_plan_label($plan_slug, $plan['name'] ?? null) . ($cycle === 'yearly' ? ' (annuel)' : '') . ' — ' . ($user['org_name'] ?: ('association n°' . $org_id)),
         'metadata[org_id]' => (string)$org_id,
         'metadata[user_id]' => (string)$user_id,
         'metadata[plan_slug]' => $plan_slug,
         'metadata[with_addon_domain]' => $with_addon_domain ? '1' : '0',
     ];
+    // Formule annuelle : notée sur l'abonnement (le prix annuel suffit à la reconnaître, la note aide au support)
+    if ($cycle === 'yearly') $sub_data['metadata[billing_cycle]'] = 'yearly';
     foreach ($pm_types as $i => $t) $sub_data['payment_settings[payment_method_types][' . $i . ']'] = $t;
 
     // Ajout add-on si demandé

@@ -457,6 +457,19 @@ if (!function_exists('ak_stripe_auto_setup')) {
                 if (!in_array((int)$pid, $paid_ids, true)) $pdo->prepare("UPDATE asso_plans SET stripe_price_id_monthly = NULL WHERE id = ?")->execute([(int)$pid]);
             }
 
+            // 4 bis. Formule annuelle (12 mois payés 10) : prix annuel HT de chaque formule vendue, sur le même produit
+            // (annual-billing-helpers.php). Jamais bloquant : sans elle, tout reste au mois. Base sans la migration
+            // 2026-12-18-formule-annuelle.sql : simple information.
+            if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+                try {
+                    require_once __DIR__ . '/annual-billing-helpers.php';
+                    foreach (ak_annual_setup_prices($pdo) as $as) $add($as['label'], $as['state'], $as['detail'], $as['fix']);
+                } catch (Throwable $e) {
+                    error_log('[stripe-setup] formule annuelle : ' . get_class($e) . ' ' . $e->getMessage());
+                    $add('Formule annuelle (2 mois offerts)', 'warn', 'Prix annuels non préparés (erreur interne) : le paiement au mois n’est pas concerné.', 'Relancez la configuration plus tard.');
+                }
+            }
+
             // 5. Option Domaine personnel : seulement une fois la fonction livrée (le domaine personnel n'est
             // aujourd'hui qu'une ébauche). Un prix déjà enregistré reste en place pour les éventuels abonnements
             // qui le portent (rien n'est retiré chez Stripe).

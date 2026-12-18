@@ -10,12 +10,20 @@
  *   en Démarrage, formule technique d'un essai terminé (ak_trial_expire, la même bascule que cron-job-essai, au même
  *   instant) + e-mail de fin ; jamais pour un client payant, ni d'e-mail à une association
  *   résiliée ou suspendue à la main
- * - J-7, J-3, J-1 et J-0 → e-mail de rappel (essais en cours seulement), avec l'invitation à activer
+ * - J+2 (2 jours après l'inscription) → e-mail d'aide : 3 réglages concrets, aucun prix (section 2 ter)
+ * - J-7 → selon l'usage réel depuis le début de l'essai : chiffres + formules (essai actif) ou aide (peu actif)
+ * - J-3 et J-1 → e-mail de rappel (essais en cours seulement), avec l'invitation à activer
  *   l'abonnement (« 0 € aujourd’hui, premier prélèvement à la fin de l'essai » tant que c'est possible)
+ * - le jour de la fin, un seul e-mail : celui de fin d'essai (l'ancien rappel J-0 du même jour est fusionné
+ *   avec lui ; 6 e-mails d'essai au total, comme avant : J+2, J-7, J-3, J-1, fin, J+3)
  * - 3 à 10 jours après une fin d'essai naturelle sans formule → UN e-mail « vos données vous attendent »
  *   (section 1 quater, clé « apres3:<date de fin> »)
  * Textes de tous ces e-mails : ak_trial_email_build() (fonction sans effet de bord ; définir
  * AK_TRIAL_CHECK_LIB avant d'inclure ce fichier pour n'en charger que les fonctions).
+ * Envoi de ces e-mails (J+2, J-7, J-3, J-1, fin, J+3) : ak_trial_mail_send() → ak_marketing_send() (marketing-helpers.php) :
+ * garde commune (démos, comptes d'examen, adresses désinscrites, demandes iPhone en attente…), lien de
+ * désinscription signé en pied et en-têtes List-Unsubscribe. Le rappel de premier prélèvement (2 bis) est un
+ * e-mail lié au compte : il part toujours, sans lien de désinscription.
  * - abonnement souscrit pendant l'essai (carte ou mandat SEPA enregistré, premier prélèvement à la fin
  *   de l'essai) : ni fin d'essai ni rappels « choisissez votre formule », mais UN rappel à J-3
  *   « premier prélèvement le … » ; après la fin de l'essai, l'abonnement est relu chez Stripe tant que
@@ -23,6 +31,8 @@
  * - abonnement résilié arrivé à échéance → plan gratuit Démarrage (ak_sub_expire_cancelled)
  * - demande de création d'espace (app iPhone) sans décision depuis 24 h → un rappel au Fondateur
  *   (signup-review-helpers.php)
+ * - préavis de l'accès limité envoyé (cli-preavis-lecture-seule.php) : rappel 7 jours avant la date d'effet
+ *   aux associations concernées (section 3 bis, relances-achat-helpers.php ; e-mail lié au contrat)
  * Idempotent : chaque fin d'essai et chaque rappel ne part qu'une fois (cron_envois).
  */
 require_once __DIR__ . '/config.php';
@@ -35,63 +45,47 @@ require_once __DIR__ . '/trial-helpers.php';
 // Prix des formules dans les e-mails (grille 2026 : Essentiel, Pro, Équipe ; HT, note de TVA)
 require_once __DIR__ . '/includes-pricing.php';
 
-if (!function_exists('ak_trial_mail_usage')) {
-    /**
-     * « Pendant votre essai, vous avez déjà enregistré 42 membres, créé 7 factures et préparé 3
-     * relances. » : seulement les compteurs lus en base et supérieurs à 0 ; '' sinon.
-     */
-    function ak_trial_mail_usage(PDO $pdo, int $org_id): string {
-        $count = function (string $sql) use ($pdo, $org_id): int {
-            try { $st = $pdo->prepare($sql); $st->execute([$org_id]); return (int) $st->fetchColumn(); }
-            catch (Throwable $e) { return 0; }
-        };
-        $n_m = $count("SELECT COUNT(*) FROM users WHERE org_id = ? AND is_active = 1 AND deleted_at IS NULL");
-        $n_f = $count("SELECT COUNT(*) FROM asso_invoices WHERE org_id = ?");
-        $n_r = $count("SELECT COUNT(*) FROM asso_membership_reminders WHERE org_id = ?");
-        $bits = [];
-        if ($n_m > 0) $bits[] = 'enregistré ' . $n_m . ' membre' . ($n_m > 1 ? 's' : '');
-        if ($n_f > 0) $bits[] = 'créé ' . $n_f . ' facture' . ($n_f > 1 ? 's' : '');
-        if ($n_r > 0) $bits[] = 'préparé ' . $n_r . ' relance' . ($n_r > 1 ? 's' : '');
-        if (!$bits) return '';
-        $last = array_pop($bits);
-        return 'Pendant votre essai, vous avez déjà ' . ($bits ? implode(', ', $bits) . ' et ' : '') . $last . '.';
-    }
-}
-
 if (!function_exists('ak_trial_mail_offer')) {
     /**
-     * Fin du corps des e-mails de fin d'essai (HTML) : Pro mis en avant (« Gardez tout pour
-     * 21,99 € HT/mois »), Essentiel et Équipe proposés, Sur-mesure sur devis, puis la note de TVA.
-     * $ended : e-mail de fin d'essai (J0) ou rappel avant la fin. Jamais de « dernière chance », ni
-     * de prix barré ; aucun lien de paiement (le bouton mène à /mon-asso-plan, site uniquement).
+     * Fin du corps des e-mails d'essai qui présentent les formules (HTML) : Pro mis en avant (« Gardez tout pour
+     * 21,99 € HT/mois »), l'année si sa vente est ouverte (12 mois payés 10), Essentiel et Équipe proposés,
+     * Sur-mesure sur devis, ce qui se passe sans formule (accès limité, une fois annoncé), puis la note de TVA.
+     * $ended : e-mail de fin d'essai ou rappel avant la fin. Jamais de « dernière chance », ni de prix barré, ni de
+     * remise ; aucun lien de paiement (le bouton mène à /mon-asso-plan, site uniquement). Prix lus en base.
      */
     function ak_trial_mail_offer(PDO $pdo, bool $ended): string {
-        $pro = ak_plan_price('assokit', $pdo)['per_month'];
-        $ess = ak_plan_price('ak-essentiel', $pdo)['per_month'];
-        $equ = ak_plan_price('ak-equipe', $pdo)['per_month'];
-        // Limite de membres d'Essentiel lue en base (vide = sans plafond, rien n'est cité)
+        require_once __DIR__ . '/relances-achat-helpers.php';
+        $pro = ak_ra_price($pdo, 'assokit');
+        $ess = ak_ra_price($pdo, 'ak-essentiel');
+        $equ = ak_ra_price($pdo, 'ak-equipe');
+        // Limite de membres d'Essentiel lue en base (vide = sans plafond, rien n'est cité) ; « 1 membre » au singulier
         $ess_lim = ak_pricing_state($pdo)['plans']['ak-essentiel']['adherents'] ?? null;
-        $ess_txt = $ess_lim === null ? '' : ', jusqu’à ' . number_format((int)$ess_lim, 0, ',', "\u{00A0}") . ' membres, bureau compris';
+        $ess_txt = $ess_lim === null ? '' : ', jusqu’à ' . ak_ra_nb((int)$ess_lim) . ' membre' . ((int)$ess_lim > 1 ? 's' : '') . ', bureau compris';
         // Prix par jour CALCULÉ (mois de 30 jours, comme tarifs.php : 21,99 € → « environ 0,73 € HT par jour »),
         // seulement sur la grille de référence : jamais une phrase fausse après un réglage dans Pilotage
         $pro_cents = (int)ak_plan_price('assokit', $pdo)['ht_cents'];
         $per_day = (ak_grid_is_reference($pdo) && $pro_cents > 0)
             ? ", soit environ " . ak_price_eur((int)round($pro_cents / 30)) . "\u{00A0}HT par jour" : '';
-        $h = fn($t) => htmlspecialchars($t, ENT_QUOTES, 'UTF-8');
+        $h = 'ak_ra_e';
+        $annual = ak_ra_annual_sentence($pdo, 'assokit');
+        $ro = ak_ra_readonly_sentence($pdo);
         if ($ended) {
-            $html = "Pour reprendre exactement où vous en étiez, avec les relances qui partent sans vous, "
+            $html = ak_ra_p("Pour reprendre exactement où vous en étiez, avec les relances qui partent sans vous, "
                   . "<strong>gardez tout pour " . $h($pro) . "</strong> avec Pro. Sans engagement, résiliable à tout moment."
-                  . "<br><br>Vous hésitez ? Essentiel (" . $h($ess) . ") et Équipe (" . $h($equ) . ") sont sur la même page. "
-                  . "Pour une grande fédération, un réseau ou une collectivité territoriale, le Sur-mesure est sur devis. Écrivez-nous depuis votre espace, rubrique Support : nous vous aidons à choisir.";
+                  . ($annual !== '' ? ' ' . $annual : ''))
+                  . ak_ra_p("Vous hésitez ? Essentiel (" . $h($ess) . ") et Équipe (" . $h($equ) . ") sont sur la même page. "
+                  . "Pour une grande fédération, un réseau ou une collectivité territoriale, le Sur-mesure est sur devis. Répondez à cet e-mail : nous vous aidons à choisir.");
         } else {
-            $html = "Pour que tout continue comme aujourd’hui (relances automatiques, factures récurrentes, devis signés en ligne, copilote IA), "
+            $html = ak_ra_p("Pour que tout continue comme aujourd’hui (relances automatiques, factures récurrentes, devis signés en ligne, copilote IA), "
                   . "<strong>gardez tout pour " . $h($pro) . "</strong> avec Pro" . $h($per_day) . ", sans engagement. Vous n’avez rien à ressaisir."
-                  . "<br><br>Vous gérez surtout à la main ? <strong>Essentiel</strong> (" . $h($ess . $ess_txt) . ") garde toute votre gestion, avec la relance en un clic."
-                  . "<br>Vous êtes plusieurs à gérer chaque jour, ou vous êtes une petite fédération ? <strong>Équipe</strong> (" . $h($equ) . ") donne à chacun ses priorités du jour."
-                  . "<br><br>Si vous ne choisissez rien, rien n’est prélevé, et vos données restent conservées et exportables."
-                  . "<br><br>Une question ? Écrivez-nous depuis votre espace, rubrique Support : une personne de l’équipe vous répond en moins de 24\u{00A0}h ouvrées.";
+                  . ($annual !== '' ? ' ' . $annual : ''))
+                  . ak_ra_p("Vous gérez surtout à la main ? <strong>Essentiel</strong> (" . $h($ess . $ess_txt) . ") garde toute votre gestion, avec la relance en un clic. "
+                  . "Vous êtes plusieurs à gérer chaque jour, ou vous êtes une petite fédération ? <strong>Équipe</strong> (" . $h($equ) . ") donne à chacun ses priorités du jour.")
+                  . ak_ra_p("Si vous ne choisissez rien, rien n’est prélevé, et vos données restent conservées et exportables." . ($ro !== '' ? ' ' . $h($ro) : ''))
+                  . ak_ra_p("Une question ? Répondez simplement à cet e-mail : une personne de l’équipe vous répond en moins de 24\u{00A0}h ouvrées.");
         }
-        return $html . '<br><br><span style="font-size:12px;color:#64748B;">' . $h(ak_vat_note($pdo)) . '</span>';
+        if ($ended && $ro !== '') $html .= ak_ra_p($h($ro));
+        return $html . ak_ra_vat_note_html($pdo);
     }
 }
 
@@ -131,95 +125,189 @@ if (!function_exists('ak_trial_email_offer')) {
 if (!function_exists('ak_trial_email_build')) {
     /**
      * Objet et corps (HTML complet) des e-mails d'essai, sans effet de bord (lecture seule de la base) :
-     *   'j7', 'j3', 'j1', 'j0' : rappels avant la fin (essai en cours) ;
-     *   'fin'                  : fin d'essai ;
+     *   'j2'                   : aide, 2 jours après l'inscription (3 réglages concrets, AUCUN prix) ;
+     *   'j7'                   : selon l'usage réel depuis le début de l'essai (ak_ra_is_active) :
+     *                            actif → ses vrais chiffres + « Avec Pro, profitez-en chaque mois pour… » + formules ;
+     *                            peu actif → aide pour démarrer (aucun prix) ;
+     *   'j3', 'j1'             : rappels avant la fin (essai en cours) ;
+     *   'fin'                  : fin d'essai (tient lieu du rappel « dernier jour » : un seul e-mail ce jour-là) ;
      *   'apres3'               : 3 jours après la fin, sans formule choisie.
-     * $row : org_id, org_name, trial_ends_at. Bouton : TOUJOURS https://assokit.fr/mon-asso-plan (règle des
-     * e-mails : jamais de lien de paiement direct). Prix lus en base, volumes réels, aucune remise.
-     * @return array{subject: string, html: string, cta_label: string, cta_url: string}
+     * $row : org_id, org_name, trial_ends_at. Bouton unique : https://assokit.fr/mon-asso-plan?src=essai-<type> pour les
+     * e-mails qui présentent les formules (jamais de lien de paiement direct) ; page utile du site pour l'aide.
+     * Prix lus en base, chiffres réels (brouillons exclus), aucune remise. Signature « L'équipe Assokit ».
+     * @return array{subject: string, html: string, cta_label: string, cta_url: string, src: string}
      */
     function ak_trial_email_build(PDO $pdo, string $kind, array $row, string $first_name): array {
         ak_trial_email_load();
-        $e = fn($t) => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
+        require_once __DIR__ . '/relances-achat-helpers.php';
+        $e = 'ak_ra_e';
         $org_id = (int)($row['org_id'] ?? 0);
-        $org = $e($row['org_name'] ?? '');
+        $org_name = (string)($row['org_name'] ?? '');
+        $org = $e($org_name);
         $end_ts = !empty($row['trial_ends_at']) ? strtotime((string)$row['trial_ends_at']) : false;
-        $end_fr = $end_ts ? date('d/m/Y', $end_ts) : '';
-        $url = 'https://assokit.fr/mon-asso-plan';
+        $end_fr = $end_ts ? ak_ra_date_fr($end_ts) : '';
         $stripe = function_exists('ak_stripe_is_configured') && ak_stripe_is_configured($pdo);
-        $kept = function_exists('ak_trial_kept_sentence') ? (string)ak_trial_kept_sentence($pdo, $org_id) : '';
+        $src = 'essai-' . $kind;
         $subject = '';
         $body = '';
+        $preheader = '';
         $cta = 'Choisir ma formule';
+        $url = ak_ra_plan_url($src);
+        // Activation au moment de l'envoi : « 0 € aujourd’hui » SEULEMENT si le premier prélèvement tombe à la fin de
+        // l'essai (mode setup, plus de 48 h avant la fin) ; sinon (J-1) jamais « 0 € ».
+        $activation = function () use ($pdo, $org_id, $e, &$cta): string {
+            $o = ak_trial_email_offer($pdo, $org_id);
+            if ($o && $o['mode'] === 'setup' && (string)$o['first_charge_fr'] !== '') {
+                $cta = 'Activer mon abonnement';
+                // Dates en toutes lettres, comme le reste de l'e-mail ; « sans engagement » est déjà dit une fois ailleurs
+                $charge_ts = (int)($o['first_charge_ts'] ?? 0);
+                $charge_fr = $charge_ts > 0 ? ak_ra_date_fr($charge_ts) : (string)$o['first_charge_fr'];
+                return ak_ra_p("<strong>Activez votre abonnement dès maintenant : 0 € aujourd’hui.</strong> "
+                    . "Premier prélèvement le " . $e($charge_fr) . ", à la fin de l’essai."
+                    // Rappel J-3 (cron § 2 bis) : seulement pour une carte enregistrée plus de 3 jours avant le prélèvement,
+                    // et seulement s'il reste au moins un jour pour en bénéficier (en pratique l'e-mail J-7).
+                    . ((!empty($o['reminder_3d']) && $charge_ts - time() > 4 * 86400)
+                       ? " Si vous activez avant le " . $e(ak_ra_date_fr($charge_ts - 3 * 86400)) . ", vous recevrez un rappel par e-mail 3 jours avant le prélèvement." : ''));
+            }
+            if ($o) {
+                $cta = 'Activer mon abonnement';
+                return ak_ra_p("<strong>Activez votre abonnement en 2 minutes : vous gardez tout, sans interruption.</strong>");
+            }
+            return '';
+        };
+        $help = "Besoin d’un coup de main ? Répondez simplement à cet e-mail, ou écrivez-nous depuis votre espace, rubrique Support : "
+              . "une personne de l’équipe vous répond en moins de 24\u{00A0}h ouvrées.";
 
-        if (in_array($kind, ['j7', 'j3', 'j1', 'j0'], true)) {
+        if ($kind === 'j2') {
+            // Aide : trois réglages concrets qui existent sur le site, choisis parmi ceux qui ne sont pas encore faits
+            $steps = ak_ra_j2_steps($pdo, $org_id);
+            $n = count($steps);
+            $subject = ($n >= 3 ? '3 choses' : ($n === 2 ? '2 choses' : 'Une chose')) . ' qu’Assokit peut faire pour ' . $org_name . ' dès cette semaine';
+            $preheader = 'Quelques minutes de réglage, des heures gagnées chaque mois.';
+            $body = ak_ra_p("Bienvenue sur Assokit ! Votre essai gratuit de la formule Pro est en cours pour <strong>" . $org . "</strong>"
+                    . ($end_fr !== '' ? " jusqu’au " . $e($end_fr) : '') . ".")
+                  . ak_ra_p(($n > 1 ? "Voici " . $n . " réglages qui font gagner du temps dès les premiers jours ; comptez quelques minutes pour chacun :"
+                                    : "Voici un réglage qui fait gagner du temps dès les premiers jours :"), 'margin-bottom:6px;')
+                  . ak_ra_steps_html($steps, $src)
+                  . ak_ra_p($help);
+            $cta = 'Ouvrir mon espace';
+            $url = ak_ra_url('/dashboard', $src);
+        } elseif ($kind === 'j7') {
+            $facts = ak_ra_trial_facts($pdo, $org_id);
+            if (ak_ra_is_active($facts)) {
+                $src = 'essai-j7-actif';
+                $url = ak_ra_plan_url($src);
+                // Neutre sur la durée : un essai prolongé par le Fondateur n'est plus dans sa « première semaine »
+                $subject = "Votre essai Assokit, en chiffres";
+                $preheader = "Ce qui s’est passé pour " . $org_name . " depuis le début de votre essai.";
+                $lines = array_map($e, ak_facts_sentences($facts, '', $org_name));
+                $body = ak_ra_p("Votre essai de la formule Pro se termine le <strong>" . $e($end_fr) . "</strong> pour <strong>" . $org . "</strong>. "
+                        . "Voici ce qui s’est passé depuis le début :", 'margin-bottom:4px;')
+                      . ak_ra_list($lines)
+                      . ak_ra_p("<strong>Avec Pro, profitez-en chaque mois pour :</strong>", 'margin-bottom:4px;')
+                      . ak_ra_list([
+                            'laisser Assokit relancer à votre place les factures impayées et les cotisations ;',
+                            'créer automatiquement vos factures récurrentes ;',
+                            'faire signer vos devis en ligne, puis les transformer en facture en un clic ;',
+                            'demander au copilote ce qui reste à faire cette semaine.',
+                        ])
+                      . ak_ra_p("Pro : <strong>" . $e(ak_ra_price($pdo, 'assokit')) . "</strong>, sans engagement, annulable à tout moment. Vous n’avez rien à ressaisir."
+                        . (($an = ak_ra_annual_sentence($pdo, 'assokit')) !== '' ? ' ' . $an : ''))
+                      . $activation()
+                      . ak_ra_p("Vous gérez surtout à la main ? <strong>Essentiel</strong> (" . $e(ak_ra_price($pdo, 'ak-essentiel')) . ") garde toute votre gestion. "
+                        . "Vous êtes plusieurs à gérer chaque jour ? <strong>Équipe</strong> (" . $e(ak_ra_price($pdo, 'ak-equipe')) . ") donne à chacun ses priorités du jour.")
+                      . ak_ra_p("Si vous ne choisissez rien, rien n’est prélevé." . (($ro = ak_ra_readonly_sentence($pdo)) !== '' ? ' ' . $e($ro) : ''))
+                      . ak_ra_vat_note_html($pdo);
+            } else {
+                // Peu d'usage : de l'aide, pas de prix
+                $src = 'essai-j7-aide';
+                $steps = array_slice(ak_ra_j2_steps($pdo, $org_id), 0, 2);
+                $subject = "Encore 7 jours d’essai : on vous aide à démarrer ?";
+                $preheader = "Deux réglages pour voir ce qu’Assokit peut faire pour " . $org_name . ".";
+                $body = ak_ra_p("Votre essai gratuit de la formule Pro se termine le <strong>" . $e($end_fr) . "</strong> pour <strong>" . $org . "</strong>. "
+                        . "Il vous reste une semaine pour voir ce qu’Assokit peut faire pour vous. Le plus rapide pour commencer :", 'margin-bottom:6px;')
+                      . ak_ra_steps_html($steps, $src)
+                      . ak_ra_p("Vous préférez qu’on vous accompagne ? Répondez simplement à cet e-mail : nous pouvons vous aider à importer vos membres ou à faire vos premiers réglages.")
+                      . ak_ra_p("Votre essai est gratuit et sans engagement : à sa fin, rien n’est prélevé sans votre accord.");
+                $cta = 'Ouvrir mon espace';
+                $url = ak_ra_url('/dashboard', $src);
+            }
+        } elseif (in_array($kind, ['j3', 'j1'], true)) {
             $days = (int)substr($kind, 1);
-            // Le dernier jour et la veille se disent, ils ne se comptent pas : « plus que 0 jour » ne veut rien dire.
-            if ($days === 0) {
-                $subject = "⏰ Votre essai se termine aujourd'hui";
-                $corps = "C'est le <strong>dernier jour</strong> de votre essai pour ";
-            } elseif ($days === 1) {
-                $subject = "⏰ Votre essai se termine demain";
-                $corps = "Votre essai se termine <strong>demain</strong> pour ";
-            } elseif ($days === 3) {
+            if ($days === 1) {
+                $subject = "Votre essai se termine demain";
+                $corps = "Votre essai de la formule Pro se termine <strong>demain</strong> pour ";
+            } else {
                 // Texte du kit (J-3)
                 $subject = "Plus que 3 jours d’essai : on garde ce que vous avez construit ?";
                 $corps = "Votre essai de la formule Pro se termine le <strong>" . $e($end_fr) . "</strong> pour ";
-            } else {
-                $subject = "⏰ Plus que " . $days . " jours d'essai gratuit";
-                $corps = "Plus que <strong>" . $days . " jours</strong> avant la fin de votre essai de la formule Pro pour ";
             }
-            $usage = ak_trial_mail_usage($pdo, $org_id);
-            $body = $corps . "<strong>" . $org . "</strong>." . ($usage !== '' ? "<br><br>" . $e($usage) : '');
-            // Activation au moment de l'envoi : « 0 € aujourd’hui » SEULEMENT si le premier prélèvement tombe à la
-            // fin de l'essai (mode setup, plus de 48 h avant la fin) ; sinon (J-1, J-0) jamais « 0 € ».
-            $o = ak_trial_email_offer($pdo, $org_id);
-            if ($o && $o['mode'] === 'setup' && (string)$o['first_charge_fr'] !== '') {
-                $body .= "<br><br><strong>Activez votre abonnement dès maintenant : 0 € aujourd’hui.</strong> "
-                       . "Premier prélèvement le " . $e($o['first_charge_fr']) . ", à la fin de l’essai. Sans engagement, annulable à tout moment."
-                       // Rappel J-3 (cron § 2 bis) : seulement pour une carte enregistrée plus de 3 jours avant le
-                       // prélèvement. Promis avec sa date limite, et seulement s'il reste au moins un jour pour la tenir
-                       // (en pratique l'e-mail J-7) : jamais dans un e-mail lu trop tard pour en bénéficier.
-                       . ((!empty($o['reminder_3d']) && (int)$o['first_charge_ts'] - time() > 4 * 86400)
-                          ? " Si vous activez avant le " . $e(date('d/m', (int)$o['first_charge_ts'] - 3 * 86400)) . " : rappel par e-mail 3 jours avant le prélèvement." : '');
-                $cta = 'Activer mon abonnement';
-            } elseif ($o) {
-                $body .= "<br><br><strong>Activez votre abonnement en 2 minutes : vous gardez tout, sans interruption.</strong> Sans engagement.";
-                $cta = 'Activer mon abonnement';
-            }
-            $body .= "<br><br>" . ak_trial_mail_offer($pdo, false);
+            $lines = ak_facts_sentences(ak_ra_trial_facts($pdo, $org_id), 'Depuis le début de votre essai,', $org_name);
+            $body = ak_ra_p($corps . "<strong>" . $org . "</strong>.")
+                  . ($lines ? ak_ra_p($e(implode(' ', $lines))) : '');
+            $body .= $activation();
+            $body .= ak_trial_mail_offer($pdo, false);
         } elseif ($kind === 'fin') {
-            // « aujourd'hui », ou « le JJ/MM/AAAA » si l'e-mail part après le jour de fin
-            $quand = ($end_ts && date('Y-m-d', $end_ts) !== date('Y-m-d')) ? "le " . $end_fr : "aujourd'hui";
+            // « aujourd'hui », ou « le 17 janvier 2027 » si l'e-mail part après le jour de fin
+            $quand = ($end_ts && date('Y-m-d', $end_ts) !== date('Y-m-d')) ? "le " . $end_fr : "aujourd’hui";
+            $kept = ak_ra_kept_sentence($pdo, $org_id);
             $subject = "Votre essai est terminé : vos données vous attendent";
-            $body = "Votre essai s’est terminé " . $e($quand) . " pour <strong>" . $org . "</strong>. Rien n’a été prélevé."
-                  . ($kept !== '' ? "<br><br>" . $e($kept) : '')
-                  . "<br><br><strong>Vos données sont intactes. Réactivez en 2 minutes" . ($stripe ? " : paiement sécurisé par Stripe, sans engagement." : ", sans engagement.") . "</strong>"
-                  . "<br><br>" . ak_trial_mail_offer($pdo, true);
-            $cta = 'Réactiver mon abonnement';
+            $body = ak_ra_p("Votre essai s’est terminé " . $e($quand) . " pour <strong>" . $org . "</strong>. Rien n’a été prélevé.")
+                  . ($kept !== '' ? ak_ra_p($e($kept)) : '')
+                  // L'association n'a jamais souscrit : « choisir », pas « réactiver » ; « sans engagement » est dit une
+                  // seule fois, dans l'offre qui suit (ak_trial_mail_offer)
+                  . ak_ra_p("<strong>Vos données sont intactes : choisissez votre formule en 2 minutes</strong>" . ($stripe ? " (paiement sécurisé par Stripe)" : '') . ".")
+                  . ak_trial_mail_offer($pdo, true);
+            $cta = 'Choisir ma formule';
         } elseif ($kind === 'apres3') {
             $subject = "Vos données vous attendent toujours sur Assokit";
-            $pro = ak_plan_price('assokit', $pdo)['per_month'];
-            $ess = ak_plan_price('ak-essentiel', $pdo)['per_month'];
-            $equ = ak_plan_price('ak-equipe', $pdo)['per_month'];
-            $body = "Votre essai s’est terminé" . ($end_fr !== '' ? " le " . $e($end_fr) : '') . " pour <strong>" . $org . "</strong>. "
-                  . "Tout est resté en place : vos données et vos réglages."
-                  . ($kept !== '' ? "<br><br>" . $e($kept) : '')
-                  . "<br><br><strong>Réactivez votre abonnement en 2 minutes</strong> et reprenez exactement où vous en étiez. "
-                  . ($stripe ? "Paiement sécurisé par Stripe, " : '') . "sans engagement, annulable à tout moment."
-                  . "<br><br>Pro : <strong>" . $e($pro) . "</strong>. Essentiel (" . $e($ess) . ") et Équipe (" . $e($equ) . ") sont sur la même page."
-                  . "<br><br>Une question ? Écrivez-nous depuis votre espace, rubrique Support : une personne de l’équipe vous répond."
-                  . '<br><br><span style="font-size:12px;color:#64748B;">' . $e(ak_vat_note($pdo)) . '</span>';
-            $cta = 'Réactiver mon abonnement';
+            $kept = ak_ra_kept_sentence($pdo, $org_id, true);
+            $an = ak_ra_annual_sentence($pdo, 'assokit');
+            $ro = ak_ra_readonly_sentence($pdo);
+            $body = ak_ra_p("Votre essai s’est terminé" . ($end_fr !== '' ? " le " . $e($end_fr) : '') . " pour <strong>" . $org . "</strong>. "
+                    . "Tout est resté en place : vos réglages et vos données" . ($kept !== '' ? ' (' . $e($kept) . ')' : '') . ".")
+                  . ak_ra_p("<strong>Choisissez votre formule en 2 minutes</strong> et reprenez exactement où vous en étiez. "
+                    . ($stripe ? "Paiement sécurisé par Stripe, " : '') . "sans engagement, annulable à tout moment.")
+                  . ak_ra_p("Pro : <strong>" . $e(ak_ra_price($pdo, 'assokit')) . "</strong>. Essentiel (" . $e(ak_ra_price($pdo, 'ak-essentiel')) . ") et Équipe ("
+                    . $e(ak_ra_price($pdo, 'ak-equipe')) . ") sont sur la même page." . ($an !== '' ? ' ' . $an : ''))
+                  . ($ro !== '' ? ak_ra_p($e($ro)) : '')
+                  . ak_ra_p($help)
+                  . ak_ra_vat_note_html($pdo);
+            $cta = 'Choisir ma formule';
         } else {
             throw new InvalidArgumentException('ak_trial_email_build : type inconnu');
         }
 
-        $greeting = "Bonjour " . $e($first_name) . ",";
-        $html = function_exists('ak_email_template_wrap')
-            ? ak_email_template_wrap($greeting, $body, $url, $cta, "Assokit")
-            : '<p>' . $greeting . '</p><p>' . $body . '</p><p><a href="' . $e($url) . '">' . $e($cta) . '</a></p>';
-        return ['subject' => $subject, 'html' => $html, 'cta_label' => $cta, 'cta_url' => $url];
+        $html = ak_ra_wrap($first_name, $body, $url, $cta, $org_name, $preheader);
+        return ['subject' => $subject, 'html' => $html, 'cta_label' => $cta, 'cta_url' => $url, 'src' => $src];
+    }
+}
+
+if (!function_exists('ak_trial_mail_send')) {
+    /**
+     * Envoie un e-mail d'essai ('j2', 'j7', 'j3', 'j1', 'fin', 'apres3') à UN administrateur, par le socle des
+     * e-mails commerciaux (marketing-helpers.php, ak_marketing_send) :
+     *   - garde : rien vers un compte ou une association de démonstration ou d'examen, une adresse désinscrite,
+     *     une demande d'espace iPhone en attente, une association suspendue à la main ou fermée ;
+     *   - pied « Vous recevez cet e-mail parce que vous administrez … Me désinscrire » et en-têtes
+     *     List-Unsubscribe ; calendrier « essai » (hors plafond d'un e-mail commercial par mois) ; journal.
+     * @param array $row    org_id, org_name, trial_ends_at
+     * @param array $admin  email, first_name
+     * @return array{status: string, reason: ?string}  'sent' | 'blocked' (garde : ne pas réessayer) | 'failed'
+     */
+    function ak_trial_mail_send(PDO $pdo, array $row, array $admin, string $kind): array {
+        if (!is_file(__DIR__ . '/marketing-helpers.php')) return ['status' => 'failed', 'reason' => 'marketing-helpers.php absent'];
+        require_once __DIR__ . '/marketing-helpers.php';
+        $org_id = (int) ($row['org_id'] ?? 0);
+        $email = (string) ($admin['email'] ?? '');
+        // Garde d'abord : l'e-mail n'est même pas composé pour une adresse refusée
+        $why = ak_marketing_block_reason($pdo, $org_id, $email);
+        if ($why !== null) return ['status' => 'blocked', 'reason' => $why];
+        $m = ak_trial_email_build($pdo, $kind, $row, (string) ($admin['first_name'] ?? ''));
+        $r = ak_marketing_send($pdo, $org_id, $email, $m['subject'], $m['html'],
+            ['kind' => 'essai-' . $kind, 'calendrier' => 'essai', 'org_name' => (string) ($row['org_name'] ?? ''),
+             'reply_to' => function_exists('ak_ra_reply_to') ? ak_ra_reply_to() : 'contact@assokit.fr']);
+        return ['status' => $r['status'], 'reason' => $r['reason']];
     }
 }
 
@@ -322,18 +410,29 @@ foreach ($expired as $row) {
         // Une seule fois par fin d'essai, même si l'association a plusieurs anciennes lignes
         $fin = date('Y-m-d', strtotime((string) $row['trial_ends_at']));
         if (!ak_envoi_reserver($pdo, 'trial-check', (int) $row['org_id'], 'fin:' . $fin)) continue;
+        // Un seul e-mail le jour de la fin : si l'ancien rappel « dernier jour » (J-0, avant la fusion) est déjà
+        // parti pour cette date, l'e-mail de fin n'est pas envoyé en plus (bascule faite, rien d'autre).
+        if (ak_db_columns($pdo, 'cron_envois')) {
+            try {
+                $j0 = $pdo->prepare("SELECT COUNT(*) FROM cron_envois WHERE job = 'trial-check' AND org_id = ? AND cle = ? AND DATE(sent_at) = CURDATE()");
+                $j0->execute([(int) $row['org_id'], 'j0:' . $fin]);
+                if ((int) $j0->fetchColumn() > 0) { echo "  · Org #" . $row['org_id'] . " : rappel du dernier jour déjà parti aujourd'hui, pas d'e-mail de fin en plus\n"; continue; }
+            } catch (Throwable $e) {}
+        }
         // La durée n'est plus annoncée : un essai prolongé ou ouvert par le fondateur ne dure pas AK_TRIAL_DAYS jours
 
         $admins = $pdo->prepare("SELECT email, first_name FROM users WHERE org_id=? AND role='admin' AND is_active=1");
         $admins->execute([$row['org_id']]);
-        if (function_exists('ak_asso_send_resend') && function_exists('ak_email_template_wrap')) {
+        if (function_exists('ak_email_template_wrap')) {
             foreach ($admins->fetchAll() as $a) {
                 if (!filter_var($a['email'], FILTER_VALIDATE_EMAIL)) continue;
                 try {
                     // Fin d'essai (ak_trial_email_build 'fin') : « aujourd'hui », ou « le JJ/MM/AAAA » si l'e-mail
-                    // part après le jour de fin ; « Réactiver mon abonnement » vers /mon-asso-plan.
-                    $m = ak_trial_email_build($pdo, 'fin', $row, (string) $a['first_name']);
-                    ak_asso_send_resend($a['email'], $m['subject'], $m['html'], null, null, 'Assokit');
+                    // part après le jour de fin ; « Choisir ma formule » vers /mon-asso-plan.
+                    // Garde, pied de désinscription et List-Unsubscribe : ak_trial_mail_send (marketing-helpers.php).
+                    $r = ak_trial_mail_send($pdo, $row, $a, 'fin');
+                    if ($r['status'] === 'blocked') echo "  · Org #" . $row['org_id'] . " : e-mail de fin non envoyé à un administrateur (" . $r['reason'] . ")\n";
+                    elseif ($r['status'] === 'failed') error_log('[cron-trial-check] email expire: ' . $r['reason']);
                 } catch (Throwable $e) { error_log('[cron-trial-check] email expire: ' . $e->getMessage()); }
             }
         }
@@ -400,13 +499,15 @@ if (ak_lot_encore()) {
         $parti = false;
         $admins = $pdo->prepare("SELECT email, first_name FROM users WHERE org_id=? AND role='admin' AND is_active=1");
         $admins->execute([$row['org_id']]);
-        if (function_exists('ak_asso_send_resend') && function_exists('ak_email_template_wrap')) {
+        if (function_exists('ak_email_template_wrap')) {
             foreach ($admins->fetchAll() as $a) {
                 if (!filter_var($a['email'], FILTER_VALIDATE_EMAIL)) continue;
                 try {
-                    $m = ak_trial_email_build($pdo, 'apres3', $row, (string) $a['first_name']);
-                    ak_asso_send_resend($a['email'], $m['subject'], $m['html'], null, null, 'Assokit');
-                    $parti = true;
+                    // Refus de la garde (démo, désinscrit…) : traité, la relance n'est pas reportée
+                    $r = ak_trial_mail_send($pdo, $row, $a, 'apres3');
+                    if ($r['status'] !== 'failed') $parti = true;
+                    if ($r['status'] === 'blocked') echo "  · Org #" . $row['org_id'] . " : relance après la fin non envoyée à un administrateur (" . $r['reason'] . ")\n";
+                    elseif ($r['status'] === 'failed') error_log('[cron-trial-check] après la fin: ' . $r['reason']);
                 } catch (Throwable $e) { error_log('[cron-trial-check] après la fin: ' . $e->getMessage()); }
             }
         }
@@ -420,7 +521,7 @@ if (ak_lot_encore()) {
     echo "→ Après la fin (J+3) : " . $apres . " relance(s)\n";
 }
 
-// 2. Rappels J-7, J-3, J-1 et J-0
+// 2. Rappels J-7, J-3 et J-1 (J-0 fusionné avec l'e-mail de fin d'essai)
 //
 // J-7 et J-0 viennent de cron-job-essai, qui envoyait les mêmes rappels
 // en parallèle depuis organizations : une association à J-3 recevait
@@ -437,7 +538,9 @@ if (ak_lot_encore()) {
 // premier prélèvement SEPA est en cours de vérification (elle a déjà payé : « choisissez votre
 // formule » l'inviterait à payer une seconde fois), ni une association qui a souscrit pendant l'essai
 // (carte enregistrée : elle reçoit à la place le rappel « premier prélèvement le … », section 2 bis).
-foreach ([7, 3, 1, 0] as $days_left) {
+// J-0 n'est plus envoyé : le dernier jour, l'e-mail de fin d'essai (section 1) est le seul e-mail (fusion J-0 / fin,
+// qui partaient le même jour). Le nombre total d'e-mails d'essai ne change pas avec le nouvel e-mail J+2.
+foreach ([7, 3, 1] as $days_left) {
     // trial_ends_at est ramenée : elle sert de clé de dédoublonnage.
     // Sans elle, la clé serait « j3: » pour tout le monde et le premier
     // rappel envoyé bloquerait tous les autres.
@@ -480,14 +583,16 @@ foreach ([7, 3, 1, 0] as $days_left) {
 
         $admins = $pdo->prepare("SELECT email, first_name FROM users WHERE org_id=? AND role='admin' AND is_active=1");
         $admins->execute([$row['org_id']]);
-        if (function_exists('ak_asso_send_resend') && function_exists('ak_email_template_wrap')) {
+        if (function_exists('ak_email_template_wrap')) {
             foreach ($admins->fetchAll() as $a) {
                 if (!filter_var($a['email'], FILTER_VALIDATE_EMAIL)) continue;
                 try {
-                    // Texte : ak_trial_email_build (activation « 0 € aujourd’hui » tant que possible, volumes réels, offre)
-                    $m = ak_trial_email_build($pdo, 'j' . $days_left, $row, (string) $a['first_name']);
-                    ak_asso_send_resend($a['email'], $m['subject'], $m['html'], null, null, 'Assokit');
-                    $parti = true;
+                    // Texte : ak_trial_email_build (activation « 0 € aujourd’hui » tant que possible, volumes réels, offre).
+                    // Garde, pied de désinscription, List-Unsubscribe : ak_trial_mail_send. Refus de la garde = traité.
+                    $r = ak_trial_mail_send($pdo, $row, $a, 'j' . $days_left);
+                    if ($r['status'] !== 'failed') $parti = true;
+                    if ($r['status'] === 'blocked') echo "  · Org #" . $row['org_id'] . " : rappel J-" . $days_left . " non envoyé à un administrateur (" . $r['reason'] . ")\n";
+                    elseif ($r['status'] === 'failed') error_log('[cron-trial-check] rappel: ' . $r['reason']);
                 } catch (Throwable $e) { error_log('[cron-trial-check] rappel: ' . $e->getMessage()); }
             }
         }
@@ -499,6 +604,60 @@ foreach ([7, 3, 1, 0] as $days_left) {
             echo "  ! Org #" . $row['org_id'] . " : aucun e-mail parti, rappel reporté\n";
         }
     }
+}
+
+// 2 ter. J+2 : UN e-mail d'aide, 2 à 4 jours après la création de l'association, pendant un essai en cours qui a
+// encore plus de 9 jours devant lui : le rappel J-7 ne tombe jamais le même jour ni le lendemain (un essai court ou
+// raccourci n'en reçoit pas : J-7, J-3 et J-1 suffisent ; l'essai habituel de 14-15 jours le reçoit). Trois réglages
+// concrets du site, choisis parmi ceux qui ne sont pas encore faits ; AUCUN prix. Mêmes exclusions que les rappels
+// J-7/J-3/J-1 : ni client payant, ni souscription pendant l'essai (stripe_trial_sub_id), ni premier prélèvement SEPA
+// en vérification, seulement une ligne d'essai « trial » ; ni association suspendue ou résiliée (demande d'espace
+// iPhone en attente comprise : suspendue tant qu'elle n'est pas validée).
+// Clé : « j2:<date de création> ». Garde commune (démos, examens, désinscrits) : ak_trial_mail_send.
+if (ak_lot_encore() && isset(ak_db_columns($pdo, 'organizations')['created_at'])) {
+    $carnet = (bool) ak_db_columns($pdo, 'cron_envois');
+    $stmt = $pdo->query("
+        SELECT o.id AS org_id, o.name AS org_name, o.trial_ends_at, o.created_at
+        FROM organizations o
+        WHERE o.deleted_at IS NULL
+          AND o.status NOT IN ('suspended', 'cancelled')
+          AND o.created_at <= NOW() - INTERVAL 2 DAY
+          AND o.created_at >  NOW() - INTERVAL 4 DAY
+          AND o.trial_ends_at IS NOT NULL
+          AND o.trial_ends_at > NOW() + INTERVAL 9 DAY
+          AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.org_id = o.id AND s.status = 'trial')
+          AND " . ak_org_not_payment_pending_sql($pdo) . "
+          AND " . (isset(ak_db_columns($pdo, 'organizations')['stripe_trial_sub_id']) ? "COALESCE(o.stripe_trial_sub_id, '') = ''" : "1") . "
+          AND NOT EXISTS (SELECT 1 FROM asso_subscriptions a JOIN asso_plans p ON p.id = a.plan_id
+                          WHERE a.org_id = o.id AND " . ak_paid_sub_sql($pdo, 'a', 'p') . ")"
+        . ($carnet ? "
+          AND NOT EXISTS (SELECT 1 FROM cron_envois e WHERE e.job = 'trial-check' AND e.org_id = o.id
+                          AND e.cle = CONCAT('j2:', DATE_FORMAT(o.created_at, '%Y-%m-%d')))" : "") . "
+        ORDER BY o.created_at ASC
+        LIMIT " . max(1, (int) ak_lot_place()));
+    $rs = $stmt->fetchAll();
+    $aides = 0;
+    foreach ($rs as $row) {
+        if (!ak_lot_encore()) break;
+        ak_lot_fait();
+        $cle = 'j2:' . date('Y-m-d', strtotime((string) $row['created_at']));
+        if (!ak_envoi_reserver($pdo, 'trial-check', (int) $row['org_id'], $cle)) continue;
+        $parti = false;
+        $admins = $pdo->prepare("SELECT email, first_name FROM users WHERE org_id=? AND role='admin' AND is_active=1");
+        $admins->execute([$row['org_id']]);
+        foreach ($admins->fetchAll() as $a) {
+            if (!filter_var($a['email'], FILTER_VALIDATE_EMAIL)) continue;
+            try {
+                $r = ak_trial_mail_send($pdo, $row, $a, 'j2');
+                if ($r['status'] !== 'failed') $parti = true;
+                if ($r['status'] === 'blocked') echo "  · Org #" . $row['org_id'] . " : e-mail d'aide J+2 non envoyé à un administrateur (" . $r['reason'] . ")\n";
+                elseif ($r['status'] === 'failed') error_log('[cron-trial-check] aide J+2: ' . $r['reason']);
+            } catch (Throwable $e) { error_log('[cron-trial-check] aide J+2: ' . $e->getMessage()); }
+        }
+        if ($parti) $aides++;
+        else { ak_envoi_rendre($pdo, 'trial-check', (int) $row['org_id'], $cle); echo "  ! Org #" . $row['org_id'] . " : aucun e-mail parti, aide J+2 reportée\n"; }
+    }
+    echo "→ Aide J+2 : " . $aides . " e-mail(s)\n";
 }
 
 // 2 bis. Abonnement souscrit pendant l'essai : UN rappel au plus 3 jours avant le premier prélèvement (date et
@@ -542,13 +701,20 @@ if (isset(ak_db_columns($pdo, 'organizations')['stripe_trial_sub_id']) && ak_lot
             'charge_cents' => $row['stripe_trial_charge_cents'] !== null ? (int) $row['stripe_trial_charge_cents'] : null,
             'charge_tax_cents' => $row['stripe_trial_charge_tax_cents'] !== null ? (int) $row['stripe_trial_charge_tax_cents'] : null]);
         $moyen = $row['stripe_trial_pm_type'] === 'sepa_debit' ? 'sur votre compte (mandat SEPA enregistré)' : 'sur la carte enregistrée';
+        // Souscription annuelle (annual-billing-helpers.php) : « puis chaque année » ; mensuelle : texte d'avant
+        // (Stripe illisible alors qu'un annuel peut exister : « puis à chaque échéance », jamais « chaque mois » à tort)
+        $chaque = 'chaque mois à la même date';
+        if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+            require_once __DIR__ . '/annual-billing-helpers.php';
+            $chaque = ak_annual_each_phrase(ak_annual_stripe_sub_cycle_known($pdo, (string) $row['stripe_trial_sub_id']));
+        }
         // E-mail de facturation (adresse de facturation et administrateurs), comme les autres e-mails d'abonnement
         $parti = false;
         try {
             $parti = ak_stripe_notify_org($pdo, (int) $row['org_id'], '📅 Premier prélèvement de votre abonnement Assokit le ' . $date,
                 '<p>Bonjour,</p><p>Votre essai gratuit se termine bientôt pour « ' . htmlspecialchars($row['org_name']) . ' », et votre abonnement Assokit est déjà souscrit.</p>'
                 . '<p>Le premier prélèvement' . ($amount !== '' ? ' de <strong>' . htmlspecialchars($amount) . '</strong>' : '') . ' aura lieu le <strong>' . htmlspecialchars($date) . '</strong> ' . $moyen
-                . ', puis chaque mois à la même date. Vous n’avez rien à faire.</p>'
+                . ', puis ' . $chaque . '. Vous n’avez rien à faire.</p>'
                 . '<p>Vous pouvez encore annuler sans frais avant cette date, depuis la page « Mon abonnement » : aucun montant ne sera prélevé.</p>',
                 'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
         } catch (Throwable $e) { error_log('[cron-trial-check] rappel prélèvement: ' . $e->getMessage()); }
@@ -569,6 +735,24 @@ if (ak_lot_encore()) {
         if ($rappels) ak_lot_fait($rappels);
         echo "→ " . $rappels . " rappel(s) de demande d'espace à valider (24 h)\n";
     } catch (Throwable $e) { error_log('[cron-trial-check] rappels demandes: ' . get_class($e)); }
+}
+
+// 3 bis. Préavis de l'accès limité (cli-preavis-lecture-seule.php) : 7 jours avant la date d'effet enregistrée en
+// base, UN rappel aux associations alors concernées (Démarrage, essai en cours sans souscription), hors démos et
+// comptes d'examen. E-mail lié au contrat (CGU § 12) : il part aussi aux adresses désinscrites des offres (version
+// sans offre). « Comme annoncé… » seulement pour une association qui a reçu le préavis (clé « preavis-recu:<date> ») ;
+// les autres reçoivent une première annonce. Délai réel calculé à l'envoi (« dans N jours », « demain »).
+// Carnet cron_envois (job « lecture-seule », clé « rappel7:<date d'effet> »). Sans date en base : rien.
+if (ak_lot_encore() && is_file(__DIR__ . '/relances-achat-helpers.php')) {
+    try {
+        require_once __DIR__ . '/relances-achat-helpers.php';
+        $effet = function_exists('ak_lecture_seule_effet_ts') ? ak_lecture_seule_effet_ts($pdo) : null;
+        if ($effet && time() >= $effet - 7 * 86400 && time() < $effet) {
+            $st = ak_ra_preavis_run($pdo, $effet, true, false, max(1, (int) ak_lot_place()), null,
+                function (): bool { if (!ak_lot_encore()) return false; ak_lot_fait(); return true; });
+            echo "→ Rappel du préavis d'accès limité (" . date('d/m/Y', $effet) . ") : " . $st['envoyees'] . " association(s)\n";
+        }
+    } catch (Throwable $e) { error_log('[cron-trial-check] rappel préavis: ' . get_class($e)); }
 }
 
 echo $updated . " abonnement(s) bascule(s) en suspendu\n";

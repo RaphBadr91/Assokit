@@ -673,6 +673,12 @@ if (!function_exists('ak_stripe_apply_subscription')) {
                 $data['pending_plan_id'] = null;
                 if (isset($scols['pending_plan_at'])) $data['pending_plan_at'] = null;
             }
+            // Formule annuelle (annual-billing-helpers.php) : billing_cycle « yearly » pour un prix annuel ; une ligne
+            // mensuelle n'est jamais touchée
+            if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+                require_once __DIR__ . '/annual-billing-helpers.php';
+                $data = ak_annual_cycle_patch($pdo, $sub, $data, $existing_id);
+            }
             ak_db_update($pdo, 'asso_subscriptions', $existing_id, $data, ['updated_at' => 'NOW()']);
             if ($change['plan_id']) {
                 ak_org_sync_plan_label($pdo, $org_id);
@@ -720,6 +726,11 @@ if (!function_exists('ak_stripe_apply_subscription')) {
             // Premier prélèvement refusé à la fin de l'essai (abonnement souscrit pendant l'essai) : l'association
             // entre dans le parcours d'impayé habituel, avec ses AK_STRIPE_GRACE_DAYS jours de tolérance
             if ($local_status === 'overdue') $data['grace_period_end'] = date('Y-m-d H:i:s', strtotime('+' . AK_STRIPE_GRACE_DAYS . ' days'));
+            // Formule annuelle : la ligne naît « yearly » (prix annuel) ; mensuel : rien d'ajouté
+            if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+                require_once __DIR__ . '/annual-billing-helpers.php';
+                $data = ak_annual_cycle_patch($pdo, $sub, $data, 0);
+            }
             try {
                 $existing_id = ak_db_insert($pdo, 'asso_subscriptions', $data, ['created_at' => 'NOW()', 'started_at' => 'NOW()', 'updated_at' => 'NOW()']);
             } catch (PDOException $e) {
@@ -1376,10 +1387,17 @@ if (!function_exists('ak_stripe_notify_trial_subscribed')) {
             $date = $charge_ts > 0 ? date('d/m/Y', $charge_ts) : '';
             $amount = ak_stripe_trial_charge_label((int)$charge['cents'], (int)$charge['tax_cents'] > 0);
             $how = $pm_type === 'sepa_debit' ? 'Votre mandat de prélèvement SEPA est enregistré' : 'Votre carte est enregistrée';
+            // Souscription annuelle (annual-billing-helpers.php) : « puis chaque année » ; mensuelle : texte d'avant
+            // (Stripe illisible alors qu'un annuel peut exister : « puis à chaque échéance », jamais « chaque mois » à tort)
+            $each = 'chaque mois à la même date';
+            if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+                require_once __DIR__ . '/annual-billing-helpers.php';
+                $each = ak_annual_each_phrase(ak_annual_stripe_sub_cycle_known($pdo, $sid));
+            }
             $sent = ak_stripe_notify_org($pdo, $org_id, '✅ Votre abonnement Assokit est souscrit',
                 '<p>Bonjour,</p><p>Merci ! ' . $how . ' pour l’abonnement Assokit de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' ».</p>'
                 . '<p><strong>Aucun prélèvement aujourd’hui</strong> : votre essai gratuit continue' . ($date !== '' ? ' jusqu’au <strong>' . ak_stripe_h($date) . '</strong>' : '') . '. '
-                . 'Le premier prélèvement' . ($amount !== '' ? ' de <strong>' . ak_stripe_h($amount) . '</strong>' : '') . ' aura lieu ' . ($date !== '' ? 'le ' . ak_stripe_h($date) . ', ' : '') . 'à la fin de votre essai, puis chaque mois à la même date.</p>'
+                . 'Le premier prélèvement' . ($amount !== '' ? ' de <strong>' . ak_stripe_h($amount) . '</strong>' : '') . ' aura lieu ' . ($date !== '' ? 'le ' . ak_stripe_h($date) . ', ' : '') . 'à la fin de votre essai, puis ' . $each . '.</p>'
                 // Rappel J-3 : même règle que cron-trial-check (§ 2 bis), qui ne rappelle pas une souscription faite
                 // moins de 3 jours avant le prélèvement
                 . ($charge_ts - time() > 3 * 86400 ? '<p>Nous vous enverrons un rappel par e-mail 3 jours avant ce premier prélèvement.</p>' : '')
@@ -1621,6 +1639,23 @@ if (!function_exists('ak_handle_invoice_failed')) {
             return;
         }
 
+        // Facture d'un CHANGEMENT de formule facturé tout de suite (montée d'un abonnement annuel, passage du mois à
+        // l'année : always_invoice + pending_if_incomplete). Refusée ou en attente de 3-D Secure, la mise à jour reste
+        // EN ATTENTE chez Stripe et l'abonnement reste actif, formule et année déjà payées comprises : ce n'est pas
+        // une échéance impayée. Abonnement relu chez Stripe : mise à jour en attente, ou abonnement actif / en essai
+        // → facture enregistrée (ci-dessus) et alerte au Fondateur, ni retard, ni tolérance, ni e-mail d'impayé.
+        // Abonnement passé « past_due » (ancien réglage allow_incomplete) : parcours d'impayé habituel ci-dessous.
+        // Stripe illisible : exception, le webhook répond 500 et Stripe renvoie l'événement plus tard.
+        if (($invoice['billing_reason'] ?? '') === 'subscription_update') {
+            $err = null;
+            $live_sub = ak_stripe_fetch_subscription($pdo, $sub_id, $err);
+            if ($live_sub === false) throw new RuntimeException('Stripe injoignable pour relire ' . $sub_id . ' (facture de changement de formule) : ' . $err);
+            if (is_array($live_sub) && (!empty($live_sub['pending_update']) || in_array((string)($live_sub['status'] ?? ''), ['active', 'trialing'], true))) {
+                if ($org_id > 0) ak_stripe_notify_change_unpaid($pdo, $org_id, $sub_id, $invoice, $action_required, !empty($live_sub['pending_update']));
+                return;
+            }
+        }
+
         // Premier prélèvement d'un abonnement souscrit pendant l'essai (fin de l'essai), pas encore connu ici :
         // l'abonnement est relu chez Stripe (en retard de paiement : la ligne naît « en retard », l'essai se termine)
         $known = $pdo->prepare("SELECT 1 FROM asso_subscriptions WHERE stripe_subscription_id = ? LIMIT 1");
@@ -1648,6 +1683,31 @@ if (!function_exists('ak_handle_invoice_failed')) {
         if ((int)$q->fetchColumn() < 1 || $org_id <= 0) return;
 
         ak_stripe_notify_overdue($pdo, $org_id, $sub_id, $invoice, $action_required);
+    }
+}
+
+if (!function_exists('ak_stripe_notify_change_unpaid')) {
+    /**
+     * Facture d'un changement de formule (montée annuelle, passage à l'année) refusée ou en attente de 3-D Secure :
+     * alerte au Fondateur seulement, une fois par facture (l'association a déjà vu « Paiement à confirmer : rien ne
+     * change » et la page de paiement de Stripe). Aucun e-mail à l'association, aucun retard de paiement.
+     */
+    function ak_stripe_notify_change_unpaid(PDO $pdo, int $org_id, string $sub_id, array $invoice, bool $action_required, bool $pending): void {
+        $inv_id = (string)($invoice['id'] ?? '');
+        if ($org_id <= 0 || $inv_id === '') return;
+        ak_stripe_once($pdo, $org_id, 'changement:' . $inv_id, function () use ($pdo, $org_id, $invoice, $sub_id, $action_required, $pending) {
+            $amount = ak_format_price_cents((int)($invoice['amount_due'] ?? 0));
+            $url = (string)($invoice['hosted_invoice_url'] ?? '');
+            $url_ok = $url !== '' && preg_match('~^https://([a-z0-9-]+\.)*stripe\.com/~i', $url);
+            ak_stripe_notify_founder($pdo, $action_required ? '💳 Changement de formule : paiement à confirmer (3-D Secure)' : '💳 Changement de formule : paiement refusé',
+                '<p>La facture du changement de formule de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » (' . ak_stripe_h($amount) . ', abonnement ' . ak_stripe_h($sub_id) . ') '
+                . ($action_required ? 'attend une confirmation 3-D Secure' : 'a été refusée') . '.</p>'
+                . '<p>' . ($pending ? 'Le changement reste en attente chez Stripe (23 h au plus) : tant que la facture n’est pas réglée, rien ne change, l’association garde sa formule et sa période déjà payée.'
+                                    : 'L’abonnement reste actif chez Stripe : l’association garde sa formule et sa période déjà payée.')
+                . ' Elle n’est pas « en retard de paiement » et ne reçoit aucun e-mail d’impayé.</p>'
+                . ($url_ok ? '<p>Lien de paiement à lui transmettre si elle le souhaite : <a href="' . ak_stripe_h($url) . '">' . ak_stripe_h($url) . '</a></p>' : ''), $org_id);
+            return true;
+        });
     }
 }
 
@@ -1866,12 +1926,20 @@ if (!function_exists('ak_stripe_on_first_payment')) {
             $sepa = false;
             $pm_types = $sub['latest_invoice']['payment_intent']['payment_method_types'] ?? [];
             if (is_array($pm_types) && $pm_types === ['sepa_debit']) $sepa = true;
+            // Formule annuelle (annual-billing-helpers.php) : « chaque année », « fin de l'année payée » ; mensuelle : texte d'avant
+            $cw = ['each' => 'chaque mois', 'period' => 'du mois payé'];
+            if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+                require_once __DIR__ . '/annual-billing-helpers.php';
+                $cw = ak_annual_words(ak_annual_sub_cycle($pdo, $sub));
+            }
             $sent = ak_stripe_notify_org($pdo, $org_id, '✅ Votre abonnement Assokit est actif',
                 '<p>Bonjour,</p><p>Merci ! Votre paiement est confirmé : le plan <strong>' . ak_stripe_h($plan) . '</strong> est actif pour « '
                 . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' ».</p>'
-                . '<p>Le renouvellement est automatique chaque mois' . ($end ? ' (prochaine échéance le ' . date('d/m/Y', $end) . ')' : '')
+                . '<p>Le renouvellement est automatique ' . $cw['each'] . ($end ? ' (prochaine échéance le ' . date('d/m/Y', $end) . ')' : '')
                 . '. Vos factures sont disponibles à tout moment dans « Mon abonnement › Mes factures ».</p>'
-                . '<p>Sans engagement : vous pouvez résilier à tout moment, la résiliation prend effet à la fin du mois payé.</p>',
+                . ($cw['each'] === 'chaque année'
+                    ? '<p>Vous pouvez résilier à tout moment : la résiliation prend effet à la fin de l’année payée. Nous vous rappelons chaque échéance par e-mail au moins un mois avant.</p>'
+                    : '<p>Sans engagement : vous pouvez résilier à tout moment, la résiliation prend effet à la fin du mois payé.</p>'),
                 'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
             ak_stripe_notify_founder($pdo, '🎉 Nouvel abonnement payé',
                 '<p>« ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » vient de payer le plan ' . ak_stripe_h($plan) . ' (abonnement ' . ak_stripe_h((string)$sub['id']) . ').</p>', $org_id);

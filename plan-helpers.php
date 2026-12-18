@@ -45,6 +45,12 @@ if (!defined('AK_PLAN_HELPERS_LOADED')) {
 @require_once __DIR__ . '/stripe-helpers.php';
 // État du plan et de l'essai (ak_org_plan_state, ak_plan_label) : même vérité que le cockpit fondateur
 if (is_file(__DIR__ . '/trial-helpers.php')) require_once __DIR__ . '/trial-helpers.php';
+// Date d'effet de l'accès limité enregistrée en base (cli-preavis-lecture-seule.php) : une fois atteinte, pose
+// AK_DEMARRAGE_READONLY_LIVE pour la requête (même effet que la ligne de config.php). Sans date : aucun effet.
+if (is_file(__DIR__ . '/lecture-seule-date.php')) {
+    require_once __DIR__ . '/lecture-seule-date.php';
+    try { ak_lecture_seule_date_apply($GLOBALS['pdo'] ?? null); } catch (Throwable $e) {}
+}
 
 /**
  * Nom affiché d'un plan (ligne asso_plans ou ak_get_current_plan) :
@@ -271,10 +277,13 @@ function ak_get_current_plan(PDO $pdo, int $org_id): ?array {
 
 /**
  * Accès limité de Démarrage en service : le préavis de 30 jours aux comptes concernés est écoulé
- * (cgu.php § 12) et le Fondateur a ajouté define('AK_DEMARRAGE_READONLY_LIVE', true); dans config.php.
+ * (cgu.php § 12) et le Fondateur a ajouté define('AK_DEMARRAGE_READONLY_LIVE', true); dans config.php,
+ * OU (seconde condition, lecture-seule-date.php) la date d'effet enregistrée en base par
+ * cli-preavis-lecture-seule.php est atteinte. Sans constante ni date : faux, comme avant.
  */
 function ak_demarrage_restricted(): bool {
-    return defined('AK_DEMARRAGE_READONLY_LIVE') && AK_DEMARRAGE_READONLY_LIVE;
+    if (defined('AK_DEMARRAGE_READONLY_LIVE')) return (bool) AK_DEMARRAGE_READONLY_LIVE;
+    return function_exists('ak_lecture_seule_date_apply') && ak_lecture_seule_date_apply($GLOBALS['pdo'] ?? null);
 }
 
 /**

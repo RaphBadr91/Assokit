@@ -91,18 +91,32 @@ $summary = function_exists('ak_plan_public_summary') ? ak_plan_public_summary($t
 $csrf = function_exists('csrf_token') ? csrf_token() : ($_SESSION['csrf_token'] ?? '');
 // Abonnement offert (mode « support », sans abonnement par carte) : « Formule actuelle : … · Offert », jamais son prix
 $cur_offered = $ctx['mode'] === 'support' && !$ctx['live'] && function_exists('ak_sub_is_offered') && ak_sub_is_offered($ctx['cur']);
+// Abonnement par carte ANNUEL (annual-billing-helpers.php) : la nouvelle formule reste à l'année (prix annuels, montée
+// facturée tout de suite au prorata, baisse à la fin de l'année payée). Mensuel : textes d'avant.
+$yearly = false;
+if (in_array($ctx['mode'], ['stripe', 'trial_card'], true) && is_file(__DIR__ . '/annual-billing-helpers.php')) {
+    require_once __DIR__ . '/annual-billing-helpers.php';
+    $yearly = ak_annual_org_cycle($pdo, $org_id, $ctx['live'] ?: null, $ctx['trial_card'] ?: null) === 'yearly';
+}
+$label_of = function (int $cents) use ($yearly, $vat): string {
+    return $yearly ? ak_annual_price_label($cents, $vat) : ak_pc_price_label($cents, $vat);
+};
 
 if ($ctx['mode'] === 'trial_card') {
     $when = 'Votre abonnement commencera avec la formule ' . $to_label . ' à la fin de votre essai'
           . ($ctx['trial_card']['charge_fr'] !== '' ? ', le ' . $ctx['trial_card']['charge_fr'] : '') . '. Rien n’est prélevé d’ici là, et vous pouvez toujours annuler sans frais avant cette date.';
     $btn = 'Confirmer : commencer avec ' . $to_label;
+} elseif ($ctx['mode'] === 'stripe' && $kind === 'upgrade' && $yearly) {
+    $when = 'Le changement est immédiat : vous profitez tout de suite de la formule ' . $to_label . '. La différence pour les mois restants de votre année en cours'
+          . ($end_fr !== '' ? ' (jusqu’au ' . $end_fr . ')' : '') . ' est facturée aujourd’hui, au prorata, sur votre moyen de paiement enregistré ; ensuite, ' . $label_of((int)$to['price_cents']) . ' à chaque échéance annuelle.';
+    $btn = 'Confirmer le passage à ' . $to_label;
 } elseif ($ctx['mode'] === 'stripe' && $kind === 'upgrade') {
     $when = 'Le changement est immédiat : vous profitez tout de suite de la formule ' . $to_label . '. Les jours restants de la période en cours'
           . ($end_fr !== '' ? ' (jusqu’au ' . $end_fr . ')' : '') . ' sont facturés au prorata sur votre prochaine facture ; ensuite, ' . ak_pc_price_label((int)$to['price_cents'], $vat) . ' à chaque échéance.';
     $btn = 'Confirmer le passage à ' . $to_label;
 } elseif ($kind === 'downgrade' && in_array($ctx['mode'], ['stripe', 'manual'], true)) {
     $when = 'Vous gardez la formule ' . $from_label . ($end_fr !== '' ? ' jusqu’au ' . $end_fr : ' jusqu’à la fin de la période payée')
-          . ', sans aucun remboursement ni frais. Ensuite, vous passez à ' . $to_label . ' : ' . ak_pc_price_label((int)$to['price_cents'], $vat) . ' à partir de cette échéance. Vous pouvez annuler ce changement d’ici là.';
+          . ', sans aucun remboursement ni frais. Ensuite, vous passez à ' . $to_label . ' : ' . $label_of((int)$to['price_cents']) . ' à partir de cette échéance. Vous pouvez annuler ce changement d’ici là.';
     $btn = 'Programmer le passage à ' . $to_label;
 } elseif ($cur_offered) {
     $when = 'Votre abonnement actuel est offert : nous faisons le changement pour vous. Votre demande est transmise au support, '
@@ -128,14 +142,14 @@ render_sidebar('mon-asso-plan');
 
   <div style="max-width:680px;margin:20px auto;background:white;border:1px solid #E2E8F0;border-radius:16px;padding:28px 30px;">
     <h1 style="margin:0 0 6px;font-size:22px;color:#0F172A;">Passer à la formule <?= h($to_label) ?></h1>
-    <p style="margin:0 0 18px;color:#64748B;font-size:14px;"><?= $ctx['mode'] === 'trial_card' ? 'Formule choisie à la souscription' : 'Formule actuelle' ?> : <strong><?= h($from_label) ?></strong><?= $cur_offered ? ' · Offert' : ($ctx['cur_price'] > 0 ? ' · ' . h(ak_pc_price_label($ctx['cur_price'], $vat)) : '') ?></p>
+    <p style="margin:0 0 18px;color:#64748B;font-size:14px;"><?= $ctx['mode'] === 'trial_card' ? 'Formule choisie à la souscription' : 'Formule actuelle' ?> : <strong><?= h($from_label) ?></strong><?= $cur_offered ? ' · Offert' : ($ctx['cur_price'] > 0 ? ' · ' . h($label_of($ctx['cur_price'])) : '') ?></p>
 
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:16px;">
       <div>
         <div style="font-weight:700;font-size:16px;color:#0F172A;"><?= h($to_label) ?></div>
         <?php if (!empty($to['tagline'])): ?><div style="font-size:12.5px;color:#64748B;"><?= h($to['tagline']) ?></div><?php endif; ?>
       </div>
-      <div style="font-weight:800;font-size:18px;color:#047857;white-space:nowrap;"><?= h(ak_pc_price_label((int)$to['price_cents'], $vat)) ?></div>
+      <div style="font-weight:800;font-size:18px;color:#047857;white-space:nowrap;"><?= h($label_of((int)$to['price_cents'])) ?></div>
     </div>
     <?php if ($summary): ?>
       <ul style="margin:0 0 16px;padding-left:20px;color:#334155;font-size:13.5px;line-height:1.7;">
@@ -168,7 +182,7 @@ render_sidebar('mon-asso-plan');
         <a href="/mon-asso-plan" style="background:white;color:#475569;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;border:1px solid #E2E8F0;">Annuler</a>
       </form>
     <?php endif; ?>
-    <p style="font-size:12px;color:#64748B;margin:18px 0 0;line-height:1.55;">Sans engagement : résiliation à tout moment, effet à la fin du mois payé. <?= h(ak_pc_vat_note($vat)) ?></p>
+    <p style="font-size:12px;color:#64748B;margin:18px 0 0;line-height:1.55;"><?= $yearly ? 'Abonnement annuel : résiliation à tout moment, effet à la fin de l’année payée.' : 'Sans engagement : résiliation à tout moment, effet à la fin du mois payé.' ?> <?= h(ak_pc_vat_note($vat)) ?></p>
   </div>
 </main>
 <?php render_foot(); ?>

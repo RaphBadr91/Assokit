@@ -365,12 +365,24 @@ if (!function_exists('ak_pc_stripe_set_price')) {
      * @return array{ok: bool, error: ?string, data: ?array}
      */
     function ak_pc_stripe_set_price(PDO $pdo, string $sid, array $to_plan, string $proration): array {
+        // Abonnement ANNUEL (annual-billing-helpers.php) : la nouvelle formule garde l'annuel (son prix annuel, montée
+        // facturée tout de suite). null : abonnement mensuel, ou aucun prix annuel préparé : chemin habituel ci-dessous.
+        if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+            require_once __DIR__ . '/annual-billing-helpers.php';
+            $annual = ak_annual_set_price_override($pdo, $sid, $to_plan, $proration);
+            if ($annual !== null) return $annual;
+        }
         $price = trim((string)($to_plan['stripe_price_id_monthly'] ?? ''));
         if ($price === '') return ['ok' => false, 'error' => 'formule sans prix Stripe (« Configurer Stripe automatiquement » à relancer)', 'data' => null];
         if ($why = ak_stripe_price_problem($pdo, $price, (int)$to_plan['price_cents'])) return ['ok' => false, 'error' => 'prix Stripe : ' . $why, 'data' => null];
         $err = null;
         $sub = ak_stripe_fetch_subscription($pdo, $sid, $err);
         if (!is_array($sub)) return ['ok' => false, 'error' => $sub === null ? 'abonnement introuvable chez Stripe' : 'Stripe ne répond pas (' . $err . ')', 'data' => null];
+        // Filet (formule annuelle) : jamais un prix mensuel sur un abonnement annuel (Stripe réancrerait l'abonnement
+        // et facturerait tout de suite, sans crédit de l'année avec proration_behavior=none)
+        if (function_exists('ak_annual_sub_cycle') && ak_annual_sub_cycle($pdo, $sub) === 'yearly') {
+            return ['ok' => false, 'error' => 'abonnement annuel : changement de formule au mois refusé', 'data' => null];
+        }
         $items = ak_stripe_sub_items($pdo, $sub);
         if (empty($items['plan_item_id'])) return ['ok' => false, 'error' => 'élément de la formule introuvable sur l’abonnement', 'data' => null];
         if (($items['plan_price_id'] ?? '') === $price) return ['ok' => true, 'error' => null, 'data' => $sub];
@@ -432,7 +444,23 @@ if (!function_exists('ak_pc_execute')) {
                     error_log('[plan-change] org #' . $org_id . ' montée ' . $sid . ' : ' . $r['error']);
                     return ['ok' => false, 'message' => 'Le changement de formule n’a pas pu être fait. Rien n’a été prélevé ni changé ; réessayez dans quelques minutes ou contactez-nous.', 'redirect' => $back];
                 }
+                // Abonnement annuel, paiement immédiat refusé ou à authentifier (carte, 3-D Secure) : mise à jour EN ATTENTE
+                // chez Stripe (pending_if_incomplete) ; la formule ne change qu'une fois la facture réglée (23 h au plus).
+                if (is_array($r['data'] ?? null) && !empty($r['data']['pending_update'])) {
+                    $inv = $r['data']['latest_invoice'] ?? null;
+                    $url = is_array($inv) ? (string)($inv['hosted_invoice_url'] ?? '') : '';
+                    $msg = 'Paiement à confirmer : votre formule passera à ' . $to_label . ' dès que la facture de la différence sera réglée. '
+                         . 'Tant qu’elle ne l’est pas, rien ne change et vous gardez la formule ' . $from_label . '.';
+                    if ($url !== '' && preg_match('~^https://([a-z0-9-]+\.)*stripe\.com/~i', $url)) {
+                        return ['ok' => true, 'message' => $msg . ' Vous pouvez la régler sur la page sécurisée de Stripe qui vient de s’ouvrir.', 'redirect' => $url];
+                    }
+                    return ['ok' => true, 'message' => $msg . ' Vous la trouverez dans « Mes factures » ; écrivez-nous en cas de difficulté.', 'redirect' => $back];
+                }
                 try { ak_stripe_sync_subscription($pdo, $sid, $r['data']); } catch (Throwable $e) { error_log('[plan-change] sync ' . $sid . ' : ' . $e->getMessage()); }
+                // Abonnement annuel : la différence pour les mois restants est facturée tout de suite (always_invoice)
+                if (function_exists('ak_annual_sub_cycle') && is_array($r['data']) && ak_annual_sub_cycle($pdo, $r['data']) === 'yearly') {
+                    return ['ok' => true, 'message' => 'Votre formule est maintenant ' . $to_label . '. La différence pour les mois restants de votre année en cours est facturée aujourd’hui, au prorata : la facture est dans « Mes factures ».', 'redirect' => $back];
+                }
                 return ['ok' => true, 'message' => 'Votre formule est maintenant ' . $to_label . '. Les jours restants de la période en cours sont facturés au prorata sur votre prochaine facture.', 'redirect' => $back];
             }
             // Baisse : notée d'abord (le webhook garde la formule payée), puis nouveau prix chez Stripe sans prorata
@@ -448,8 +476,12 @@ if (!function_exists('ak_pc_execute')) {
             }
             try { ak_stripe_sync_subscription($pdo, $sid, $r['data']); } catch (Throwable $e) { error_log('[plan-change] sync ' . $sid . ' : ' . $e->getMessage()); }
             $at_fr = date('d/m/Y', strtotime($at));
+            // Abonnement annuel : nouveau prix annuel à la prochaine échéance
+            $to_price_label = (function_exists('ak_annual_sub_cycle') && is_array($r['data']) && ak_annual_sub_cycle($pdo, $r['data']) === 'yearly')
+                ? ak_annual_price_label((int)$to['price_cents'], ak_vat_applicable_rate($pdo))
+                : ak_pc_price_label((int)$to['price_cents'], ak_vat_applicable_rate($pdo));
             return ['ok' => true, 'message' => 'C’est noté : vous gardez la formule ' . $from_label . ' jusqu’au ' . $at_fr . ', puis vous passez à ' . $to_label
-                . ' (' . ak_pc_price_label((int)$to['price_cents'], ak_vat_applicable_rate($pdo)) . ' à partir de cette échéance). Vous pouvez annuler ce changement d’ici là.', 'redirect' => $back];
+                . ' (' . $to_price_label . ' à partir de cette échéance). Vous pouvez annuler ce changement d’ici là.', 'redirect' => $back];
         }
 
         if ($ctx['mode'] === 'manual' && $kind === 'downgrade') {

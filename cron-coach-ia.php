@@ -19,6 +19,12 @@ require_once __DIR__ . '/includes-coach-ia.php';
 require_once __DIR__ . '/cron-lots.php';
 require_once __DIR__ . '/asso-invoice-helpers.php';   // ak_asso_org_active_sql()
 require_once __DIR__ . '/plan-controls.php';          // formule : accès limité (Démarrage) → pas de coach
+// Date d'effet de l'accès limité enregistrée en base (cli-preavis-lecture-seule.php) : une fois atteinte, pose
+// AK_DEMARRAGE_READONLY_LIVE comme le fait plan-helpers.php dans les pages (sans date en base : aucun effet).
+if (is_file(__DIR__ . '/lecture-seule-date.php')) {
+    require_once __DIR__ . '/lecture-seule-date.php';
+    try { ak_lecture_seule_date_apply($pdo); } catch (Throwable $e) {}
+}
 if (is_file(__DIR__ . '/trial-helpers.php')) require_once __DIR__ . '/trial-helpers.php';   // ak_sub_order()
 
 // php-cgi (/usr/bin/php sur O2Switch) : PHP_SAPI vaut « cgi-fcgi », sans REQUEST_METHOD ; c'est aussi la ligne de commande

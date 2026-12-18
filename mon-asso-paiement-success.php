@@ -147,6 +147,15 @@ if ($is_success) {
 // Pas de bandeau « Essai gratuit · S'abonner » au-dessus d'un paiement qui vient d'aboutir
 // (lu par render_trial_banner, includes-layout.php)
 $GLOBALS['ak_hide_trial_banner'] = true;
+// Formule annuelle (annual-billing-helpers.php) : « chaque année » pour un abonnement annuel ; mensuel : texte d'avant.
+// Relecture chez Stripe seulement si un prix annuel existe.
+$succ_each = 'chaque mois';
+if (is_file(__DIR__ . '/annual-billing-helpers.php')) {
+    require_once __DIR__ . '/annual-billing-helpers.php';
+    $succ_sid = $paid_sub_id !== '' ? $paid_sub_id : (string)($trial_card['sub_id'] ?? '');
+    if ($succ_sid !== '') $succ_each = ak_annual_words(ak_annual_stripe_sub_cycle($pdo, $succ_sid))['each'];
+}
+
 render_head($setup_intent_id !== '' ? ($setup_done ? 'Abonnement souscrit' : 'Souscription en cours')
     : ($is_success ? ($is_activated ? 'Paiement confirmé' : 'Paiement reçu') : 'Paiement en cours'));
 render_sidebar('mon-asso-paiement');
@@ -184,7 +193,7 @@ render_sidebar('mon-asso-paiement');
         <div style="background:white; border:1px solid #E2E8F0; border-radius:12px; padding:20px; margin:0 0 28px; text-align:left;">
           <div style="font-weight:700; font-size:14px; color:#0F172A; margin-bottom:12px;">📋 La suite</div>
           <ul style="margin:0; padding-left:22px; color:#475569; line-height:1.85; font-size:13.5px;">
-            <li>📅 Premier prélèvement<?= $tc_date !== '' ? ' le <strong>' . htmlspecialchars($tc_date) . '</strong>' : '' ?><?= $tc_amount !== '' ? ' : <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?>, puis chaque mois à la même date</li>
+            <li>📅 Premier prélèvement<?= $tc_date !== '' ? ' le <strong>' . htmlspecialchars($tc_date) . '</strong>' : '' ?><?= $tc_amount !== '' ? ' : <strong>' . htmlspecialchars($tc_amount) . '</strong>' : '' ?>, puis <?= htmlspecialchars($succ_each) ?> à la même date</li>
             <?php if ($tc_charge_ts > 0 && $tc_charge_ts - time() > 3 * 86400): // même règle que cron-trial-check (§ 2 bis) ?>
             <li>✉️ Rappel par e-mail 3 jours avant</li>
             <?php elseif ($trial_card): ?>
@@ -263,7 +272,7 @@ render_sidebar('mon-asso-paiement');
           <div style="font-weight:700; font-size:14px; color:#0F172A; margin-bottom:12px;">📋 Prochaines étapes</div>
           <ul style="margin:0; padding-left:22px; color:#475569; line-height:1.85; font-size:13.5px;">
             <li>✅ Votre <strong>facture</strong> est disponible dans <em>Mon abonnement → Mes factures</em> dès sa réception de Stripe</li>
-            <li>✅ Le <strong>renouvellement automatique</strong> est activé chaque mois</li>
+            <li>✅ Le <strong>renouvellement automatique</strong> est activé <?= htmlspecialchars($succ_each) ?></li>
             <li>✅ Vous pouvez <strong>annuler à tout moment</strong> depuis <em>Mon abonnement</em></li>
           </ul>
         </div>
