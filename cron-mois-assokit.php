@@ -14,8 +14,18 @@
  * d'examen Apple/Google, une adresse désinscrite, une demande d'espace iPhone en attente) — SEULEMENT si au moins un
  * chiffre réel du mois écoulé est supérieur à zéro (ak_orgs_month_facts : lecture seule, brouillons exclus) :
  *   (a) Démarrage (essai terminé, résiliée, impayé) : ses chiffres, « vos données sont là », Pro (prix lu en base,
- *       HT, sans engagement, annulable) et l'année si la vente est ouverte. Arrêt après 6 envois sans reconnexion
- *       réelle (connexion ou page vue d'un membre, hors incarnation par le Fondateur).
+ *       HT, sans engagement, annulable) et l'année si la vente est ouverte. Jamais à une association qui paie encore
+ *       l'option « Site internet » (asso_site_subscriptions en attente, active ou en retard : ak_ra_site_option_motif).
+ *       Arrêt après 6 e-mails Démarrage
+ *       (récapitulatif ou « reconnexion ») sans reconnexion réelle (connexion ou page vue d'un membre, hors
+ *       incarnation par le Fondateur).
+ *       Mois SANS chiffre (avant : rien) et AUCUN administrateur actif connecté depuis 7 jours (site, app, journal) :
+ *       forme « reconnexion » (« Votre espace Assokit vous attend — <Nom> », bouton « Me reconnecter » ;
+ *       relances-achat-helpers.php, ak_ra_inactif_demarrage_motif / ak_ra_inactif_demarrage_mail). Jamais dans les 7 jours
+ *       d'un autre e-mail d'Assokit (essai, mois, préavis) ni d'un rappel du préavis à venir, jamais moins de 10 jours
+ *       après la fin de l'essai, jamais à une association cliente ; carnet cron_envois (job « inactivite », clé
+ *       « demarrage:AAAA-MM »). Coupée par cli-relances-achat.php --inactivite-off (l'e-mail du mois reste alors le
+ *       récapitulatif, comme avant).
  *   (b) Essentiel : Pro seulement si une jauge réelle (membres, e-mails du mois, crédits IA du mois) atteint 80 %,
  *       sinon les chiffres seuls.
  *   (c) Pro, Équipe, offre fondateur : les chiffres, sans vente ; pour un abonnement mensuel par carte ou SEPA, une
@@ -94,7 +104,9 @@ echo "→ " . count($rows) . " association(s) à examiner\n";
 
 // Chiffres du mois pour tout le lot (une requête par indicateur)
 $facts = ak_orgs_month_facts($pdo, array_column($rows, 'org_id'), $mois);
-$stats = ['envoyes' => 0, 'associations' => 0, 'sans_chiffre' => 0, 'hors_public' => 0, 'arretees' => 0, 'recentes' => 0, 'bloques' => 0, 'echecs' => 0];
+$stats = ['envoyes' => 0, 'associations' => 0, 'sans_chiffre' => 0, 'hors_public' => 0, 'arretees' => 0, 'recentes' => 0, 'bloques' => 0, 'echecs' => 0,
+          'reconnexion' => 0, 'inactives_sans_envoi' => 0];
+$inactivite_on = ak_ra_inactivite_on($pdo);
 $reply = ak_ra_reply_to();
 
 foreach ($rows as $row) {
@@ -108,9 +120,50 @@ foreach ($rows as $row) {
     $p = ak_ra_org_plan($pdo, $oid);
     $seg = ak_ra_month_segment($p);
     if ($seg === null) { $stats['hors_public']++; if ($dry) echo $tag . " : pas d'e-mail du mois (" . ($p['slug'] !== '' ? $p['slug'] : 'sans formule') . ")\n"; continue; }
+    // Démarrage qui paie encore l'option « Site internet » (abonnement distinct, souvent Stripe, engagement 12 mois) :
+    // cliente, donc ni récapitulatif vendeur ni « reconnexion »
+    if ($seg === 'demarrage' && ($why_site = ak_ra_site_option_motif($pdo, $oid)) !== null) {
+        $stats['hors_public']++; if ($dry) echo $tag . " [$seg] : pas d'e-mail du mois (" . $why_site . ")\n"; continue;
+    }
 
     // Phrases simples tirées des chiffres réels (l'e-mail dit déjà « en novembre » : pas d'entrée en matière)
     $lignes = ak_facts_sentences($facts[$oid] ?? [], '', $name);
+
+    // Démarrage sans chiffre du mois et sans aucune connexion d'un administrateur depuis 7 jours : l'e-mail du mois prend la
+    // forme « reconnexion » (avant : rien), ou rien si ses règles le refusent (7 jours depuis un autre e-mail, client, plafond…)
+    if (!$lignes && $seg === 'demarrage' && $inactivite_on && ($jours = ak_ra_inactive_days($pdo, $oid, null, $vu, $vu_src)) >= AK_RA_INACTIF_JOURS) {
+        $why = ak_ra_inactif_demarrage_motif($pdo, $oid, $p);
+        $vu_txt = "aucune connexion depuis " . $jours . " jours" . ($vu ? " (dernière : " . date('d/m/Y', strtotime($vu)) . ", " . $vu_src . ")" : "");
+        if ($why !== null) { $stats['inactives_sans_envoi']++; echo $tag . " [$seg, $vu_txt] : pas d'e-mail « reconnexion » (" . $why . ")\n"; continue; }
+        $dest = ak_marketing_recipients($pdo, $oid);
+        if (!$dest) { $stats['bloques']++; echo $tag . " [$seg] : aucun destinataire autorisé (démonstration, examen, désinscription…)\n"; continue; }
+        $cle_inact = 'demarrage:' . date('Y-m');
+        if (!$dry && !ak_envoi_reserver($pdo, 'inactivite', $oid, $cle_inact)) continue;   // déjà parti ce mois-ci (passage parallèle)
+        $ctx = ['org_id' => $oid, 'org_name' => $name, 'month' => $mois, 'facts' => $facts[$oid] ?? []];
+        $parti = false;
+        $echec = false;
+        foreach ($dest as $a) {
+            $m = ak_ra_inactif_demarrage_mail($pdo, $ctx + ['first_name' => $a['first_name']]);
+            if ($dry) {
+                echo $tag . " [$seg, $vu_txt] → " . $a['email'] . " : « " . $m['subject'] . " » (" . $m['kind'] . ")\n";
+                if ($apercus !== '') @file_put_contents($apercus . '/reconnexion-' . $oid . '-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($a['email'])) . '.html', $m['html']);
+                $parti = true;
+                continue;
+            }
+            $r = ak_marketing_send($pdo, $oid, $a['email'], $m['subject'], $m['html'],
+                ['kind' => $m['kind'], 'calendrier' => 'mensuel', 'org_name' => $name, 'reply_to' => $reply]);
+            if ($r['status'] === 'sent') { $parti = true; $stats['envoyes']++; }
+            elseif ($r['status'] === 'failed') { $echec = true; $stats['echecs']++; error_log('[cron-mois-assokit] org #' . $oid . ' : ' . $r['reason']); }
+            else echo $tag . " : « reconnexion » non envoyé à un administrateur (" . $r['reason'] . ")\n";
+        }
+        if ($parti) { $stats['associations']++; $stats['reconnexion']++; if (!$dry) echo $tag . " [$seg] : e-mail « reconnexion » envoyé\n"; }
+        elseif (!$dry) {
+            ak_envoi_rendre($pdo, 'inactivite', $oid, $cle_inact);
+            if ($echec) { ak_envoi_rendre($pdo, 'mois-assokit', $oid, $cle); echo $tag . " : aucun e-mail parti (panne), repris au prochain passage\n"; }
+        }
+        continue;
+    }
+
     if (!$lignes) { $stats['sans_chiffre']++; if ($dry) echo $tag . " [$seg] : aucun chiffre du mois, rien n'est envoyé\n"; continue; }
 
     // Un e-mail d'essai dans les 7 derniers jours : pas d'e-mail du mois en plus
@@ -120,7 +173,7 @@ foreach ($rows as $row) {
     // Démarrage : arrêt après 6 e-mails du mois sans reconnexion réelle
     if ($seg === 'demarrage') {
         $act = ak_ra_last_real_activity($pdo, $oid);
-        if (ak_ra_month_sends_since($pdo, $oid, 'mois-demarrage', $act) >= 6) { $stats['arretees']++; echo $tag . " [$seg] : 6 e-mails sans reconnexion, arrêt\n"; continue; }
+        if (ak_ra_demarrage_sends_since($pdo, $oid, $act) >= 6) { $stats['arretees']++; echo $tag . " [$seg] : 6 e-mails sans reconnexion, arrêt\n"; continue; }
     }
 
     $signal = $seg === 'essentiel' ? ak_ra_usage_signal($pdo, $oid, $p['plan'], $mois) : null;
@@ -153,5 +206,6 @@ foreach ($rows as $row) {
 
 echo "→ " . ($dry ? "Recevraient" : "Envoyé à") . " " . $stats['associations'] . " association(s)" . ($dry ? "" : " (" . $stats['envoyes'] . " e-mail(s))")
    . " · sans chiffre : " . $stats['sans_chiffre'] . " · hors public : " . $stats['hors_public'] . " · arrêt après 6 : " . $stats['arretees']
-   . " · e-mail récent : " . $stats['recentes'] . " · sans destinataire : " . $stats['bloques'] . ($stats['echecs'] ? " · échecs : " . $stats['echecs'] : "") . "\n";
+   . " · e-mail récent : " . $stats['recentes'] . " · sans destinataire : " . $stats['bloques'] . ($stats['echecs'] ? " · échecs : " . $stats['echecs'] : "")
+   . " · dont « reconnexion » : " . $stats['reconnexion'] . " · inactives sans envoi : " . $stats['inactives_sans_envoi'] . "\n";
 if (!$dry) ak_lot_terminer($pdo, count($rows) >= $place);

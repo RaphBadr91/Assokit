@@ -18,6 +18,9 @@
  *   avec lui ; 6 e-mails d'essai au total, comme avant : J+2, J-7, J-3, J-1, fin, J+3)
  * - 3 à 10 jours après une fin d'essai naturelle sans formule → UN e-mail « vos données vous attendent »
  *   (section 1 quater, clé « apres3:<date de fin> »)
+ * - aucune connexion d'un administrateur depuis 7 jours pendant l'essai → au J-7, le rappel prend la forme
+ *   « reconnexion » ; dans un essai plus long, UN e-mail d'inactivité à distance des autres (section 2 quater,
+ *   clé « inactif:<jour d'inscription> », relances-achat-helpers.php)
  * Textes de tous ces e-mails : ak_trial_email_build() (fonction sans effet de bord ; définir
  * AK_TRIAL_CHECK_LIB avant d'inclure ce fichier pour n'en charger que les fonctions).
  * Envoi de ces e-mails (J+2, J-7, J-3, J-1, fin, J+3) : ak_trial_mail_send() → ak_marketing_send() (marketing-helpers.php) :
@@ -131,7 +134,10 @@ if (!function_exists('ak_trial_email_build')) {
      *                            peu actif → aide pour démarrer (aucun prix) ;
      *   'j3', 'j1'             : rappels avant la fin (essai en cours) ;
      *   'fin'                  : fin d'essai (tient lieu du rappel « dernier jour » : un seul e-mail ce jour-là) ;
-     *   'apres3'               : 3 jours après la fin, sans formule choisie.
+     *   'apres3'               : 3 jours après la fin, sans formule choisie ;
+     *   'inactif'              : aucune connexion d'un administrateur depuis 7 jours pendant l'essai (relances-achat-helpers.php,
+     *                            ak_ra_inactif_essai_mail : jours restants, ce qu'Assokit fait, bouton « Me reconnecter », aucun prix) ;
+     *                            'j7' avec $row['reconnexion'] = true prend cette forme (J-7 d'une association inactive).
      * $row : org_id, org_name, trial_ends_at. Bouton unique : https://assokit.fr/mon-asso-plan?src=essai-<type> pour les
      * e-mails qui présentent les formules (jamais de lien de paiement direct) ; page utile du site pour l'aide.
      * Prix lus en base, chiffres réels (brouillons exclus), aucune remise. Signature « L'équipe Assokit ».
@@ -178,7 +184,11 @@ if (!function_exists('ak_trial_email_build')) {
         $help = "Besoin d’un coup de main ? Répondez simplement à cet e-mail, ou écrivez-nous depuis votre espace, rubrique Support : "
               . "une personne de l’équipe vous répond en moins de 24\u{00A0}h ouvrées.";
 
-        if ($kind === 'j2') {
+        if ($kind === 'inactif' || ($kind === 'j7' && !empty($row['reconnexion']))) {
+            // Inactivité (ou J-7 « reconnexion ») : texte et bouton propres, page de connexion du site (aucun lien de connexion automatique)
+            $m = ak_ra_inactif_essai_mail($pdo, $row, $first_name);
+            return ['subject' => $m['subject'], 'html' => $m['html'], 'cta_label' => $m['cta_label'], 'cta_url' => $m['cta_url'], 'src' => $m['src']];
+        } elseif ($kind === 'j2') {
             // Aide : trois réglages concrets qui existent sur le site, choisis parmi ceux qui ne sont pas encore faits
             $steps = ak_ra_j2_steps($pdo, $org_id);
             $n = count($steps);
@@ -285,13 +295,14 @@ if (!function_exists('ak_trial_email_build')) {
 
 if (!function_exists('ak_trial_mail_send')) {
     /**
-     * Envoie un e-mail d'essai ('j2', 'j7', 'j3', 'j1', 'fin', 'apres3') à UN administrateur, par le socle des
+     * Envoie un e-mail d'essai ('j2', 'j7', 'j3', 'j1', 'fin', 'apres3', 'inactif') à UN administrateur, par le socle des
      * e-mails commerciaux (marketing-helpers.php, ak_marketing_send) :
      *   - garde : rien vers un compte ou une association de démonstration ou d'examen, une adresse désinscrite,
      *     une demande d'espace iPhone en attente, une association suspendue à la main ou fermée ;
      *   - pied « Vous recevez cet e-mail parce que vous administrez … Me désinscrire » et en-têtes
      *     List-Unsubscribe ; calendrier « essai » (hors plafond d'un e-mail commercial par mois) ; journal.
-     * @param array $row    org_id, org_name, trial_ends_at
+     * Journal (marketing_envois.kind) : « essai-<type> », « essai-inactif », et « essai-j7-inactif » pour le J-7 « reconnexion ».
+     * @param array $row    org_id, org_name, trial_ends_at (et 'reconnexion' => true pour le J-7 d'une association inactive)
      * @param array $admin  email, first_name
      * @return array{status: string, reason: ?string}  'sent' | 'blocked' (garde : ne pas réessayer) | 'failed'
      */
@@ -304,8 +315,9 @@ if (!function_exists('ak_trial_mail_send')) {
         $why = ak_marketing_block_reason($pdo, $org_id, $email);
         if ($why !== null) return ['status' => 'blocked', 'reason' => $why];
         $m = ak_trial_email_build($pdo, $kind, $row, (string) ($admin['first_name'] ?? ''));
+        $jk = ($kind === 'j7' && !empty($row['reconnexion'])) ? 'j7-inactif' : $kind;
         $r = ak_marketing_send($pdo, $org_id, $email, $m['subject'], $m['html'],
-            ['kind' => 'essai-' . $kind, 'calendrier' => 'essai', 'org_name' => (string) ($row['org_name'] ?? ''),
+            ['kind' => 'essai-' . $jk, 'calendrier' => 'essai', 'org_name' => (string) ($row['org_name'] ?? ''),
              'reply_to' => function_exists('ak_ra_reply_to') ? ak_ra_reply_to() : 'contact@assokit.fr']);
         return ['status' => $r['status'], 'reason' => $r['reason']];
     }
@@ -580,6 +592,15 @@ foreach ([7, 3, 1] as $days_left) {
             continue;   // déjà parti
         }
         $parti = false;
+        // J-7 d'une association dont aucun administrateur ne s'est connecté depuis 7 jours (l'inscription compte comme
+        // jour 0) : le J-7 prend la forme « reconnexion » et tient lieu de l'e-mail d'inactivité de l'essai (§ 2 quater).
+        $row['reconnexion'] = false;
+        if ($days_left === 7 && is_file(__DIR__ . '/relances-achat-helpers.php')) {
+            try {
+                require_once __DIR__ . '/relances-achat-helpers.php';
+                $row['reconnexion'] = ak_ra_j7_reconnexion($pdo, (int) $row['org_id']);
+            } catch (Throwable $e) { error_log('[cron-trial-check] J-7 reconnexion: ' . get_class($e)); }
+        }
 
         $admins = $pdo->prepare("SELECT email, first_name FROM users WHERE org_id=? AND role='admin' AND is_active=1");
         $admins->execute([$row['org_id']]);
@@ -602,6 +623,10 @@ foreach ([7, 3, 1] as $days_left) {
         if (!$parti) {
             ak_envoi_rendre($pdo, 'trial-check', (int) $row['org_id'], $cle);
             echo "  ! Org #" . $row['org_id'] . " : aucun e-mail parti, rappel reporté\n";
+        } elseif (!empty($row['reconnexion'])) {
+            // Compte comme l'e-mail d'inactivité de cet essai : il ne repartira pas en plus
+            ak_envoi_reserver($pdo, 'trial-check', (int) $row['org_id'], ak_ra_inactif_essai_cle($pdo, (int) $row['org_id']));
+            echo "  · Org #" . $row['org_id'] . " : J-7 sous la forme « reconnexion » (aucune connexion depuis 7 jours)\n";
         }
     }
 }
@@ -658,6 +683,71 @@ if (ak_lot_encore() && isset(ak_db_columns($pdo, 'organizations')['created_at'])
         else { ak_envoi_rendre($pdo, 'trial-check', (int) $row['org_id'], $cle); echo "  ! Org #" . $row['org_id'] . " : aucun e-mail parti, aide J+2 reportée\n"; }
     }
     echo "→ Aide J+2 : " . $aides . " e-mail(s)\n";
+}
+
+// 2 quater. Inactivité pendant l'essai : UN e-mail « Encore N jours pour profiter de votre essai Assokit » par essai,
+// quand aucun administrateur actif ne s'est connecté depuis 7 jours (site, app, journal ; l'inscription compte comme
+// jour 0). Jamais le même jour qu'un autre e-mail d'essai, ni dans les 2 jours avant ou après un autre e-mail d'essai
+// (parti, ou programmé : J+2, J-7, J-3, J-1, fin ; rappel du préavis), ni dans les 2 derniers jours de l'essai : dans un
+// essai habituel de 14 jours, c'est donc le J-7 qui prend la forme « reconnexion » (section 2) ; cet e-mail-ci ne part
+// que dans un essai plus long (prolongé par le Fondateur), décalé au premier jour possible. Règles et textes :
+// relances-achat-helpers.php (ak_ra_inactif_essai_motif, ak_ra_inactif_essai_mail). Mêmes exclusions SQL que les rappels
+// (client payant, souscription pendant l'essai, paiement SEPA en vérification, essai en cours seulement). Clé :
+// « inactif:<jour d'inscription> » (la même que le J-7 « reconnexion »). Garde commune : ak_trial_mail_send.
+if (ak_lot_encore() && is_file(__DIR__ . '/relances-achat-helpers.php') && ak_db_columns($pdo, 'cron_envois')) {
+    try {
+        require_once __DIR__ . '/relances-achat-helpers.php';
+        if (ak_ra_inactivite_on($pdo)) {
+            $ocols = ak_db_columns($pdo, 'organizations');
+            // Présélection (règles complètes : ak_ra_inactif_essai_motif) : à 9 jours ou moins de la fin, J-7, J-3, J-1 ou la
+            // fin tombent toujours à 2 jours ou moins ; inscrite il y a au moins 7 jours ; aucun administrateur passé par la
+            // page de connexion depuis 7 jours. Un essai habituel de 14 jours n'est donc jamais retenu ici (c'est son J-7).
+            $stmt = $pdo->query("
+                SELECT o.id AS org_id, o.name AS org_name, o.trial_ends_at, " . (isset($ocols['created_at']) ? "o.created_at" : "NULL AS created_at") . "
+                FROM organizations o
+                WHERE o.deleted_at IS NULL
+                  AND o.status NOT IN ('suspended', 'cancelled')
+                  AND o.trial_ends_at IS NOT NULL
+                  AND DATE(o.trial_ends_at) >= CURDATE() + INTERVAL 10 DAY
+                  AND " . (isset($ocols['created_at']) ? "o.created_at < CURDATE() - INTERVAL 6 DAY" : "1") . "
+                  AND " . (isset(ak_db_columns($pdo, 'users')['last_login_at'])
+                      ? "NOT EXISTS (SELECT 1 FROM users u WHERE u.org_id = o.id AND u.role = 'admin' AND u.is_active = 1
+                                     AND u.last_login_at >= CURDATE() - INTERVAL 6 DAY)" : "1") . "
+                  AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.org_id = o.id AND s.status = 'trial')
+                  AND " . ak_org_not_payment_pending_sql($pdo) . "
+                  AND " . (isset($ocols['stripe_trial_sub_id']) ? "COALESCE(o.stripe_trial_sub_id, '') = ''" : "1") . "
+                  AND NOT EXISTS (SELECT 1 FROM asso_subscriptions a JOIN asso_plans p ON p.id = a.plan_id
+                                  WHERE a.org_id = o.id AND " . ak_paid_sub_sql($pdo, 'a', 'p') . ")
+                  AND NOT EXISTS (SELECT 1 FROM cron_envois e WHERE e.job = 'trial-check' AND e.org_id = o.id AND e.cle LIKE 'inactif:%'
+                                  AND e.sent_at >= o.trial_ends_at - INTERVAL 60 DAY)
+                ORDER BY o.trial_ends_at ASC
+                LIMIT 1000");
+            $rs = $stmt->fetchAll();
+            $inactifs = 0;
+            foreach ($rs as $row) {
+                if (!ak_lot_encore()) break;
+                if (ak_ra_inactif_essai_motif($pdo, $row) !== null) continue;   // pas aujourd'hui (réexaminé au prochain passage)
+                $cle = ak_ra_inactif_essai_cle($pdo, (int) $row['org_id']);
+                if (!ak_envoi_reserver($pdo, 'trial-check', (int) $row['org_id'], $cle)) continue;
+                ak_lot_fait();
+                $parti = false;
+                $admins = $pdo->prepare("SELECT email, first_name FROM users WHERE org_id=? AND role='admin' AND is_active=1");
+                $admins->execute([$row['org_id']]);
+                foreach ($admins->fetchAll() as $a) {
+                    if (!filter_var($a['email'], FILTER_VALIDATE_EMAIL)) continue;
+                    try {
+                        $r = ak_trial_mail_send($pdo, $row, $a, 'inactif');
+                        if ($r['status'] !== 'failed') $parti = true;
+                        if ($r['status'] === 'blocked') echo "  · Org #" . $row['org_id'] . " : e-mail d'inactivité non envoyé à un administrateur (" . $r['reason'] . ")\n";
+                        elseif ($r['status'] === 'failed') error_log('[cron-trial-check] inactivité: ' . $r['reason']);
+                    } catch (Throwable $e) { error_log('[cron-trial-check] inactivité: ' . $e->getMessage()); }
+                }
+                if ($parti) $inactifs++;
+                else { ak_envoi_rendre($pdo, 'trial-check', (int) $row['org_id'], $cle); echo "  ! Org #" . $row['org_id'] . " : aucun e-mail parti, e-mail d'inactivité reporté\n"; }
+            }
+            echo "→ Inactivité pendant l'essai : " . $inactifs . " e-mail(s)\n";
+        }
+    } catch (Throwable $e) { error_log('[cron-trial-check] inactivité: ' . get_class($e) . ' ' . $e->getMessage()); }
 }
 
 // 2 bis. Abonnement souscrit pendant l'essai : UN rappel au plus 3 jours avant le premier prélèvement (date et

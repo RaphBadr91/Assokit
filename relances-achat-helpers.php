@@ -365,8 +365,9 @@ if (!function_exists('ak_ra_kept_sentence')) {
     /**
      * « Tout est conservé : 42 membres, 7 factures et 3 devis. » (3 éléments au plus, comptés en base, brouillons et
      * annulés exclus) ; '' si rien. $bare : la liste seule (« 42 membres, 7 factures et 3 devis »). Lecture seule.
+     * $tpe : « utilisateurs » au lieu de « membres » (TPE / entreprise : ak_ra_org_is_tpe).
      */
-    function ak_ra_kept_sentence(PDO $pdo, int $org_id, bool $bare = false): string {
+    function ak_ra_kept_sentence(PDO $pdo, int $org_id, bool $bare = false, bool $tpe = false): string {
         $count = function (string $sql) use ($pdo, $org_id): int {
             try { $q = $pdo->prepare($sql); $q->execute([$org_id]); return (int) $q->fetchColumn(); }
             catch (Throwable $e) { return 0; }
@@ -374,7 +375,7 @@ if (!function_exists('ak_ra_kept_sentence')) {
         $uc = ak_db_columns($pdo, 'users');
         $ic = ak_db_columns($pdo, 'asso_invoices');
         $n = [
-            ['membre', 'membres', $count("SELECT COUNT(*) FROM users WHERE org_id = ?"
+            [$tpe ? 'utilisateur' : 'membre', $tpe ? 'utilisateurs' : 'membres', $count("SELECT COUNT(*) FROM users WHERE org_id = ?"
                 . (isset($uc['is_active']) ? " AND is_active = 1" : "") . (isset($uc['deleted_at']) ? " AND deleted_at IS NULL" : ""))],
             ['facture', 'factures', $count("SELECT COUNT(*) FROM asso_invoices WHERE org_id = ? AND status NOT IN ('draft', 'cancelled')"
                 . (isset($ic['invoice_type']) ? " AND COALESCE(invoice_type, 'invoice') <> 'credit_note'" : ""))],
@@ -976,5 +977,453 @@ if (!function_exists('ak_ra_preavis_run')) {
             else { $stats['echecs']++; ak_envoi_rendre($pdo, 'lecture-seule', $oid, $cle); }
         }
         return $stats;
+    }
+}
+
+// ------------------------------------------------------------------
+// Inactivité : « nous ne vous avons pas vu depuis 7 jours » (essai, puis Démarrage)
+// ------------------------------------------------------------------
+// Règles (docs/RELANCES-ACHAT.md, § 2) :
+//   - « connexion » = celle de N'IMPORTE QUEL administrateur actif de l'association : connexion au site ou à l'app
+//     (users.last_login_at, posée par /connexion et /connexion-2fa, que l'app iOS/Android utilise aussi), page vue ou
+//     action du journal d'activité (site et WebView de l'app, agent « AssokitApp »), retour de l'app au premier plan
+//     (asso_push_tokens.updated_at, api/app-register-push.php) ; jamais les pages vues par le Fondateur en
+//     incarnation. L'inscription (ou la validation d'un espace demandé depuis l'iPhone) compte comme connexion du
+//     jour 0. Inactive = aucune connexion depuis au moins AK_RA_INACTIF_JOURS jours calendaires (heure de Paris).
+//   - Essai : au plus UN e-mail d'inactivité par essai, jamais le même jour qu'un autre e-mail d'essai ni dans les
+//     2 jours avant ou après un autre e-mail d'essai (parti ou programmé : J+2, J-7, J-3, J-1, fin ; et le rappel du
+//     préavis d'accès limité), jamais dans les 2 derniers jours de l'essai. Si au J-7 l'association est inactive,
+//     le J-7 lui-même prend la forme « reconnexion » et compte comme l'e-mail d'inactivité de l'essai.
+//   - Démarrage (formule gratuite après l'essai) : l'e-mail du mois (cron-mois-assokit.php) prend la forme
+//     « reconnexion » ; au plus un par mois (plafond commercial du socle), jamais dans les 7 jours d'un autre e-mail
+//     d'Assokit (essai, mois, préavis), arrêt après 6 e-mails Démarrage restés sans reconnexion.
+//   - Jamais aux clients qui paient ; toujours par ak_marketing_send (garde, désinscription, List-Unsubscribe).
+//   - Interrupteur : cli-relances-achat.php --inactivite-off / --inactivite-on (réglage « inactivite_off »).
+// Toutes ces fonctions sont en LECTURE SEULE.
+
+if (!defined('AK_RA_INACTIF_JOURS')) define('AK_RA_INACTIF_JOURS', 7);
+
+if (!function_exists('ak_ra_inactivite_on')) {
+    /** E-mails d'inactivité en service ? (oui, sauf cli-relances-achat.php --inactivite-off) */
+    function ak_ra_inactivite_on(PDO $pdo): bool {
+        return !function_exists('ak_reglage_get') || ak_reglage_get($pdo, 'inactivite_off') !== '1';
+    }
+}
+
+if (!function_exists('ak_ra_days_since')) {
+    /** Jours calendaires (heure de Paris) écoulés depuis $datetime ('AAAA-MM-JJ HH:MM:SS') : 0 le jour même. */
+    function ak_ra_days_since(string $datetime, ?int $now = null): int {
+        $ts = strtotime($datetime);
+        if ($ts === false) return 0;
+        return -ak_ra_days_until($ts, $now);
+    }
+}
+
+if (!function_exists('ak_ra_admin_ids')) {
+    /** Identifiants des administrateurs actifs (non supprimés) de l'association ; null si la lecture échoue. */
+    function ak_ra_admin_ids(PDO $pdo, int $org_id): ?array {
+        $uc = ak_db_columns($pdo, 'users');
+        try {
+            $st = $pdo->prepare("SELECT id FROM users WHERE org_id = ? AND role = 'admin'"
+                . (isset($uc['is_active']) ? " AND is_active = 1" : "") . (isset($uc['deleted_at']) ? " AND deleted_at IS NULL" : ""));
+            $st->execute([$org_id]);
+            return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists('ak_ra_last_connection')) {
+    /**
+     * Dernière connexion d'un administrateur actif de l'association ('AAAA-MM-JJ HH:MM:SS'), au sens des règles
+     * ci-dessus (site, app, journal hors incarnation, inscription ou validation = jour 0). $src reçoit la source de
+     * la date retenue ('connexion', 'journal', 'app', 'inscription') ; null si l'association est introuvable.
+     * Lecture impossible : l'heure actuelle (« connecté à l'instant ») : jamais d'e-mail d'inactivité à l'aveugle.
+     */
+    function ak_ra_last_connection(PDO $pdo, int $org_id, ?string &$src = null): ?string {
+        $src = null;
+        $now = date('Y-m-d H:i:s');
+        $best = null;
+        $take = function ($v, string $from) use (&$best, &$src) {
+            if ($v && strtotime((string) $v) !== false && (!$best || strcmp((string) $v, $best) > 0)) { $best = (string) $v; $src = $from; }
+        };
+        // Jour 0 : inscription, ou validation d'un espace demandé depuis l'iPhone (l'essai démarre alors)
+        $oc = ak_db_columns($pdo, 'organizations');
+        try {
+            $st = $pdo->prepare("SELECT created_at, " . (isset($oc['validated_at']) ? "validated_at" : "NULL AS validated_at") . " FROM organizations WHERE id = ?");
+            $st->execute([$org_id]);
+            $o = $st->fetch(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) { $src = 'illisible'; return $now; }
+        if (!$o) return null;
+        $take($o['created_at'] ?? null, 'inscription');
+        $take($o['validated_at'] ?? null, 'inscription');
+
+        $ids = ak_ra_admin_ids($pdo, $org_id);
+        if ($ids === null) { $src = 'illisible'; return $now; }
+        if (!$ids) return $best;
+        $in = implode(',', $ids);   // entiers lus en base
+        $one = function (string $sql) use ($pdo, &$failed) {
+            try { return $pdo->query($sql)->fetchColumn(); } catch (Throwable $e) { $failed = true; return null; }
+        };
+        $failed = false;
+        // Connexion au site ou à l'app (même page /connexion, et /connexion-2fa)
+        if (isset(ak_db_columns($pdo, 'users')['last_login_at'])) $take($one("SELECT MAX(last_login_at) FROM users WHERE id IN ($in)"), 'connexion');
+        // Journal d'activité : connexion, page vue, action (site et WebView de l'app), hors incarnation par le Fondateur
+        if (ak_db_columns($pdo, 'assokit_activity_log')) {
+            $imp = ak_db_columns($pdo, 'impersonation_sessions');
+            $not_imp = isset($imp['target_user_id'], $imp['started_at'])
+                ? " AND NOT EXISTS (SELECT 1 FROM impersonation_sessions s WHERE s.target_user_id = a.user_id
+                                    AND a.created_at >= s.started_at
+                                    AND a.created_at <= COALESCE(s.ended_at, s.started_at + INTERVAL 1 HOUR))" : "";
+            $take($one("SELECT MAX(a.created_at) FROM assokit_activity_log a
+                        WHERE a.user_id IN ($in) AND a.event_type IN ('login', 'pageview', 'action')
+                          AND a.created_at >= NOW() - INTERVAL 13 MONTH" . $not_imp), 'journal');
+        }
+        // App au premier plan (le jeton de notifications est renvoyé à chaque ouverture ; jamais en incarnation)
+        if (isset(ak_db_columns($pdo, 'asso_push_tokens')['updated_at'])) $take($one("SELECT MAX(updated_at) FROM asso_push_tokens WHERE user_id IN ($in)"), 'app');
+        if ($failed) { $src = 'illisible'; return $now; }
+        return $best;
+    }
+}
+
+if (!function_exists('ak_ra_inactive_days')) {
+    /** Jours calendaires sans connexion d'un administrateur actif (0 : connecté aujourd'hui ou illisible). */
+    function ak_ra_inactive_days(PDO $pdo, int $org_id, ?int $now = null, ?string &$last = null, ?string &$src = null): int {
+        $last = ak_ra_last_connection($pdo, $org_id, $src);
+        return $last === null ? 0 : max(0, ak_ra_days_since($last, $now));
+    }
+}
+
+if (!function_exists('ak_ra_last_assokit_mail_at')) {
+    /**
+     * Dernier e-mail d'Assokit à l'association ('AAAA-MM-JJ HH:MM:SS' ou null) : e-mails commerciaux (journal
+     * marketing_envois : essai, mois, inactivité) et préavis ou rappel de l'accès limité (carnet cron_envois, job
+     * « lecture-seule »). Lecture impossible : maintenant (dans le doute, un e-mail vient de partir).
+     */
+    function ak_ra_last_assokit_mail_at(PDO $pdo, int $org_id): ?string {
+        $best = null;
+        try {
+            if (ak_db_columns($pdo, 'marketing_envois')) {
+                $st = $pdo->prepare("SELECT MAX(sent_at) FROM marketing_envois WHERE org_id = ?");
+                $st->execute([$org_id]);
+                $best = $st->fetchColumn() ?: null;
+            }
+            if (ak_db_columns($pdo, 'cron_envois')) {
+                $st = $pdo->prepare("SELECT MAX(sent_at) FROM cron_envois WHERE job = 'lecture-seule' AND org_id = ?");
+                $st->execute([$org_id]);
+                $v = $st->fetchColumn() ?: null;
+                if ($v && (!$best || strcmp((string) $v, (string) $best) > 0)) $best = $v;
+            }
+        } catch (Throwable $e) {
+            return date('Y-m-d H:i:s');
+        }
+        return $best ? (string) $best : null;
+    }
+}
+
+if (!function_exists('ak_ra_preavis_rappel_ts')) {
+    /** Jour du rappel automatique du préavis d'accès limité (date d'effet − 7 jours), s'il est encore à venir ; sinon null. */
+    function ak_ra_preavis_rappel_ts(PDO $pdo): ?int {
+        $effet = function_exists('ak_lecture_seule_effet_ts') ? ak_lecture_seule_effet_ts($pdo) : null;
+        return ($effet && $effet > time()) ? $effet - 7 * 86400 : null;
+    }
+}
+
+if (!function_exists('ak_ra_inactif_essai_cle')) {
+    /**
+     * Clé du carnet (cron_envois, job « trial-check ») de l'e-mail d'inactivité de l'essai : « inactif:<jour d'inscription> »
+     * (ou de validation d'un espace demandé depuis l'iPhone). Fixe : une prolongation de l'essai ne redonne pas d'e-mail.
+     */
+    function ak_ra_inactif_essai_cle(PDO $pdo, int $org_id): string {
+        $day = null;
+        try {
+            $oc = ak_db_columns($pdo, 'organizations');
+            $st = $pdo->prepare("SELECT GREATEST(COALESCE(created_at, '1970-01-01'), COALESCE(" . (isset($oc['validated_at']) ? "validated_at" : "NULL") . ", '1970-01-01')) FROM organizations WHERE id = ?");
+            $st->execute([$org_id]);
+            $v = (string) $st->fetchColumn();
+            if ($v !== '' && strncmp($v, '1970', 4) !== 0) $day = date('Y-m-d', strtotime($v));
+        } catch (Throwable $e) {}
+        return 'inactif:' . ($day ?? 'essai');
+    }
+}
+
+if (!function_exists('ak_ra_inactif_essai_deja')) {
+    /**
+     * L'e-mail d'inactivité (ou le J-7 « reconnexion ») est-il déjà parti, ou traité, pendant cet essai ? Clé du carnet,
+     * ou e-mail d'inactivité d'essai noté au journal ces 60 derniers jours. Illisible : oui.
+     */
+    function ak_ra_inactif_essai_deja(PDO $pdo, int $org_id): bool {
+        try {
+            if (ak_db_columns($pdo, 'cron_envois')) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM cron_envois WHERE job = 'trial-check' AND org_id = ? AND cle = ?");
+                $st->execute([$org_id, ak_ra_inactif_essai_cle($pdo, $org_id)]);
+                if ((int) $st->fetchColumn() > 0) return true;
+            }
+            if (ak_db_columns($pdo, 'marketing_envois')) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM marketing_envois WHERE org_id = ? AND kind IN ('essai-inactif', 'essai-j7-inactif') AND sent_at >= NOW() - INTERVAL 60 DAY");
+                $st->execute([$org_id]);
+                if ((int) $st->fetchColumn() > 0) return true;
+            }
+        } catch (Throwable $e) {
+            return true;
+        }
+        return false;
+    }
+}
+
+if (!function_exists('ak_ra_j7_reconnexion')) {
+    /**
+     * Le rappel J-7 de cet essai doit-il prendre la forme « reconnexion » ? Oui si les e-mails d'inactivité sont en
+     * service, qu'aucun administrateur ne s'est connecté depuis au moins 7 jours (l'inscription compte comme jour 0)
+     * et que l'e-mail d'inactivité n'est pas déjà parti pendant cet essai.
+     */
+    function ak_ra_j7_reconnexion(PDO $pdo, int $org_id, ?int $now = null): bool {
+        if (!ak_ra_inactivite_on($pdo)) return false;
+        if (ak_ra_inactive_days($pdo, $org_id, $now) < AK_RA_INACTIF_JOURS) return false;
+        return !ak_ra_inactif_essai_deja($pdo, $org_id);
+    }
+}
+
+if (!function_exists('ak_ra_inactif_essai_motif')) {
+    /**
+     * Pourquoi l'e-mail d'inactivité d'un essai en cours ne part PAS aujourd'hui (null : il peut partir). $row :
+     * org_id, trial_ends_at, created_at. N'examine pas la garde (démo, désinscrit…) ni les exclusions SQL de la
+     * sélection (client payant, souscription pendant l'essai, paiement en vérification) : cron-trial-check les fait.
+     * Calendrier : jours calendaires, heure de Paris ; « J-3 » = 3 jours avant le jour de fin.
+     */
+    function ak_ra_inactif_essai_motif(PDO $pdo, array $row, ?int $now = null): ?string {
+        $org_id = (int) ($row['org_id'] ?? 0);
+        if (!ak_ra_inactivite_on($pdo)) return 'e-mails d’inactivité désactivés (cli-relances-achat.php --inactivite-on)';
+        $end = !empty($row['trial_ends_at']) ? strtotime((string) $row['trial_ends_at']) : false;
+        if (!$end) return 'fin d’essai inconnue';
+        if (ak_ra_inactif_essai_deja($pdo, $org_id)) return 'déjà envoyé pendant cet essai';
+        if (($why = ak_ra_site_option_motif($pdo, $org_id)) !== null) return $why;   // jamais à une cliente
+        $left = ak_ra_days_until($end, $now);
+        if ($left < 2) return 'deux derniers jours de l’essai (J-1 et fin s’en chargent)';
+        $days = ak_ra_inactive_days($pdo, $org_id, $now, $last, $src);
+        if ($days < AK_RA_INACTIF_JOURS) return 'connexion il y a ' . $days . ' jour' . ($days > 1 ? 's' : '') . ($src ? ' (' . $src . ')' : '');
+        // Autres e-mails de l'essai, programmés : jamais le même jour ni à 2 jours ou moins
+        foreach (['J-7' => 7, 'J-3' => 3, 'J-1' => 1, 'fin d’essai' => 0] as $lbl => $n) {
+            if (abs($left - $n) <= 2) return 'trop près de l’e-mail ' . $lbl . ' (' . ($left - $n === 0 ? 'le même jour' : 'à ' . abs($left - $n) . ' jour' . (abs($left - $n) > 1 ? 's' : '')) . ')';
+        }
+        if (!empty($row['created_at']) && ($c = strtotime((string) $row['created_at']))) {
+            $d = ak_ra_days_until($c, $now) + 2;   // J+2 (aide) : 2 jours après l'inscription
+            if (abs($d) <= 2) return 'trop près de l’e-mail d’aide J+2';
+        }
+        $rap = ak_ra_preavis_rappel_ts($pdo);
+        if ($rap && abs(ak_ra_days_until($rap, $now)) <= 2) return 'trop près du rappel du préavis d’accès limité';
+        // Autre e-mail d'Assokit parti il y a 2 jours ou moins (essai, préavis…)
+        $sent = ak_ra_last_assokit_mail_at($pdo, $org_id);
+        if ($sent && ak_ra_days_since($sent, $now) <= 2) return 'autre e-mail d’Assokit parti le ' . date('d/m', strtotime($sent));
+        return null;
+    }
+}
+
+if (!function_exists('ak_ra_site_option_motif')) {
+    /**
+     * Option « Site internet » en cours (asso_site_subscriptions : abonnement distinct, souvent Stripe, engagement 12 mois,
+     * qui continue quand la formule repasse en Démarrage) : en attente de paiement, active (résiliation programmée
+     * comprise) ou en retard. Même règle que aksb_live_row (site-billing-helpers.php). Motif, ou null ; lecture
+     * impossible : motif (dans le doute, cliente).
+     */
+    function ak_ra_site_option_motif(PDO $pdo, int $org_id): ?string {
+        if (!ak_db_columns($pdo, 'asso_site_subscriptions')) return null;
+        try {
+            $q = $pdo->prepare("SELECT COUNT(*) FROM asso_site_subscriptions WHERE org_id = ? AND status IN ('pending_payment', 'active', 'overdue')");
+            $q->execute([$org_id]);
+            return (int) $q->fetchColumn() > 0 ? 'cliente (option Site internet en cours)' : null;
+        } catch (Throwable $e) {
+            return 'option Site internet illisible';
+        }
+    }
+}
+
+if (!function_exists('ak_ra_org_is_tpe')) {
+    /**
+     * Structure de type TPE / entreprise (organizations.org_type = 'tpe', choisi à l'inscription) : même règle que
+     * ak_connect_org_is_tpe (stripe-connect-helpers.php), lue ici sans charger la pile Stripe. Pas de dons, ni
+     * cotisations ni membres dans les textes : « votre structure », clients, devis, factures.
+     */
+    function ak_ra_org_is_tpe(PDO $pdo, int $org_id): bool {
+        if (function_exists('ak_connect_org_is_tpe')) return ak_connect_org_is_tpe($pdo, $org_id);
+        if ($org_id <= 0 || !isset(ak_db_columns($pdo, 'organizations')['org_type'])) return false;
+        try {
+            $q = $pdo->prepare("SELECT org_type FROM organizations WHERE id = ?");
+            $q->execute([$org_id]);
+            return (string) $q->fetchColumn() === 'tpe';
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+}
+
+if (!function_exists('ak_ra_paying_motif')) {
+    /**
+     * L'association est-elle cliente (ou en passe de l'être) ? Motif, ou null. Formule payante en cours (Essentiel,
+     * Pro, Équipe, offre fondateur, Sur-mesure), abonnement souscrit pendant l'essai, premier paiement en
+     * vérification, abonnement Stripe actif, en retard de paiement ou en attente, option « Site internet » en cours
+     * (ak_ra_site_option_motif : par carte, SEPA ou virement, en retard ou en attente). Lecture impossible : motif.
+     */
+    function ak_ra_paying_motif(PDO $pdo, array $p, int $org_id): ?string {
+        $st = $p['state'] ?? [];
+        $slug = (string) ($p['slug'] ?? '');
+        if (!empty($st['is_paid'])) return 'cliente (' . ($slug !== '' ? $slug : 'formule payante') . ')';
+        if (!empty($st['trial_subscribed'])) return 'abonnement souscrit pendant l’essai';
+        if (!empty($st['payment_pending'])) return 'premier paiement en vérification';
+        if ($slug === 'sur-mesure' || strncmp($slug, 'sur-mesure-', 11) === 0) return 'Sur-mesure';
+        if (($why = ak_ra_site_option_motif($pdo, $org_id)) !== null) return $why;
+        $sc = ak_db_columns($pdo, 'asso_subscriptions');
+        if (!$sc) return null;
+        try {
+            $q = $pdo->prepare("SELECT COUNT(*) FROM asso_subscriptions a LEFT JOIN asso_plans p ON p.id = a.plan_id
+                                WHERE a.org_id = ? AND (" . ak_paid_sub_sql($pdo, 'a', 'p')
+                . (isset($sc['stripe_subscription_id']) ? " OR (a.status IN ('active', 'overdue', 'pending_payment') AND COALESCE(a.stripe_subscription_id, '') <> '')" : "")
+                . " OR a.status IN ('overdue', 'pending_payment'))");
+            $q->execute([$org_id]);
+            if ((int) $q->fetchColumn() > 0) return 'abonnement en cours, en retard de paiement ou en attente';
+        } catch (Throwable $e) {
+            return 'abonnements illisibles';
+        }
+        return null;
+    }
+}
+
+if (!function_exists('ak_ra_demarrage_sends_since')) {
+    /** E-mails Démarrage (récapitulatif du mois et « reconnexion ») partis depuis $since (mois distincts). */
+    function ak_ra_demarrage_sends_since(PDO $pdo, int $org_id, ?string $since): int {
+        if (!ak_db_columns($pdo, 'marketing_envois')) return 0;
+        try {
+            $st = $pdo->prepare("SELECT COUNT(DISTINCT mois) FROM marketing_envois WHERE org_id = ? AND kind IN ('mois-demarrage', 'demarrage-inactif')"
+                . ($since ? " AND sent_at > ?" : ""));
+            $st->execute($since ? [$org_id, $since] : [$org_id]);
+            return (int) $st->fetchColumn();
+        } catch (Throwable $e) { return 99; }
+    }
+}
+
+if (!function_exists('ak_ra_inactif_demarrage_motif')) {
+    /**
+     * Pourquoi l'e-mail « reconnexion » Démarrage ne part PAS (null : il peut partir). $p : ak_ra_org_plan().
+     * Conditions : e-mails d'inactivité en service ; association en Démarrage (essai terminé, résiliée…), jamais
+     * cliente (ak_ra_paying_motif) ; essai terminé depuis au moins 10 jours (la relance J+3 a eu sa place) ; aucune
+     * connexion d'un administrateur actif depuis au moins 7 jours ; aucun e-mail d'Assokit dans les 7 derniers jours
+     * ni rappel du préavis prévu dans les 7 prochains ; pas déjà parti ce mois-ci ; aucun autre e-mail commercial ce
+     * mois-ci (plafond du socle) ; moins de 6 e-mails Démarrage restés sans reconnexion.
+     */
+    function ak_ra_inactif_demarrage_motif(PDO $pdo, int $org_id, array $p, ?int $now = null): ?string {
+        $t = $now ?? time();
+        if (!ak_ra_inactivite_on($pdo)) return 'e-mails d’inactivité désactivés (cli-relances-achat.php --inactivite-on)';
+        if (ak_ra_month_segment($p) !== 'demarrage') return 'hors Démarrage';
+        if (($why = ak_ra_paying_motif($pdo, $p, $org_id)) !== null) return $why;
+        $end = !empty($p['state']['trial_ends_at']) ? strtotime((string) $p['state']['trial_ends_at']) : false;
+        if ($end && $end > $t - 10 * 86400) return 'essai terminé depuis moins de 10 jours';
+        $days = ak_ra_inactive_days($pdo, $org_id, $now, $last, $src);
+        if ($days < AK_RA_INACTIF_JOURS) return 'connexion il y a ' . $days . ' jour' . ($days > 1 ? 's' : '') . ($src ? ' (' . $src . ')' : '');
+        $sent = ak_ra_last_assokit_mail_at($pdo, $org_id);
+        if ($sent && strtotime($sent) > $t - 7 * 86400) return 'e-mail d’Assokit reçu le ' . date('d/m', strtotime($sent)) . ' (moins de 7 jours)';
+        $rap = ak_ra_preavis_rappel_ts($pdo);
+        if ($rap && $rap - $t <= 7 * 86400) return 'rappel du préavis d’accès limité prévu dans les 7 jours';
+        $month = date('Y-m', $t);
+        try {
+            if (ak_db_columns($pdo, 'cron_envois')) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM cron_envois WHERE job = 'inactivite' AND org_id = ? AND cle = ?");
+                $st->execute([$org_id, 'demarrage:' . $month]);
+                if ((int) $st->fetchColumn() > 0) return 'déjà envoyé ce mois-ci';
+            }
+        } catch (Throwable $e) { return 'carnet illisible'; }
+        if (ak_marketing_sent_count($pdo, $org_id, $month, 'mensuel') > 0) return 'un e-mail commercial est déjà parti ce mois-ci';
+        if (ak_ra_demarrage_sends_since($pdo, $org_id, $last) >= 6) return 'arrêt après 6 e-mails Démarrage sans reconnexion';
+        return null;
+    }
+}
+
+if (!function_exists('ak_ra_inactif_essai_mail')) {
+    /**
+     * E-mail d'inactivité pendant l'essai (aussi la forme « reconnexion » du J-7). $row : org_id, org_name,
+     * trial_ends_at. Aucun prix ; jours restants exacts (calendaires, heure de Paris) ; chiffres réels de l'essai
+     * s'il y en a ; bouton « Me reconnecter » vers la page de connexion (jamais de lien de connexion automatique).
+     * @return array{subject: string, html: string, cta_label: string, cta_url: string, src: string}
+     */
+    function ak_ra_inactif_essai_mail(PDO $pdo, array $row, string $first_name, ?int $now = null): array {
+        $e = 'ak_ra_e';
+        $org_id = (int) ($row['org_id'] ?? 0);
+        $name = trim((string) ($row['org_name'] ?? ''));
+        $end = !empty($row['trial_ends_at']) ? strtotime((string) $row['trial_ends_at']) : false;
+        $left = $end ? max(0, ak_ra_days_until($end, $now)) : 0;
+        $jours = $left . "\u{00A0}jour" . ($left > 1 ? 's' : '');
+        $subject = $left >= 1 ? 'Encore ' . $jours . ' pour profiter de votre essai Assokit' : 'Votre essai Assokit vous attend';
+        $src = 'inactivite-essai';
+        $url = ak_ra_url('/connexion', $src);
+        $body = ak_ra_p('Cela fait quelques jours que nous ne vous avons pas vu sur Assokit. Votre espace <strong>' . $e($name) . '</strong> est prêt'
+              . ($end && $left >= 1 ? ', et votre essai gratuit de la formule Pro continue encore <strong>' . $e($jours) . '</strong>, jusqu’au <strong>' . $e(ak_ra_date_fr($end)) . '</strong>' : '')
+              . '. C’est le bon moment pour en profiter&nbsp;!');
+        $facts = ak_facts_sentences(ak_ra_trial_facts($pdo, $org_id), 'Depuis le début de votre essai,', $name);
+        if ($facts) $body .= ak_ra_p($e(implode(' ', $facts)));
+        // Vocabulaire de la structure : une TPE / entreprise n'a ni dons (interdits : ak_connect_org_is_tpe), ni cotisations, ni membres
+        $tpe = ak_ra_org_is_tpe($pdo, $org_id);
+        $body .= ak_ra_p('<strong>Ce qu’Assokit fait concrètement pour ' . ($tpe ? 'votre structure' : 'une association') . ' :</strong>', 'margin-bottom:4px;')
+               . ak_ra_list($tpe ? [
+                     'relance à votre place les factures impayées, au bon moment et avec un ton courtois ;',
+                     'permet à vos clients de payer vos factures en ligne : l’argent arrive directement sur le compte de votre structure, sans commission d’Assokit ;',
+                     'fait signer vos devis en ligne, puis les transforme en facture en un clic ;',
+                     'réunit vos clients, vos devis et vos factures au même endroit, consultables et exportables à tout moment.',
+                 ] : [
+                     'relance à votre place les factures impayées et les cotisations, au bon moment et avec un ton courtois ;',
+                     'permet d’encaisser en ligne cotisations et dons : l’argent arrive directement sur le compte de l’association, sans commission d’Assokit ;',
+                     'fait signer vos devis en ligne, puis les transforme en facture en un clic ;',
+                     'réunit vos membres, vos cotisations et vos factures au même endroit, consultables et exportables à tout moment.',
+                 ])
+               . ak_ra_p('Vous préférez qu’on vous accompagne&nbsp;? Répondez simplement à cet e-mail : nous pouvons importer ' . ($tpe ? 'vos clients' : 'vos membres') . ' avec vous ou faire vos premiers réglages.')
+               . ak_ra_p('Mot de passe oublié&nbsp;? Sur la page de connexion, le lien « Mot de passe oublié&nbsp;? » vous permet d’en choisir un nouveau.')
+               . ak_ra_p('Votre essai est gratuit et sans engagement : à sa fin, rien n’est prélevé sans votre accord.');
+        $html = ak_ra_wrap($first_name, $body, $url, 'Me reconnecter', $name,
+                           'Votre espace « ' . $name . ' » vous attend : voici ce qu’Assokit peut faire pour vous.');
+        return ['subject' => $subject, 'html' => $html, 'cta_label' => 'Me reconnecter', 'cta_url' => $url, 'src' => $src];
+    }
+}
+
+if (!function_exists('ak_ra_inactif_demarrage_mail')) {
+    /**
+     * E-mail « reconnexion » d'une association en Démarrage (forme de l'e-mail du mois quand aucun administrateur ne
+     * s'est connecté depuis 7 jours). $ctx : org_id, org_name, first_name, month ('AAAA-MM' résumé, pour les chiffres),
+     * facts (ak_orgs_month_facts de ce mois, peut être vide). Prix de Pro lu en base, HT, l'année seulement si la vente
+     * est ouverte, accès limité seulement s'il est annoncé, note de TVA ; bouton « Me reconnecter ».
+     * @return array{subject: string, html: string, kind: string, src: string, cta_url: string, cta_label: string}
+     */
+    function ak_ra_inactif_demarrage_mail(PDO $pdo, array $ctx): array {
+        $e = 'ak_ra_e';
+        $org_id = (int) ($ctx['org_id'] ?? 0);
+        $name = trim((string) ($ctx['org_name'] ?? ''));
+        $src = 'inactivite-demarrage';
+        $url = ak_ra_url('/connexion', $src);
+        $tpe = ak_ra_org_is_tpe($pdo, $org_id);   // vocabulaire neutre pour une TPE / entreprise (ni cotisations, ni dons, ni membres)
+        $kept = ak_ra_kept_sentence($pdo, $org_id, false, $tpe);
+        $body = ak_ra_p('Cela fait un moment que nous ne vous avons pas vu sur Assokit. Votre espace <strong>' . $e($name) . '</strong> est toujours là. '
+              . ($kept !== '' ? $e($kept) . ' ' : '') . 'Vous pouvez vous reconnecter à tout moment pour consulter et exporter vos données.');
+        $month = (string) ($ctx['month'] ?? '');
+        if (!empty($ctx['facts']) && ak_mkt_month_ok($month)) {
+            $lines = ak_facts_sentences((array) $ctx['facts'], 'En ' . ak_ra_month_name($month) . ',', $name);
+            if ($lines) $body .= ak_ra_p($e(implode(' ', $lines)));
+        }
+        $body .= ak_ra_p('<strong>Avec la formule Pro, Assokit travaille pour vous chaque mois :</strong>', 'margin-bottom:4px;')
+               . ak_ra_list([
+                     $tpe ? 'il relance à votre place les factures impayées ;' : 'il relance à votre place les factures impayées et les cotisations ;',
+                     'il crée automatiquement vos factures récurrentes ;',
+                     'il fait signer vos devis en ligne, puis les transforme en facture en un clic ;',
+                     'le copilote vous dit ce qui reste à faire, à partir des données de ' . ($tpe ? 'votre structure' : 'votre association') . '.',
+                 ]);
+        $an = ak_ra_annual_sentence($pdo, 'assokit');
+        $body .= ak_ra_p('Pro : <strong>' . $e(ak_ra_price($pdo, 'assokit')) . '</strong>, sans engagement, annulable à tout moment. '
+               . 'Vous n’avez rien à ressaisir : vous reprenez exactement où vous en étiez.' . ($an !== '' ? ' ' . $an : '')
+               . ' Une fois connecté, la page « Mon abonnement » vous présente toutes les formules.');
+        $ro = ak_ra_readonly_sentence($pdo);
+        if ($ro !== '') $body .= ak_ra_p($e($ro));
+        $body .= ak_ra_p('Une question&nbsp;? Répondez simplement à cet e-mail : une personne de l’équipe vous répond en moins de 24&nbsp;h ouvrées.')
+               . ak_ra_vat_note_html($pdo);
+        $html = ak_ra_wrap((string) ($ctx['first_name'] ?? ''), $body, $url, 'Me reconnecter', $name,
+                           'Vos données sont conservées : reconnectez-vous quand vous le souhaitez.');
+        return ['subject' => 'Votre espace Assokit vous attend — ' . $name, 'html' => $html, 'kind' => 'demarrage-inactif',
+                'src' => $src, 'cta_url' => $url, 'cta_label' => 'Me reconnecter'];
     }
 }
