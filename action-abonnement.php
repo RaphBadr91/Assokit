@@ -72,6 +72,14 @@ if ($action === 'cancel_subscription') {
         }
     }
 
+    // Qui résilie (resiliation-origine-helpers.php) : la personne connectée, ou le Fondateur « en tant que »
+    $resil_origin = null;
+    if (is_file(__DIR__ . '/resiliation-origine-helpers.php')) {
+        require_once __DIR__ . '/resiliation-origine-helpers.php';
+        $resil_origin = ak_resil_origin_from_session($pdo, 'espace');
+        ak_resil_context($resil_origin);
+    }
+
     try {
         // === IMPORTANT : resilier reellement l'abonnement Stripe (sinon le client continue d'etre debite) ===
         // Source de verite Stripe = asso_subscriptions ; on annule a la fin de la periode payee.
@@ -86,9 +94,10 @@ if ($action === 'cancel_subscription') {
                     if (!function_exists('ak_stripe_is_configured') || !ak_stripe_is_configured($pdo)) {
                         throw new Exception('Stripe non configure : abonnement par carte a arreter par le Fondateur');
                     }
+                    // + metadata (qui a résilié) : le webhook, qui envoie la confirmation, la relit
                     $resp = ak_stripe_api_call($pdo, 'POST', '/subscriptions/' . rawurlencode($stripe_sub_id), [
                         'cancel_at_period_end' => 'true',
-                    ]);
+                    ] + ($resil_origin ? ak_resil_stripe_metadata($resil_origin) : []));
                     if (empty($resp['ok'])) {
                         throw new Exception('Stripe: ' . ($resp['error'] ?? 'annulation refusee'));
                     }
@@ -96,10 +105,16 @@ if ($action === 'cancel_subscription') {
                     ak_db_update($pdo, 'asso_subscriptions', (int)$active_sub['id'],
                         ['cancel_at_period_end' => 1] + ($stripe_end ? ['current_period_end' => $stripe_end] : []),
                         ['cancelled_at' => 'NOW()', 'updated_at' => 'NOW()']);
+                    // Trace au journal (même clé que l'e-mail que le webhook enverra : une seule ligne)
+                    $jend = $stripe_end ?: ($active_sub['current_period_end'] ?? null);
+                    if ($resil_origin) ak_resil_journal($pdo, $org_id, $resil_origin, 'abonnement_resiliation', (string)$stripe_sub_id,
+                        mb_substr('resil:' . $stripe_sub_id . ':' . ($jend ? date('Ymd', strtotime($jend)) : '-'), 0, 60), ['fin' => $jend ? substr($jend, 0, 10) : null]);
                 } else {
                     // Même règle que /mon-asso-annuler-abonnement : formule gardée jusqu'à la fin de la
                     // période (date écrite sur la ligne), puis plan gratuit Démarrage
-                    ak_sub_cancel_manual($pdo, $active_sub, $org_id);
+                    $mend = ak_sub_cancel_manual($pdo, $active_sub, $org_id);
+                    if ($resil_origin) ak_resil_journal($pdo, $org_id, $resil_origin, 'abonnement_resiliation', 'manuel-' . (int)$active_sub['id'],
+                        mb_substr('resil:manuel-' . (int)$active_sub['id'] . ':' . date('Ymd', strtotime($mend)), 0, 60), ['fin' => substr($mend, 0, 10)]);
                 }
             }
         }

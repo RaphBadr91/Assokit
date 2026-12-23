@@ -78,7 +78,7 @@ $interval = $periods[$filter_period] ?? '24 HOUR';
 $where = ["created_at >= DATE_SUB(NOW(), INTERVAL {$interval})"];
 $params = [];
 
-if ($filter_event_type !== '' && in_array($filter_event_type, ['pageview','action','login','logout','login_failed','mairie_support'], true)) {
+if ($filter_event_type !== '' && in_array($filter_event_type, ['pageview','action','login','logout','login_failed','mairie_support','abonnement'], true)) {
     $where[] = 'event_type = ?';
     $params[] = $filter_event_type;
 }
@@ -195,6 +195,7 @@ function event_color_act(string $type): string {
         'action' => '#667eea',
         'pageview' => '#cbd5e0',
         'mairie_support' => '#d97706',
+        'abonnement' => '#dc2626',
         default => '#94a3b8',
     };
 }
@@ -363,6 +364,7 @@ table.activity-table { width: 100%; border-collapse: collapse; font-size: 12px; 
             <option value="action" <?= $filter_event_type === 'action' ? 'selected' : '' ?>>⚡ Action</option>
             <option value="pageview" <?= $filter_event_type === 'pageview' ? 'selected' : '' ?>>👁 Pageview</option>
             <option value="mairie_support" <?= $filter_event_type === 'mairie_support' ? 'selected' : '' ?>>🏛️ Support collectivité</option>
+            <option value="abonnement" <?= $filter_event_type === 'abonnement' ? 'selected' : '' ?>>🛑 Abonnement (qui a résilié)</option>
         </select>
     </div>
     <div class="filter-group">
@@ -441,7 +443,12 @@ table.activity-table { width: 100%; border-collapse: collapse; font-size: 12px; 
                 <td><?= h_act($log['user_email'] ?? '—') ?></td>
                 <td><?= h_act($log['event_action'] ?? '—') ?></td>
                 <td><?= h_act($log['event_target'] ?? '—') ?></td>
-                <td class="meta-cell"><?= h_act(mb_substr((string)($log['event_meta'] ?? ''), 0, 120)) ?></td>
+                <?php
+                // Résiliation (resiliation-origine-helpers.php) : la phrase « qui ou quoi » en entier, pas les 120 premiers caractères du JSON
+                $meta_txt = (string)($log['event_meta'] ?? '');
+                $meta_j = $log['event_type'] === 'abonnement' ? json_decode($meta_txt, true) : null;
+                ?>
+                <td class="meta-cell"><?= is_array($meta_j) && !empty($meta_j['qui']) ? h_act($meta_j['qui']) : h_act(mb_substr($meta_txt, 0, 120)) ?></td>
                 <td class="path-cell"><?= h_act($log['method']) ?> <?= h_act($log['path']) ?></td>
                 <td class="time-cell"><?= h_act($log['ip']) ?></td>
             </tr>

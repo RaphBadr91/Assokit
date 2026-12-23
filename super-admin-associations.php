@@ -116,6 +116,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('check_csrf') && ch
     $action = $_POST['action'] ?? '';
     $target_id = (int) ($_POST['org_id'] ?? 0);
 
+    // Qui résilie (resiliation-origine-helpers.php) : action du cockpit, faite par la personne connectée.
+    // Repris par les e-mails de résiliation envoyés pendant cette requête (suspension pendant l'essai…).
+    $resil_origin = null;
+    if (in_array($action, ['cancel', 'delete_org', 'stripe_cancel', 'stripe_mark_cancelled', 'suspend'], true)
+        && is_file(__DIR__ . '/resiliation-origine-helpers.php')) {
+        require_once __DIR__ . '/resiliation-origine-helpers.php';
+        $resil_origin = ak_resil_origin_from_session($pdo, 'cockpit');
+        ak_resil_context($resil_origin);
+    }
+    // Résiliation depuis le cockpit : une ligne au journal par abonnement Stripe arrêté (qui, quand, quelle action),
+    // ou une ligne « association » quand aucun abonnement Stripe n'est arrêté (virement, offert, essai…)
+    $resil_journal_cockpit = function (array $sids, string $what, bool $even_without_stripe = false) use ($pdo, &$resil_origin, &$target_id) {
+        if (!$resil_origin || !function_exists('ak_resil_journal')) return;
+        if (!$sids && $even_without_stripe) $sids = ['association'];
+        $stamp = date('YmdHis');
+        foreach ($sids as $sid) {
+            ak_resil_journal($pdo, (int) $target_id, $resil_origin, $sid === 'association' ? 'abonnement_resiliation' : 'abonnement_arret', (string) $sid,
+                'cockpit:' . $what . ':' . $sid . ':' . $stamp, ['action_cockpit' => $what]);
+        }
+    };
+
     $stmt = $pdo->prepare("SELECT * FROM organizations WHERE id = ?");
     $stmt->execute([$target_id]);
     $org = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -402,6 +423,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('check_csrf') && ch
             $stmt->execute([$target_id]);
             // Client payant par carte : l'abonnement Stripe s'arrête aussi, sinon la carte reste prélevée
             $stripe = sa_stripe_cancel_for_org($pdo, $target_id);
+            $resil_journal_cockpit($stripe['cancelled'], 'resiliation_association', true);
             $log = $ended_trial ? ['trial_ended' => true] : [];
             if ($stripe['cancelled']) $log['stripe_cancelled'] = $stripe['cancelled'];
             if ($stripe['failed'])    $log['stripe_failed'] = array_keys($stripe['failed']);
@@ -421,6 +443,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('check_csrf') && ch
             } else {
                 $only_mark = $action === 'stripe_mark_cancelled';
                 $stripe = sa_stripe_cancel_for_org($pdo, $target_id, $only_mark);
+                $resil_journal_cockpit($stripe['cancelled'], $only_mark ? 'note_annule_dans_stripe' : 'arret_stripe');
                 if ($stripe['cancelled']) {
                     sa_log_action((int) $user['id'], $only_mark ? 'stripe_marked_cancelled' : 'stripe_cancel', $target_id, null, ['stripe' => $stripe['cancelled']]);
                     $success = $only_mark
@@ -494,6 +517,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('check_csrf') && ch
                     catch (Throwable $e) { error_log('[delete_org] disconnect_google: ' . $e->getMessage()); }
                     // Client payant par carte : l'abonnement Stripe s'arrête aussi, sinon la carte reste prélevée
                     $stripe = sa_stripe_cancel_for_org($pdo, $target_id);
+                    $resil_journal_cockpit($stripe['cancelled'], 'suppression_association', true);
                     $log = ['reason' => $reason, 'users_freed' => $freed];
                     if ($old_parent_id > 0) $log['parent_org_unlinked'] = $old_parent_id;
                     if ($stripe['cancelled']) $log['stripe_cancelled'] = $stripe['cancelled'];

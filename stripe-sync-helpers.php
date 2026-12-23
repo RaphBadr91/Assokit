@@ -564,7 +564,10 @@ if (!function_exists('ak_stripe_apply_subscription')) {
             . (isset($scols['grace_period_end']) ? "grace_period_end" : "NULL") . " AS grace_period_end, "
             . (isset($scols['pending_plan_id']) ? "pending_plan_id" : "NULL") . " AS pending_plan_id, "
             . (isset($scols['pending_plan_at']) ? "pending_plan_at" : "NULL") . " AS pending_plan_at, "
-            . (isset($scols['stripe_price_id']) ? "stripe_price_id" : "NULL") . " AS stripe_price_id
+            . (isset($scols['stripe_price_id']) ? "stripe_price_id" : "NULL") . " AS stripe_price_id, "
+            // État avant cet événement : qui a résilié (resiliation-origine-helpers.php, ligne déjà résiliée par une page Assokit)
+            . (isset($scols['cancel_at_period_end']) ? "cancel_at_period_end" : "NULL") . " AS cancel_at_period_end, "
+            . (isset($scols['cancelled_at']) ? "cancelled_at" : "NULL") . " AS cancelled_at
             FROM asso_subscriptions WHERE stripe_subscription_id = ? ORDER BY id DESC LIMIT 1");
         $check->execute([$stripe_sub_id]);
         $existing_row = $check->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -604,7 +607,9 @@ if (!function_exists('ak_stripe_apply_subscription')) {
         // Souscription annulée pendant l'essai (« Annuler », portail, Fondateur) puis arrêtée par Stripe : la note
         // « carte enregistrée » est retirée, l'essai continue jusqu'à sa fin (aucune ligne, aucun prélèvement)
         if ($local_status === 'cancelled' && !$existing_id && $trial_card && $trial_card['sub_id'] === $stripe_sub_id) {
-            if (ak_stripe_trial_clear($pdo, $org_id, $stripe_sub_id)) ak_stripe_notify_trial_cancelled($pdo, $org_id, $stripe_sub_id);
+            if (ak_stripe_trial_clear($pdo, $org_id, $stripe_sub_id)) {
+                ak_stripe_notify_trial_cancelled($pdo, $org_id, $stripe_sub_id, false, ak_resil_load() ? ak_resil_origin_for_sub($pdo, $org_id, $sub, false) : null);
+            }
         }
 
         // Premier paiement pas encore abouti : aucune ligne (elle naît au paiement réussi). Prélèvement
@@ -774,20 +779,29 @@ if (!function_exists('ak_stripe_apply_subscription')) {
         if ($local_status === 'cancelled') {
             if ($before !== 'cancelled') {
                 $unpaid = $before === 'overdue';
+                // Qui ou quoi (resiliation-origine-helpers.php) : métadonnées Assokit, journal, cancellation_details…
+                // Pour une résiliation programmée arrivée à échéance : la demande d'origine (canceled_at de Stripe)
+                $origin = ak_resil_load() ? ak_resil_origin_for_sub($pdo, $org_id, $sub, $unpaid, $existing_row) : null;
+                $programmed_end = $cancel_at_period_end && !$unpaid;
                 ak_stripe_notify_founder($pdo, '🛑 Abonnement Stripe arrêté',
                     '<p>L’abonnement Stripe <strong>' . ak_stripe_h($stripe_sub_id) . '</strong> de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » est arrêté'
-                    . ($unpaid ? ' après des paiements refusés (fin des relances de Stripe)' : '') . '.</p>'
+                    . ($unpaid ? ' après des paiements refusés (fin des relances de Stripe)' : '') . ($programmed_end ? ' (échéance d’une résiliation programmée)' : '') . '.</p>'
+                    . ($origin ? ak_resil_founder_html($origin, $programmed_end ? 'Résiliation demandée par' : 'Arrêté par') : '')
                     . '<p>L’association passe au plan Démarrage ' . ($unpaid && $current_period_end ? 'le ' . date('d/m/Y', strtotime($current_period_end)) . ' (fin de la tolérance)' : 'à la fin de la période payée') . '.</p>'
                     . ($unpaid ? '<p>La dernière facture reste impayée chez Stripe : annulez-la par un avoir (Factures › la facture › Créer un avoir) pour qu’elle ne soit plus due.</p>' : ''), $org_id);
                 // Arrêt que l'association n'a pas demandé (impayé, ou arrêt depuis Stripe) : confirmé par e-mail.
                 // Une résiliation programmée par l'association a déjà été confirmée (ak_stripe_notify_resiliation).
-                if ($unpaid || !$cancel_at_period_end) ak_stripe_notify_stop($pdo, $org_id, $stripe_sub_id, $current_period_end, $unpaid);
+                if ($unpaid || !$cancel_at_period_end) ak_stripe_notify_stop($pdo, $org_id, $stripe_sub_id, $current_period_end, $unpaid, $origin);
+                // Échéance d'une résiliation programmée : trace au journal (l'e-mail de confirmation est parti à la demande)
+                elseif ($origin) ak_resil_journal($pdo, $org_id, $origin, 'abonnement_fin', $stripe_sub_id, mb_substr('fin:' . $stripe_sub_id, 0, 60), ['fin' => $current_period_end ? substr($current_period_end, 0, 10) : null]);
             }
             if (function_exists('ak_sub_expire_cancelled')) ak_sub_expire_cancelled($pdo, $org_id);
         } elseif ($cancel_at_period_end && $existing_row && $before !== 'cancelled') {
             // Résiliation programmée (page Assokit ou portail Stripe) : confirmée à l'association et signalée
             // au Fondateur, une seule fois par échéance
-            ak_stripe_notify_resiliation($pdo, $org_id, $stripe_sub_id, $current_period_end);
+            // (origine résolue seulement si l'e-mail n'est pas déjà parti : la page qui résilie l'a envoyé avec la sienne)
+            ak_stripe_notify_resiliation($pdo, $org_id, $stripe_sub_id, $current_period_end, false,
+                ak_resil_load() ? ak_resil_origin_for_sub($pdo, $org_id, $sub, false, $existing_row) : null);
         }
 
         // Add-on domaine (élément de l'abonnement) : seulement pour un abonnement payé (jamais un domaine
@@ -1179,6 +1193,7 @@ if (!function_exists('ak_stripe_apply_trial_subscription')) {
                 if ($blocked) return null;   // note gardée : la prochaine relecture (cron, webhook) réessaie
             }
             if (ak_stripe_trial_clear($pdo, $org_id, $sid) && $blocked && $stopped && ak_stripe_obj_id($pm) !== '') {
+                // Origine : contexte de la requête (cockpit), sinon « l'équipe Assokit, espace suspendu » (ak_stripe_notify_trial_cancelled)
                 ak_stripe_notify_trial_cancelled($pdo, $org_id, $sid, true);
             }
             return null;
@@ -1186,7 +1201,7 @@ if (!function_exists('ak_stripe_apply_trial_subscription')) {
         if (ak_stripe_obj_id($pm) === '' || !empty($sub['cancel_at_period_end'])) {
             // Pas (ou plus) souscrit : enregistrement de la carte pas fait, ou résiliation pendant l'essai
             if (ak_stripe_trial_clear($pdo, $org_id, $sid) && !empty($sub['cancel_at_period_end'])) {
-                ak_stripe_notify_trial_cancelled($pdo, $org_id, $sid);
+                ak_stripe_notify_trial_cancelled($pdo, $org_id, $sid, false, ak_resil_load() ? ak_resil_origin_for_sub($pdo, $org_id, $sub, false) : null);
             }
             return null;
         }
@@ -1417,18 +1432,28 @@ if (!function_exists('ak_stripe_notify_trial_cancelled')) {
     /**
      * Souscription annulée pendant l'essai, avant tout prélèvement : confirmation à l'association (aucun
      * prélèvement, l'essai continue jusqu'à sa fin, puis accès limité) et alerte au Fondateur. Une fois.
+     * $origin : qui ou quoi l'a annulée (comme ak_stripe_notify_resiliation) ; null : contexte de la requête (page
+     * « Annuler », cockpit), sinon, pour une suspension, « l'équipe Assokit » sans personne (appli Fondateur,
+     * relecture de Stripe : la personne n'est pas transmise), sinon « non identifiée ».
      */
-    function ak_stripe_notify_trial_cancelled(PDO $pdo, int $org_id, string $sid, bool $suspended = false): void {
-        ak_stripe_once($pdo, $org_id, 'annul-essai:' . $sid, function () use ($pdo, $org_id, $sid, $suspended) {
+    function ak_stripe_notify_trial_cancelled(PDO $pdo, int $org_id, string $sid, bool $suspended = false, ?array $origin = null): void {
+        ak_stripe_once($pdo, $org_id, 'annul-essai:' . $sid, function () use ($pdo, $org_id, $sid, $suspended, $origin) {
+            if (!$origin && $suspended && ak_resil_load() && !ak_resil_context()) $origin = ak_resil_team_origin('suspension');
+            $o = ak_resil_pick($origin);
+            // Suspension faite au cockpit (contexte de la requête) : « (espace suspendu) » dans les deux e-mails
+            if ($o && $suspended && ($o['kind'] ?? '') === 'fondateur_cockpit') $o['note'] = 'suspension';
+            if ($o) ak_resil_journal($pdo, $org_id, $o, 'abonnement_annulation_essai', $sid, mb_substr('annul-essai:' . $sid, 0, 60), ['suspension' => $suspended]);
             if ($suspended) {
                 // Espace suspendu (ou refusé) par le Fondateur pendant l'essai : la carte enregistrée ne sera pas prélevée
                 $sent = ak_stripe_notify_org($pdo, $org_id, 'Votre abonnement Assokit est annulé : aucun prélèvement',
                     '<p>Bonjour,</p><p>L’espace Assokit de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » est suspendu. L’abonnement souscrit pendant votre essai est donc annulé.</p>'
                     . '<p><strong>Aucun prélèvement n’aura lieu</strong> sur le moyen de paiement enregistré. Vos données sont conservées.</p>'
+                    . ($o ? ak_resil_org_html($o, 'annulation') : '')
                     . '<p>Pour toute question, écrivez-nous depuis la page Contact. Si votre espace est rouvert, vous pourrez souscrire de nouveau.</p>',
                     'Nous contacter', 'https://assokit.fr/contact');
                 ak_stripe_notify_founder($pdo, '🛑 Souscription annulée (association suspendue)',
-                    '<p>« ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » a été suspendue pendant son essai : l’abonnement souscrit pendant l’essai (' . ak_stripe_h($sid) . ') est annulé chez Stripe, aucun prélèvement.</p>', $org_id);
+                    '<p>« ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » a été suspendue pendant son essai : l’abonnement souscrit pendant l’essai (' . ak_stripe_h($sid) . ') est annulé chez Stripe, aucun prélèvement.</p>'
+                    . ($o ? ak_resil_founder_html($o, 'Annulée par') : ''), $org_id);
                 return $sent;
             }
             $q = $pdo->prepare("SELECT trial_ends_at FROM organizations WHERE id = ?");
@@ -1437,12 +1462,14 @@ if (!function_exists('ak_stripe_notify_trial_cancelled')) {
             $end_fr = $end !== '' && strtotime($end) > time() ? date('d/m/Y', strtotime($end)) : '';
             $sent = ak_stripe_notify_org($pdo, $org_id, 'Annulation de votre abonnement Assokit enregistrée',
                 '<p>Bonjour,</p><p>Nous confirmons l’annulation de l’abonnement Assokit souscrit pendant l’essai de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' ».</p>'
+                . ($o ? ak_resil_org_html($o, 'annulation') : '')
                 . '<p><strong>Aucun prélèvement n’aura lieu.</strong> ' . ($end_fr !== '' ? 'Votre essai gratuit continue jusqu’au <strong>' . ak_stripe_h($end_fr) . '</strong> ; ensuite, votre' : 'Votre')
                 . ' association passe en accès limité (plan Démarrage) et vos données sont conservées.</p>'
                 . '<p>Vous pouvez souscrire de nouveau à tout moment depuis la page « Mon abonnement ».</p>',
                 'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
             ak_stripe_notify_founder($pdo, '🛑 Souscription annulée pendant l’essai',
-                '<p>« ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » a annulé l’abonnement souscrit pendant son essai (' . ak_stripe_h($sid) . ') : aucun prélèvement.</p>', $org_id);
+                '<p>L’abonnement souscrit par « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » pendant son essai (' . ak_stripe_h($sid) . ') est annulé : aucun prélèvement.</p>'
+                . ($o ? ak_resil_founder_html($o, 'Annulée par') : ''), $org_id);
             return $sent;
         });
     }
@@ -1948,6 +1975,28 @@ if (!function_exists('ak_stripe_on_first_payment')) {
     }
 }
 
+if (!function_exists('ak_resil_load')) {
+    /**
+     * Origine des résiliations (resiliation-origine-helpers.php : qui ou quoi, date et heure de Paris), chargée
+     * seulement au moment d'écrire un e-mail de résiliation. Fichier absent (déploiement partiel) : false, et les
+     * e-mails partent comme avant, sans la phrase d'origine.
+     */
+    function ak_resil_load(): bool {
+        if (function_exists('ak_resil_origin_for_sub')) return true;
+        if (!is_file(__DIR__ . '/resiliation-origine-helpers.php')) return false;
+        require_once __DIR__ . '/resiliation-origine-helpers.php';
+        return function_exists('ak_resil_origin_for_sub');
+    }
+}
+
+if (!function_exists('ak_resil_pick')) {
+    /** Origine à écrire : celle donnée par l'appelant, sinon le contexte de la requête, sinon « non identifiée ». */
+    function ak_resil_pick(?array $origin): ?array {
+        if (!ak_resil_load()) return null;
+        return $origin ?: (ak_resil_context() ?: ak_resil_unknown());
+    }
+}
+
 if (!function_exists('ak_stripe_notify_resiliation')) {
     /**
      * Résiliation programmée (page « Annuler mon abonnement », portail Stripe, ou résiliation d'un abonnement
@@ -1955,20 +2004,27 @@ if (!function_exists('ak_stripe_notify_resiliation')) {
      * et alerte au Fondateur. Une seule fois par abonnement et par échéance. $ref : identifiant Stripe
      * (sub_…) ou « manuel-<ligne> » ; $end : fin d'accès 'Y-m-d H:i:s'. $offered : abonnement offert (rien n'a
      * jamais été facturé) : ni « période payée » ni « aucun nouveau prélèvement » dans l'e-mail.
+     * $origin : qui ou quoi l'a demandée (resiliation-origine-helpers.php) ; null : contexte de la requête,
+     * sinon « origine non identifiée ». Écrite dans les deux e-mails et au journal assokit_activity_log.
      */
-    function ak_stripe_notify_resiliation(PDO $pdo, int $org_id, string $ref, ?string $end, bool $offered = false): void {
+    function ak_stripe_notify_resiliation(PDO $pdo, int $org_id, string $ref, ?string $end, bool $offered = false, ?array $origin = null): void {
         $end_fr = $end && strtotime($end) ? date('d/m/Y', strtotime($end)) : '';
-        ak_stripe_once($pdo, $org_id, 'resil:' . $ref . ':' . ($end ? date('Ymd', strtotime($end)) : '-'), function () use ($pdo, $org_id, $ref, $end_fr, $offered) {
+        $cle = 'resil:' . $ref . ':' . ($end ? date('Ymd', strtotime($end)) : '-');
+        ak_stripe_once($pdo, $org_id, $cle, function () use ($pdo, $org_id, $ref, $end, $end_fr, $offered, $origin, $cle) {
+            $o = ak_resil_pick($origin);
+            if ($o) ak_resil_journal($pdo, $org_id, $o, 'abonnement_resiliation', $ref, mb_substr($cle, 0, 60), ['fin' => $end ? substr($end, 0, 10) : null]);
             $sent = ak_stripe_notify_org($pdo, $org_id, 'Résiliation de votre abonnement Assokit enregistrée',
                 '<p>Bonjour,</p><p>Nous confirmons la résiliation de l’abonnement Assokit de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' ».</p>'
+                . ($o ? ak_resil_org_html($o, 'resiliation') : '')
                 . '<p>Vous gardez votre formule' . ($offered ? ' offerte' : '') . ' et toutes ses fonctionnalités '
                 . ($end_fr !== '' ? 'jusqu’au <strong>' . ak_stripe_h($end_fr) . '</strong>' : ($offered ? 'jusqu’à la fin de la période en cours' : 'jusqu’à la fin de la période payée'))
                 . ($offered ? '. ' : ' : aucun nouveau prélèvement n’aura lieu. ') . 'Ensuite, votre association passe en accès limité (plan Démarrage) ; vos données sont conservées.</p>'
                 . '<p>Vous pouvez reprendre Assokit à tout moment depuis la page « Mon abonnement ».</p>',
                 'Voir mon abonnement', 'https://assokit.fr/mon-asso-plan');
             ak_stripe_notify_founder($pdo, '🛑 Résiliation programmée',
-                '<p>« ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » a résilié son abonnement (' . ak_stripe_h($ref) . ')'
-                . ($end_fr !== '' ? ' : accès jusqu’au ' . ak_stripe_h($end_fr) : '') . '.</p>', $org_id);
+                '<p>L’abonnement de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » est résilié (' . ak_stripe_h($ref) . ')'
+                . ($end_fr !== '' ? ' : accès jusqu’au ' . ak_stripe_h($end_fr) : '') . '.</p>'
+                . ($o ? ak_resil_founder_html($o, 'Résiliée par') : ''), $org_id);
             return $sent;
         });
     }
@@ -1979,19 +2035,33 @@ if (!function_exists('ak_stripe_notify_stop')) {
      * Abonnement arrêté sans résiliation de l'association : fin des relances après des paiements refusés
      * ($unpaid), arrêt depuis Stripe, ou « Arrêter mon abonnement » sur un retard. E-mail à l'association
      * (date, effets, comment reprendre), une seule fois par abonnement. $end : fin d'accès.
+     * $origin : qui ou quoi l'a arrêté (comme ak_stripe_notify_resiliation). $alert_founder : alerte au Fondateur
+     * dans le même envoi unique (page « Arrêter mon abonnement » : le webhook, qui trouve la ligne déjà arrêtée,
+     * n'en envoie pas ; le webhook garde sa propre alerte « Abonnement Stripe arrêté »).
      */
-    function ak_stripe_notify_stop(PDO $pdo, int $org_id, string $ref, ?string $end, bool $unpaid): void {
-        ak_stripe_once($pdo, $org_id, 'arret:' . $ref, function () use ($pdo, $org_id, $end, $unpaid) {
+    function ak_stripe_notify_stop(PDO $pdo, int $org_id, string $ref, ?string $end, bool $unpaid, ?array $origin = null, bool $alert_founder = false): void {
+        ak_stripe_once($pdo, $org_id, 'arret:' . $ref, function () use ($pdo, $org_id, $ref, $end, $unpaid, $origin, $alert_founder) {
             $later = $end && strtotime($end) > time() + 3600;
             $end_fr = $later ? date('d/m/Y', strtotime($end)) : '';
-            return ak_stripe_notify_org($pdo, $org_id, 'Votre abonnement Assokit est arrêté',
+            $o = ak_resil_pick($origin);
+            if ($o) ak_resil_journal($pdo, $org_id, $o, 'abonnement_arret', $ref, mb_substr('arret:' . $ref, 0, 60), ['impaye' => $unpaid, 'fin' => $end ? substr($end, 0, 10) : null]);
+            $sent = ak_stripe_notify_org($pdo, $org_id, 'Votre abonnement Assokit est arrêté',
                 '<p>Bonjour,</p><p>L’abonnement Assokit de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » est arrêté'
                 . ($unpaid ? ' : les paiements de la dernière échéance n’ont pas pu être prélevés' : '') . '. Aucun nouveau prélèvement n’aura lieu.</p>'
+                . ($o ? ak_resil_org_html($o, 'arret') : '')
                 . '<p>' . ($end_fr !== '' ? 'Vous gardez l’accès complet jusqu’au <strong>' . ak_stripe_h($end_fr) . '</strong>, puis votre association passe'
                                          : 'Votre association passe dès maintenant')
                 . ' en accès limité (plan Démarrage) ; vos données sont conservées.</p>'
                 . '<p>Pour continuer à utiliser Assokit, choisissez une formule à tout moment depuis la page « Mon abonnement ».</p>',
                 'Reprendre Assokit', 'https://assokit.fr/mon-asso-plan');
+            if ($alert_founder) {
+                ak_stripe_notify_founder($pdo, '🛑 Abonnement arrêté',
+                    '<p>L’abonnement de « ' . ak_stripe_h(ak_stripe_org_name($pdo, $org_id)) . ' » est arrêté (' . ak_stripe_h($ref) . ')'
+                    . ($unpaid ? ' après des paiements refusés' : ' alors qu’un paiement était en retard') . ' : plus aucun prélèvement, plan Démarrage '
+                    . ($end_fr !== '' ? 'le ' . ak_stripe_h($end_fr) : 'dès maintenant') . '.</p>'
+                    . ($o ? ak_resil_founder_html($o, 'Arrêté par') : ''), $org_id);
+            }
+            return $sent;
         });
     }
 }

@@ -42,6 +42,14 @@ ak_demo_block_billing_action($org_id);
 require_once __DIR__ . '/finance-permissions.php';
 require_finance_access('mon-asso-plan', 'l\'annulation d\'abonnement');
 
+// Qui résilie (resiliation-origine-helpers.php) : la personne connectée, ou le Fondateur connecté « en tant que »
+// (impersonation). Écrit dans l'e-mail à l'association, l'alerte au Fondateur, le journal et les métadonnées Stripe.
+$resil_origin = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ak_resil_load()) {
+    $resil_origin = ak_resil_origin_from_session($pdo, 'espace');
+    ak_resil_context($resil_origin);
+}
+
 // Formule et essai : même vérité que « Mon abonnement » et le cockpit fondateur (ak_org_plan_state).
 // Lu AVANT la ligne à annuler : une résiliation arrivée à échéance passe d'abord à Démarrage.
 require_once __DIR__ . '/plan-helpers.php';
@@ -198,13 +206,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ak_db_update($pdo, 'asso_subscriptions', (int)$active_sub['id'], ['status' => 'cancelled'], ['cancelled_at' => 'NOW()', 'updated_at' => 'NOW()']);
                 ak_sub_downgrade_free($pdo, (int)$active_sub['id'], $stripe_ended);
                 // Confirmation sur un support durable (le webhook ne la renvoie pas : la ligne est déjà arrêtée)
-                ak_stripe_notify_stop($pdo, $org_id, $is_stripe_sub ? $stripe_sub_id : 'manuel-' . (int)$active_sub['id'], null, false);
+                ak_stripe_notify_stop($pdo, $org_id, $is_stripe_sub ? $stripe_sub_id : 'manuel-' . (int)$active_sub['id'], null, false, $resil_origin, true);
                 $flash_msg = 'L’abonnement impayé est arrêté : plus aucun prélèvement. Votre association passe en accès limité (Démarrage) et vos données sont conservées. Vous pouvez choisir de nouveau une formule à tout moment.';
             } elseif ($is_stripe_sub) {
                 // Annulation via API Stripe (à fin de période)
+                // + metadata[cancel_source|cancel_requested_by|cancel_requested_at|cancel_as_user] : qui a résilié,
+                // relu par le webhook (et visible dans le tableau de bord Stripe)
                 $resp = ak_stripe_api_call($pdo, 'POST', '/subscriptions/' . rawurlencode($stripe_sub_id), [
                     'cancel_at_period_end' => 'true',
-                ]);
+                ] + (function_exists('ak_resil_stripe_metadata') ? ak_resil_stripe_metadata($resil_origin) : []));
                 if (!$resp['ok']) {
                     throw new Exception('Erreur Stripe : ' . $resp['error']);
                 }
@@ -218,14 +228,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $end = $stripe_end ? date('d/m/Y', strtotime($stripe_end)) : $access_until_fr;
                 // Confirmation par e-mail tout de suite (le webhook customer.subscription.updated, qui arrive
                 // ensuite, ne la renvoie pas : même clé, même échéance)
-                ak_stripe_notify_resiliation($pdo, $org_id, $stripe_sub_id, $stripe_end ?: ($active_sub['current_period_end'] ?? null));
+                ak_stripe_notify_resiliation($pdo, $org_id, $stripe_sub_id, $stripe_end ?: ($active_sub['current_period_end'] ?? null), false, $resil_origin);
                 $flash_msg = 'Résiliation enregistrée. Vous gardez ' . $plan_phrase . ($end !== '' ? ' jusqu’au ' . $end : ' jusqu’à la fin de la période payée')
                            . ', puis votre association passe en accès limité (Démarrage). Aucun nouveau prélèvement.';
             } else {
                 // Annulation manuelle (mode manual / wire_transfer / free_grant) : la formule reste jusqu'à
                 // la fin de la période, puis Démarrage (ak_sub_expire_cancelled)
                 $end = ak_sub_cancel_manual($pdo, $active_sub, $org_id);
-                ak_stripe_notify_resiliation($pdo, $org_id, 'manuel-' . (int)$active_sub['id'], $end, $is_offered_sub);
+                ak_stripe_notify_resiliation($pdo, $org_id, 'manuel-' . (int)$active_sub['id'], $end, $is_offered_sub, $resil_origin);
                 $flash_msg = 'Résiliation enregistrée. Vous gardez ' . $plan_phrase . ' jusqu’au ' . date('d/m/Y', strtotime($end))
                            . ', puis votre association passe en accès limité (Démarrage).';
             }
