@@ -747,6 +747,7 @@ form[data-type="asso"] .only-tpe, form[data-type="tpe"] .only-asso { display: no
   .form-group select, .form-group textarea { font-size: 16px; }
 }
 </style>
+<?php require_once __DIR__ . '/apps-stores.php'; echo ak_stores_head_html(); // écran Google Play / App Store : balise Safari (iPhone allumé seulement), jamais dans l'app ?>
 </head>
 <body>
 
@@ -1016,6 +1017,7 @@ form[data-type="asso"] .only-tpe, form[data-type="tpe"] .only-asso { display: no
 
 </div>
 
+<?php echo ak_stores_render(); // écran « Assokit est disponible sur Google Play » (apps-stores.php) : vide dans l'app, sur ordinateur… ?>
 </body>
 </html>
 <?php

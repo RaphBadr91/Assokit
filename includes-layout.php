@@ -2,6 +2,7 @@
 require_once __DIR__ . '/ak-icons.php';   // jeu d'icônes maison (ak_icon, ak_icon_badge, ak_dot)
 require_once __DIR__ . '/app-context.php'; // ak_billing_hidden() : rien qui ressemble à un achat dans l'app (Apple 3.1.1)
 require_once __DIR__ . '/includes-nav.php'; // familles du menu latéral (ak_nav_rendre)
+require_once __DIR__ . '/apps-stores.php'; // écran « Assokit est disponible sur Google Play » (jamais dans l'app)
 
 if (!function_exists('ak_render_rich_text')) {
     /**
@@ -167,6 +168,7 @@ function render_head($page_title) {
      le navigateur peut la garder en cache. ?v=filemtime la renouvelle au
      déploiement, sinon un correctif resterait invisible pendant 7 jours. -->
 <link rel="stylesheet" href="/assets/assokit-app.css?v=<?= @filemtime(__DIR__ . '/assets/assokit-app.css') ?>">
+<?php if (function_exists('ak_stores_head_html')) echo ak_stores_head_html(); // balise Safari apple-itunes-app (iPhone allumé seulement) ?>
 </head>
 <body>
 <?php if (!empty($_SESSION['impersonation_target_user_id'])) { require_once __DIR__ . '/impersonation-helpers.php'; render_impersonation_banner(); } ?>
@@ -839,6 +841,8 @@ echo function_exists('akc_upsell_footer') ? akc_upsell_footer() : '';
 })();
 </script>
 
+<?php // Téléphone concerné par l'écran Google Play / App Store (apps-stores.php) : pas d'invite PWA en plus. Jamais vrai dans l'app. ?>
+<?php if (!function_exists('ak_stores_hides_pwa_prompt') || !ak_stores_hides_pwa_prompt()): ?>
 <!-- 📱 PWA : invite d'installation discrete (rejetable, memorisee) -->
 <script>
 (function() {
@@ -897,6 +901,9 @@ echo function_exists('akc_upsell_footer') ? akc_upsell_footer() : '';
   if (isIOS && isSafari) { setTimeout(function() { showBanner('ios'); }, 3000); }
 })();
 </script>
+<?php else: ?>
+<script>/* Téléphone concerné par Google Play / l'App Store : la barre « Installer » (version web) de Chrome reste tue */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();});</script>
+<?php endif; ?>
 
 <script>
 /* ────────────────────────────────────────────────────────────────────
@@ -950,6 +957,8 @@ echo function_exists('akc_upsell_footer') ? akc_upsell_footer() : '';
 // l'IA (attribut data-ai-output) : ai-report-widget.php → api/app-ai-report.php (ticket de support)
 if (!function_exists('ak_ai_report_assets') && is_file(__DIR__ . '/ai-report-widget.php')) require_once __DIR__ . '/ai-report-widget.php';
 echo function_exists('ak_ai_report_assets') ? ak_ai_report_assets() : '';
+// Écran « Assokit est disponible sur Google Play » (apps-stores.php) : chaîne vide hors liste blanche, dans l'app…
+if (function_exists('ak_stores_render')) echo ak_stores_render();
 ?>
 </body>
 </html>

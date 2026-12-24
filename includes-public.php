@@ -8,6 +8,8 @@
  */
 
 if (!defined('AK_PUBLIC_DOMAIN')) define('AK_PUBLIC_DOMAIN', 'https://assokit.fr');
+// Écran et bandeau « Assokit est disponible sur Google Play » (rien dans l'application, voir apps-stores.php)
+require_once __DIR__ . '/apps-stores.php';
 
 // Même en-tête sur toutes les pages publiques pour un client connecté (« Mon tableau
 // de bord ») : la plupart ne chargent pas config.php, la session n'y était donc pas
@@ -399,6 +401,7 @@ if (!function_exists('render_public_head')) {
   })();
   </script>
   <!-- /Consentement -->
+<?php if (function_exists('ak_stores_head_html')) echo ak_stores_head_html(); // balise Safari apple-itunes-app (iPhone allumé seulement) ?>
 </head>
 <body>
 <?php
@@ -610,6 +613,10 @@ if (!function_exists('render_public_footer')) {
           </div>
         </footer>
         <?php
+        // Écran « Assokit est disponible sur Google Play » (apps-stores.php) : chaîne vide hors liste blanche,
+        // pour un robot, sur ordinateur… Toutes les pages vitrines appellent ce pied de page (certaines sans
+        // render_public_foot). Jamais dans l'application : la branche « app » ci-dessus est sortie plus tôt.
+        if (function_exists('ak_stores_render')) echo ak_stores_render();
     }
 }
 

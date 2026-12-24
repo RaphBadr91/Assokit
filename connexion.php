@@ -241,6 +241,7 @@ if (empty($_SESSION['csrf_token'])) {
     .btn-ghost{display:block;text-align:center;padding:11px;border:1px solid var(--border);border-radius:10px;color:var(--ink-2);font-size:13.5px;text-decoration:none;margin-top:10px}
     .btn-ghost:hover{border-color:var(--acc);color:var(--acc)}
   </style>
+<?php require_once __DIR__ . '/apps-stores.php'; echo ak_stores_head_html(); // écran Google Play / App Store : balise Safari (iPhone allumé seulement), jamais dans l'app ?>
 </head>
 <body>
 <div class="login-card">
@@ -355,5 +356,6 @@ if (empty($_SESSION['csrf_token'])) {
   <?php endif; ?>
 <?php endif; ?>
 </div>
+<?php echo ak_stores_render(); // écran « Assokit est disponible sur Google Play » (apps-stores.php) : vide dans l'app, sur ordinateur… ?>
 </body>
 </html>

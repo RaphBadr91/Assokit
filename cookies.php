@@ -69,6 +69,16 @@ render_public_nav('');
 
       <h3>6. Préférences d’affichage dans l’application</h3>
       <p>L’application retient par exemple la rubrique du menu que vous avez ouverte. Cette préférence est gardée dans le stockage local de votre navigateur (ce n’est pas un cookie) et n’est jamais transmise.</p>
+<?php if (!(function_exists('ak_stores_is_app') && ak_stores_is_app((string)($_SERVER['HTTP_USER_AGENT'] ?? '')))): // jamais posé dans l'application : section absente de l'app (apps-stores.php) ?>
+
+      <h3>7. Choix concernant l’application mobile (obligatoire)</h3>
+      <p>Sur un téléphone, le site peut proposer une fois l’application Assokit (Google Play, App Store). Ce cookie retient votre choix, « Télécharger », « Continuer sur le site » ou la fermeture du bandeau, pour ne pas vous la reproposer en plein écran à chaque page. Il ne contient aucune donnée personnelle, seulement une lettre. Un second cookie, technique, vérifie pendant un instant que votre navigateur accepte les cookies, puis il est effacé.</p>
+      <ul>
+        <li><strong>Noms</strong> : <code>ak_app_store</code> et <code>ak_app_store_t</code> (vérification)</li>
+        <li><strong>Durée</strong> : 30 jours (<code>ak_app_store</code>) et 60 secondes au plus (<code>ak_app_store_t</code>)</li>
+        <li><strong>Finalité</strong> : respect de votre choix, sans aucun tiers</li>
+      </ul>
+<?php endif; ?>
 
       <h2>Ce que nous n’utilisons pas</h2>
       <ul>
